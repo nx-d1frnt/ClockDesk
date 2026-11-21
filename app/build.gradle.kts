@@ -1,7 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
-    kotlin("kapt")
+    alias(libs.plugins.ksp)
 }
 
 fun getGitCommitHash(): String {
@@ -154,6 +154,12 @@ android {
     kotlinOptions {
         jvmTarget = "11"
     }
+    lint {
+        // Fail builds on new lint errors; pre-existing issues are captured in lint-baseline.xml
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+        checkReleaseBuilds = true
+    }
 }
 
 dependencies {
@@ -168,13 +174,17 @@ dependencies {
     implementation("androidx.viewpager2:viewpager2:1.1.0")
     testImplementation(libs.junit)
     testImplementation("org.robolectric:robolectric:4.16")
+    // Volley's Volley.newRequestQueue references HttpClientStack (Apache HTTP) in its
+    // bytecode; JVM class verification under Robolectric needs the class on the test
+    // classpath even though devices always take the HurlStack path (SDK >= 9).
+    testRuntimeOnly("org.apache.httpcomponents:httpclient:4.5.14")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     implementation(libs.volley)
     implementation(libs.androidx.palette.ktx)
     implementation("com.vanniktech:android-image-cropper:4.3.3")
     implementation("com.github.bumptech.glide:glide:4.15.1")
-    kapt("com.github.bumptech.glide:compiler:4.15.1")
+    ksp("com.github.bumptech.glide:ksp:4.15.1")
     implementation("com.github.skydoves:colorpickerview:2.3.0")
     implementation(libs.bouncycastle.prov)
     implementation(libs.bouncycastle.pkix)
