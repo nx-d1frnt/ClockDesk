@@ -8,6 +8,9 @@
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
 .DS_Store
+
+# Profiler traces
+*.trace
 /build
 /captures
 .externalNativeBuild
