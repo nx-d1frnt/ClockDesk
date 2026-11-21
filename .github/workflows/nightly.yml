@@ -50,9 +50,47 @@ jobs:
             echo "has_new_commits=false" >> "$GITHUB_OUTPUT"
           fi
 
+  quality:
+    name: Test & Lint
+    needs: check_commits
+    if: needs.check_commits.outputs.has_new_commits == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_BRANCH }}
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run unit tests
+        run: ./gradlew test --no-daemon
+
+      - name: Run lint
+        run: ./gradlew lint --no-daemon
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-test-reports
+          path: |
+            app/build/reports/tests/
+            app/build/reports/lint-results*.html
+          if-no-files-found: ignore
+
   build:
     name: Build & Publish Nightly
-    needs: check_commits
+    needs: [check_commits, quality]
     if: needs.check_commits.outputs.has_new_commits == 'true'
     runs-on: ubuntu-latest
 
