@@ -919,4 +919,21 @@
     <string name="clock_animation_fade">Затухание</string>
     <string name="clock_animation_flip">Перелистывание</string>
     <string name="edit_dock_more">Ещё действия</string>
+
+    <!-- Tutorial / onboarding -->
+    <string name="tutorial_welcome_title">Добро пожаловать в ClockDesk</string>
+    <string name="tutorial_welcome_desc">Превратите простаивающий телефон или планшет в красивого компаньона для тумбочки или рабочего стола.</string>
+    <string name="tutorial_grant_location">Предоставить доступ к местоположению</string>
+    <string name="tutorial_skip">Пропустить</string>
+    <string name="tutorial_next">Далее</string>
+
+    <!-- Widget editor toasts -->
+    <string name="toast_widget_overlap">Нельзя разместить здесь — пересекается с другим виджетом</string>
+    <string name="toast_widget_free_mode_hint">Включите свободный режим, чтобы перетаскивать виджеты</string>
+    <string name="toast_widget_reorder_free_mode">Нельзя изменить порядок виджета в свободном режиме. Сначала отключите его.</string>
+
+    <!-- Misc toasts / errors -->
+    <string name="toast_cannot_open_settings">Не удалось открыть настройки</string>
+    <string name="toast_install_error">Ошибка установки: %1$s</string>
+    <string name="dream_fatal_error">Ошибка ClockDesk: %1$s</string>
 </resources>

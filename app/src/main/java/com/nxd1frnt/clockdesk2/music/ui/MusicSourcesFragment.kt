@@ -117,7 +117,7 @@ class MusicSourcesFragment : Fragment() {
                                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 startActivity(intent)
                             } catch (e: Exception) {
-                                Toast.makeText(context, "Cannot open settings", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, R.string.toast_cannot_open_settings, Toast.LENGTH_SHORT).show()
                                 Logger.e("MusicSources"){"Error launching settings for $pluginId"}
                             }
                         }

@@ -959,4 +959,21 @@
     <string name="clock_animation_fade">Fade</string>
     <string name="clock_animation_flip">Flip</string>
     <string name="edit_dock_more">More actions</string>
+
+    <!-- Tutorial / onboarding -->
+    <string name="tutorial_welcome_title">Welcome to ClockDesk</string>
+    <string name="tutorial_welcome_desc">Transform your idle phone or tablet into a beautiful bedside or desk companion.</string>
+    <string name="tutorial_grant_location">Grant Location</string>
+    <string name="tutorial_skip">Skip</string>
+    <string name="tutorial_next">Next</string>
+
+    <!-- Widget editor toasts -->
+    <string name="toast_widget_overlap">Cannot place here - overlaps another widget</string>
+    <string name="toast_widget_free_mode_hint">Enable Free Mode to drag widgets</string>
+    <string name="toast_widget_reorder_free_mode">Cannot reorder free-moving widget. Disable free mode first.</string>
+
+    <!-- Misc toasts / errors -->
+    <string name="toast_cannot_open_settings">Cannot open settings</string>
+    <string name="toast_install_error">Install error: %1$s</string>
+    <string name="dream_fatal_error">ClockDesk Error: %1$s</string>
 </resources>

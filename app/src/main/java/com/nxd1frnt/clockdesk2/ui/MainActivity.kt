@@ -88,7 +88,7 @@ import com.nxd1frnt.clockdesk2.daytimegetter.SunriseAPI
 import com.nxd1frnt.clockdesk2.music.MusicPluginManager
 import com.nxd1frnt.clockdesk2.music.MusicTrack
 import com.nxd1frnt.clockdesk2.music.PluginState
-import com.nxd1frnt.clockdesk2.network.GlideApp
+import com.bumptech.glide.Glide
 import com.nxd1frnt.clockdesk2.smartchips.SmartChipManager
 import com.nxd1frnt.clockdesk2.smartchips.plugins.BackgroundProgressPlugin
 import com.nxd1frnt.clockdesk2.ui.settings.BackgroundSheetManager
@@ -2410,15 +2410,15 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         val isActivityDestroyed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 && isDestroyed
         try {
             val requestManager = if (isActivityDestroyed) {
-                GlideApp.with(applicationContext)
+                Glide.with(applicationContext)
             } else {
-                GlideApp.with(this)
+                Glide.with(this)
             }
             bgTarget?.let { requestManager.clear(it) }
             editTarget?.let { requestManager.clear(it) }
         } catch (e: IllegalArgumentException) {
             try {
-                val appRequestManager = GlideApp.with(applicationContext)
+                val appRequestManager = Glide.with(applicationContext)
                 bgTarget?.let { appRequestManager.clear(it) }
                 editTarget?.let { appRequestManager.clear(it) }
             } catch (ignored: Exception) {
@@ -2518,7 +2518,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 )
             }
 
-            val requestManager = GlideApp.with(this)
+            val requestManager = Glide.with(this)
             val mainTarget = object : CustomTarget<Bitmap>() {
                 override fun onResourceReady(
                     resource: Bitmap,
@@ -2674,7 +2674,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             }
 
             activeBackgroundTarget = mainTarget
-            GlideApp.with(this)
+            Glide.with(this)
                 .asBitmap()
                 .load(model)
                 .apply(req)
@@ -2726,7 +2726,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         }
 
         activeEditBackgroundTarget = editTarget
-        GlideApp.with(this)
+        Glide.with(this)
             .load(model)
             .apply(ambientReq)
             .into(editTarget)

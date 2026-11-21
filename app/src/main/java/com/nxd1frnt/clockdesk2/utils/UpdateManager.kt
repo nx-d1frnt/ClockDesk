@@ -482,7 +482,7 @@ object UpdateManager {
             context.startActivity(installIntent)
         } catch (e: Exception) {
             Logger.e("UpdateManager") { "Install intent failed: ${e.message}" }
-            Toast.makeText(context, "Install error: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.toast_install_error, e.message), Toast.LENGTH_SHORT).show()
         }
     }
 

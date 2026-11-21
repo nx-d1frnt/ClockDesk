@@ -182,7 +182,7 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
         } catch (e: Exception) {
             Log.e("ClockDeskDream", "CRASH in onAttachedToWindow", e)
             setContentView(TextView(this).apply {
-                text = "ClockDesk Error: ${e.message}"
+                text = getString(R.string.dream_fatal_error, e.message)
                 setTextColor(Color.RED)
                 textSize = 24f
                 gravity = Gravity.CENTER
@@ -506,7 +506,7 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
                 )
             }
 
-            com.nxd1frnt.clockdesk2.network.GlideApp.with(this)
+            com.bumptech.glide.Glide.with(this)
                 .asBitmap()
                 .load(uri)
                 .apply(req)

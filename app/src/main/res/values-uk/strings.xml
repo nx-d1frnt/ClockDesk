@@ -905,4 +905,21 @@
     <string name="clock_animation_fade">Згасання</string>
     <string name="clock_animation_flip">Перегортання</string>
     <string name="edit_dock_more">Інші дії</string>
+
+    <!-- Tutorial / onboarding -->
+    <string name="tutorial_welcome_title">Ласкаво просимо до ClockDesk</string>
+    <string name="tutorial_welcome_desc">Перетворіть свій простоючий телефон або планшет на красивого компаньйона для тумбочки чи робочого столу.</string>
+    <string name="tutorial_grant_location">Надати доступ до місцезнаходження</string>
+    <string name="tutorial_skip">Пропустити</string>
+    <string name="tutorial_next">Далі</string>
+
+    <!-- Widget editor toasts -->
+    <string name="toast_widget_overlap">Не можна розмістити тут — перекриває інший віджет</string>
+    <string name="toast_widget_free_mode_hint">Увімкніть вільний режим, щоб перетягувати віджети</string>
+    <string name="toast_widget_reorder_free_mode">Не можна змінювати порядок віджета у вільному режимі. Спочатку вимкніть його.</string>
+
+    <!-- Misc toasts / errors -->
+    <string name="toast_cannot_open_settings">Не вдалося відкрити налаштування</string>
+    <string name="toast_install_error">Помилка встановлення: %1$s</string>
+    <string name="dream_fatal_error">Помилка ClockDesk: %1$s</string>
 </resources>
