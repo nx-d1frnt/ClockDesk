@@ -1,0 +1,98 @@
+package com.nxd1frnt.clockdesk2.ui.view
+
+import android.animation.ValueAnimator
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.provider.Settings
+import android.view.View
+import com.nxd1frnt.clockdesk2.R
+import com.nxd1frnt.clockdesk2.utils.ClockDigitAnimation
+import org.junit.Assert.*
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.shadows.ShadowSystemClock
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
+import org.robolectric.util.ReflectionHelpers
+import java.time.Duration
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], application = Application::class)
+@LooperMode(LooperMode.Mode.PAUSED)
+class ClockTextViewTest {
+    private lateinit var activity: ActivityController<Activity>
+    private lateinit var view: ClockTextView
+
+    @Before fun setup() {
+        val context = RuntimeEnvironment.getApplication()
+        context.setTheme(R.style.Theme_ClockDesk)
+        Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        view = ClockTextView(context).apply {
+            textSize = 40f
+            text = "12:34"
+            digitAnimationsEnabled = true
+        }
+        activity = Robolectric.buildActivity(Activity::class.java).setup().visible()
+        activity.get().setContentView(view)
+    }
+
+    @After fun cleanup() {
+        activity.pause().stop().destroy()
+    }
+
+    private fun draw() {
+        val width = View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY)
+        val height = View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY)
+        view.measure(width, height)
+        view.layout(0, 0, 400, 100)
+        val bitmap = Bitmap.createBitmap(400, 100, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        bitmap.recycle()
+    }
+
+    private fun animator(): ValueAnimator? = ReflectionHelpers.getField(view, "digitAnimator")
+
+    @Test fun delayedFirstFrameDoesNotConsumeAnyEffect() {
+        for (effect in ClockDigitAnimation.entries) {
+            view.digitAnimationsEnabled = false
+            view.text = "12:34"
+            view.digitAnimation = effect
+            view.digitAnimationsEnabled = true
+            view.text = "12:35"
+            // Even an update before the first layout must be animated when it is shown.
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+            assertNull(animator())
+            draw()
+            assertNotNull("Missing animation for $effect", animator())
+            assertEquals(0f, ReflectionHelpers.getField<Float>(view, "digitProgress"), 0.001f)
+            view.digitAnimationsEnabled = false
+        }
+    }
+
+    @Test fun repeatedIdenticalUpdatesKeepTheRunningAnimation() {
+        draw()
+        view.text = "12:35"
+        draw()
+        val running = animator()
+        assertNotNull(running)
+        view.text = "12:35"
+        draw()
+        assertSame(running, animator())
+    }
+
+    @Test fun disablingAnimationsBeforeFirstFrameCancelsPendingTransition() {
+        view.text = "12:35"
+        view.digitAnimationsEnabled = false
+        draw()
+        assertNull(animator())
+        assertNull(ReflectionHelpers.getField<String?>(view, "outgoingText"))
+    }
+}
