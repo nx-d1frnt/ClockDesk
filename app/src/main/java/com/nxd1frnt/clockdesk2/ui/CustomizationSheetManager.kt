@@ -62,6 +62,7 @@ class CustomizationSheetManager(
     private val clockManager: ClockManager,
     private val dayTimeGetter: DayTimeGetter,
     private val widgetManager: DesktopWidgetManager? = null,
+    private val resizeOverlay: WidgetResizeOverlayView? = null,
     private val onAddFontRequested: () -> Unit,
     private val onSheetStateChanged: (isHidden: Boolean) -> Unit
 ) {
@@ -269,6 +270,7 @@ class CustomizationSheetManager(
                         dock.visibility = View.VISIBLE
                     }
                     highlightFocusedView(false)
+                    resizeOverlay?.clearTarget()
                     focusedView = null
                     onSheetStateChanged(true)
                 } else if (newState == SideSheetBehavior.STATE_EXPANDED) {
@@ -351,6 +353,13 @@ class CustomizationSheetManager(
         configureVisibilityForView(viewToCustomize)
         loadSettingsForView(viewToCustomize)
         UiMonetThemeManager.applyLiveToViewHierarchy(sideSheetView)
+
+        val metrics = sideSheetView.resources.displayMetrics
+        val minSize = 8f
+        val maxSize = minSize + ((metrics.widthPixels / metrics.density * 0.3f) - minSize).coerceAtLeast(1f)
+        val features = widgetManager?.getControllerForView(viewToCustomize)?.definition?.supportedFeatures
+        val supportsMaxWidth = features?.contains(WidgetFeature.MAX_WIDTH) ?: (viewToCustomize.id == R.id.lastfm_layout)
+        resizeOverlay?.setTarget(viewToCustomize, supportsMaxWidth, minSize, maxSize, showHint = false)
 
         calculateHorizontalFocus(viewToCustomize)
 
@@ -783,6 +792,30 @@ class CustomizationSheetManager(
             val alpha = value / 100f
             bsTransparencyPreview.alpha = alpha
             fontManager.setFontAlpha(focusedView!!, alpha)
+        }
+    }
+
+    internal fun syncSizeUi(size: Float) {
+        if (!isShowing || focusedView == null) return
+        val sliderValue = (size - 8f).coerceIn(bsSizeSeekBar.valueFrom, bsSizeSeekBar.valueTo)
+        if (bsSizeSeekBar.value != sliderValue) {
+            bsSizeSeekBar.value = sliderValue
+        }
+        bsSizeValue.text = sideSheetView.context.getString(R.string.size_value_format, size.toInt())
+    }
+
+    internal fun syncMaxWidthUi(percent: Int) {
+        if (!isShowing || focusedView == null) return
+        val sliderValue = percent.toFloat().coerceIn(bsMaxWidthSeekBar.valueFrom, bsMaxWidthSeekBar.valueTo)
+        if (bsMaxWidthSeekBar.value != sliderValue) {
+            bsMaxWidthSeekBar.value = sliderValue
+        }
+        bsMaxWidthValue.text = "$percent%"
+    }
+
+    internal fun onExternalResizeEnded() {
+        if (isShowing) {
+            applyRealTimeFocusUpdate(false)
         }
     }
 

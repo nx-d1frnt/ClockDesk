@@ -1039,4 +1039,5 @@
     <string name="toast_cannot_open_settings">Cannot open settings</string>
     <string name="toast_install_error">Install error: %1$s</string>
     <string name="dream_fatal_error">ClockDesk Error: %1$s</string>
+    <string name="tap_again_to_customize">Tap again to customize</string>
 </resources>

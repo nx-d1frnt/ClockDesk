@@ -175,6 +175,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     private lateinit var smartChipManager: SmartChipManager
     private lateinit var chipContainer: ConstraintLayout
     private lateinit var smartChipScrollView: ScrollView
+    private lateinit var widgetResizeOverlay: WidgetResizeOverlayView
     private lateinit var widgetMover: WidgetMover
     private lateinit var deskNotificationManager: com.nxd1frnt.clockdesk2.connect.ui.DeskNotificationManager
     private lateinit var deskCallOverlay: com.nxd1frnt.clockdesk2.connect.ui.DeskCallOverlay
@@ -213,8 +214,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     override fun onMusicArtworkChanged(artworkSource: Any?) {}
     override fun onWidgetClicked(widget: DesktopWidgetController) {
         widget.rootView?.let {
-            ensureCustomizationSheetManager().showForView(it)
-            resetEditModeTimeout()
+            handleEditModeWidgetTap(it)
         }
     }
     override fun getPreferences(): SharedPreferences = if (::deskAppearancePreferences.isInitialized) {
@@ -558,6 +558,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         chipContainer = primaryWidgetsContainer.findViewById(R.id.smart_chip_container)
         smartChipScrollView = primaryWidgetsContainer.findViewById(R.id.smart_chip_scrollview)
         emptyDeskPrompt = primaryWidgetsContainer.findViewById(R.id.empty_desk_prompt)
+        widgetResizeOverlay = primaryWidgetsContainer.findViewById(R.id.widget_resize_overlay)
 
         desksViewPager = findViewById(R.id.desks_view_pager)
         deskPageIndicator = findViewById(R.id.desk_page_indicator)
@@ -1111,6 +1112,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 clockManager = clockManager,
                 dayTimeGetter = dayTimeGetter,
                 widgetManager = desktopWidgetManager,
+                resizeOverlay = widgetResizeOverlay,
                 onAddFontRequested = {
                     val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
                         Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -1305,6 +1307,70 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         }
     }
 
+    private fun setupResizeOverlay() {
+        if (!::widgetResizeOverlay.isInitialized) return
+        widgetResizeOverlay.apply {
+            sizeProvider = { view -> fontManager.getSettings(view)?.size ?: 24f }
+            maxWidthProvider = { view -> fontManager.getSettings(view)?.maxWidthPercent ?: 100 }
+            isCenteredProvider = { view ->
+                !widgetMover.isFreeMovementEnabled(view) &&
+                    widgetMover.getAlignmentOnlyH(view) == widgetMover.ALIGN_H_CENTER
+            }
+            sizeLabelFormatter = { view, size ->
+                when (view.id) {
+                    R.id.lastfm_layout -> String.format(java.util.Locale.US, "%.1fx", size / FontManager.BASE_MEDIA_FONT_SIZE_SP)
+                    R.id.smart_chip_container -> String.format(java.util.Locale.US, "%.1fx", size / FontManager.BASE_CHIP_FONT_SIZE_SP)
+                    R.id.weather_layout -> String.format(java.util.Locale.US, "%.1fx", size / FontManager.BASE_WEATHER_FONT_SIZE_SP)
+                    else -> "${kotlin.math.round(size).toInt()} sp"
+                }
+            }
+            onResizeSize = { view, newSize ->
+                fontManager.setFontSize(view, newSize)
+                if (::customizationSheetManager.isInitialized && customizationSheetManager.isShowing) {
+                    customizationSheetManager.syncSizeUi(newSize)
+                }
+            }
+            onResizeMaxWidth = { view, percent ->
+                fontManager.setMaxWidthPercent(view, percent)
+                if (::customizationSheetManager.isInitialized && customizationSheetManager.isShowing) {
+                    customizationSheetManager.syncMaxWidthUi(percent)
+                }
+            }
+            onResizeInteraction = { active ->
+                if (active) {
+                    stopHideUiTimer()
+                } else {
+                    if (isEditMode) {
+                        resetEditModeTimeout()
+                    }
+                    if (::customizationSheetManager.isInitialized && customizationSheetManager.isShowing) {
+                        customizationSheetManager.onExternalResizeEnded()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleEditModeWidgetTap(view: View) {
+        val target = if (view.id == R.id.smart_chip_scrollview) chipContainer else view
+        if (::customizationSheetManager.isInitialized && customizationSheetManager.isShowing) {
+            customizationSheetManager.showForView(target)
+        } else if (::widgetResizeOverlay.isInitialized && widgetResizeOverlay.isTarget(target)) {
+            ensureCustomizationSheetManager().showForView(target)
+        } else if (::widgetResizeOverlay.isInitialized) {
+            val metrics = resources.displayMetrics
+            val minSize = 8f
+            val maxSize = minSize + ((metrics.widthPixels / metrics.density * 0.3f) - minSize).coerceAtLeast(1f)
+            val features = desktopWidgetManager.getControllerForView(target)?.definition?.supportedFeatures
+            val supportsMaxWidth = features?.contains(com.nxd1frnt.clockdesk2.widgets.WidgetFeature.MAX_WIDTH)
+                ?: (target.id == R.id.lastfm_layout)
+            widgetResizeOverlay.setTarget(target, supportsMaxWidth, minSize, maxSize, showHint = true)
+        } else {
+            ensureCustomizationSheetManager().showForView(target)
+        }
+        resetEditModeTimeout()
+    }
+
     private fun initUIManagers() {
         sideSheet.bringToFront()
         backgroundBottomSheet.bringToFront()
@@ -1314,7 +1380,14 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         mainLayout.setOnLongClickListener { enterEditMode(); true }
         if (::primaryWidgetsContainer.isInitialized) {
             primaryWidgetsContainer.setOnLongClickListener { enterEditMode(); true }
+            primaryWidgetsContainer.setOnClickListener {
+                if (isEditMode && !(::customizationSheetManager.isInitialized && customizationSheetManager.isShowing)) {
+                    widgetResizeOverlay.clearTarget()
+                }
+            }
         }
+
+        setupResizeOverlay()
 
         widgetMover.setOnInteractionListener { isInteracting ->
             if (isInteracting) {
@@ -1328,44 +1401,41 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
 
         timeText.setOnClickListener {
             if (isEditMode) {
-                ensureCustomizationSheetManager().showForView(it)
-                resetEditModeTimeout()
+                handleEditModeWidgetTap(it)
             }
         }
         dateText.setOnClickListener {
             if (isEditMode) {
-                ensureCustomizationSheetManager().showForView(it)
-                resetEditModeTimeout()
+                handleEditModeWidgetTap(it)
             }
         }
         lastfmLayout.setOnClickListener {
             if (isEditMode) {
-                ensureCustomizationSheetManager().showForView(it)
-                resetEditModeTimeout()
+                handleEditModeWidgetTap(it)
             }
         }
         chipContainer.setOnClickListener {
             if (isEditMode) {
-                ensureCustomizationSheetManager().showForView(it)
-                resetEditModeTimeout()
+                handleEditModeWidgetTap(it)
             }
         }
         smartChipScrollView.setOnClickListener {
             if (isEditMode) {
-                ensureCustomizationSheetManager().showForView(chipContainer)
-                resetEditModeTimeout()
+                handleEditModeWidgetTap(it)
             }
         }
         weatherLayout.setOnClickListener {
             if (isEditMode) {
-                ensureCustomizationSheetManager().showForView(it)
-                resetEditModeTimeout()
+                handleEditModeWidgetTap(it)
             } else {
                 com.nxd1frnt.clockdesk2.smartchips.ui.WeatherDialog.show(this)
             }
         }
 
         backgroundCustomizationTab.setOnClickListener {
+            if (::widgetResizeOverlay.isInitialized) {
+                widgetResizeOverlay.clearTarget()
+            }
             ensureBackgroundSheetManager().show()
             if (!isDemoMode) {
                 handler.removeCallbacks(editModeTimeoutRunnable)
@@ -3014,8 +3084,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         }
         isEditMode = true
         smartChipManager.setEditMode(true) { clickedView ->
-            ensureCustomizationSheetManager().showForView(clickedView)
-            resetEditModeTimeout()
+            handleEditModeWidgetTap(clickedView)
         }
         widgetMover.setEditMode(true)
         val targetRadius = dpToPx(36f)
@@ -3145,6 +3214,9 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         if (::customizationSheetManager.isInitialized && customizationSheetManager.isShowing) {
             customizationSheetManager.hide()
         }
+        if (::widgetResizeOverlay.isInitialized) {
+            widgetResizeOverlay.clearTarget()
+        }
 
         if (::backgroundSheetManager.isInitialized && backgroundSheetManager.isShowing) {
             backgroundSheetManager.cancelAndHide()
@@ -3165,6 +3237,9 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     }
 
     private fun removeWidget(view: View) {
+        if (::widgetResizeOverlay.isInitialized) {
+            widgetResizeOverlay.clearTarget()
+        }
         val instance = desktopWidgetManager.getInstanceForView(view)
         if (instance != null) {
             desktopWidgetManager.removeWidget(instance)

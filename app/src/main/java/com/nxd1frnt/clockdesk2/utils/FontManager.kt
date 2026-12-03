@@ -32,6 +32,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.Calendar
 import java.util.Date
+import kotlin.math.roundToInt
 
 /**
  * Font settings data class to hold font properties for each widget.
@@ -95,6 +96,10 @@ class FontManager(
     private var lastNotifiedDynamicSeed: Int? = null
     var onDynamicSchemeChanged: ((Int?) -> Unit)? = null
     companion object {
+        const val BASE_MEDIA_FONT_SIZE_SP = 19f
+        const val BASE_WEATHER_FONT_SIZE_SP = 24f
+        const val BASE_CHIP_FONT_SIZE_SP = 14f
+
         private val typefaceCache = java.util.concurrent.ConcurrentHashMap<String, Typeface>()
         val resourceFontIds = listOf(
             R.font.googlesansflex,
@@ -335,7 +340,6 @@ class FontManager(
     private var mediaStyle: MediaStyle = MediaStyle.MINIMAL_TICKER
 
     private val baseChipContainerSizeDp = 165f
-    private val baseChipFontSizeSp = 14f
 
     private val defaultColors = listOf(
         Color.WHITE,
@@ -436,9 +440,9 @@ class FontManager(
         val size = when (id) {
             R.id.time_text -> 128f
             R.id.date_text -> 38f
-            R.id.lastfm_layout -> 19f
-            R.id.smart_chip_container -> 14f
-            else -> 24f
+            R.id.lastfm_layout -> BASE_MEDIA_FONT_SIZE_SP
+            R.id.smart_chip_container -> BASE_CHIP_FONT_SIZE_SP
+            else -> BASE_WEATHER_FONT_SIZE_SP
         }
         val weight = when (id) {
             R.id.time_text -> 700 //Time is bold
@@ -783,7 +787,11 @@ class FontManager(
             R.id.weather_layout -> {
                 applyStyleToTextView(weatherText, settings, typeface, finalColor, colorOnly)
                 weatherIcon.setColorFilter(finalColor)
-                if (!colorOnly) weatherIcon.alpha = settings.alpha
+                if (!colorOnly) {
+                    weatherIcon.alpha = settings.alpha
+                    val scale = (settings.size / BASE_WEATHER_FONT_SIZE_SP).coerceAtLeast(0.25f)
+                    setSquareSize(weatherIcon, 28f, scale)
+                }
             }
             R.id.time_text -> {
                 applyStyleToTextView(timeText, settings, typeface, finalColor, colorOnly)
@@ -858,7 +866,7 @@ class FontManager(
                     }
                 }
                 lastfmLayout.findViewById<TextView>(R.id.compact_artist_text)?.let {
-                    applyStyleToTextView(it, settings, typeface, finalColor, colorOnly)
+                    applyStyleToTextView(it, settings.copy(size = settings.size * 0.85f), typeface, finalColor, colorOnly)
                     if (!colorOnly) {
                         it.alpha = 0.8f
                     }
@@ -881,7 +889,7 @@ class FontManager(
                     }
                 }
                 lastfmLayout.findViewById<TextView>(R.id.expanded_artist_text)?.let {
-                    applyStyleToTextView(it, settings, typeface, finalColor, colorOnly)
+                    applyStyleToTextView(it, settings.copy(size = settings.size * 0.85f), typeface, finalColor, colorOnly)
                     if (!colorOnly) {
                         it.alpha = 0.8f
                     }
@@ -907,20 +915,7 @@ class FontManager(
                 }
                 if (!colorOnly) {
                     artworkCard?.alpha = settings.alpha
-                    artworkCard?.let { card ->
-                        val metrics = context.resources.displayMetrics
-                        val width = minOf((320 * metrics.density).toInt(),
-                            (metrics.widthPixels * settings.maxWidthPercent / 100f).toInt().coerceAtLeast(1))
-                        // Reserve room above and below the track text as its size grows.
-                        val height = maxOf((152 * metrics.density).toInt(),
-                            (settings.size * 1.8f * metrics.scaledDensity * 1.35f + 96 * metrics.density).toInt())
-                        if (card.layoutParams.width != width || card.layoutParams.height != height) {
-                            card.layoutParams = card.layoutParams.apply {
-                                this.width = width
-                                this.height = height
-                            }
-                        }
-                    }
+                    applyMediaProportionalScale(settings)
                 }
                 lastfmLayout.findViewById<View>(R.id.artwork_scrim)?.let { scrim ->
                     if (settings.useDynamicBackgroundColor ||
@@ -973,6 +968,144 @@ class FontManager(
                     val chipView = smartChipContainer.getChildAt(i)
                     applyStyleToSmartChip(chipView, settings, typeface, finalColor, colorOnly)
                 }
+            }
+        }
+    }
+
+    private fun setViewSize(view: View?, widthPx: Int, heightPx: Int) {
+        val v = view ?: return
+        val params = v.layoutParams ?: return
+        if (params.width != widthPx || params.height != heightPx) {
+            params.width = widthPx
+            params.height = heightPx
+            v.layoutParams = params
+        }
+    }
+
+    private fun setSquareSize(view: View?, baseDp: Float, scale: Float) {
+        val px = (baseDp * context.resources.displayMetrics.density * scale).roundToInt().coerceAtLeast(1)
+        setViewSize(view, px, px)
+    }
+
+    private fun applyMediaProportionalScale(settings: FontSettings) {
+        val metrics = context.resources.displayMetrics
+        val density = metrics.density
+        val scale = (settings.size / BASE_MEDIA_FONT_SIZE_SP).coerceAtLeast(0.25f)
+        fun px(dp: Float) = (dp * density * scale).roundToInt().coerceAtLeast(1)
+        val hasMaxWidthLimit = settings.maxWidthPercent < 100
+        val maxCardWidthPx = if (hasMaxWidthLimit) {
+            (metrics.widthPixels * settings.maxWidthPercent / 100f).roundToInt().coerceAtLeast(1)
+        } else {
+            metrics.widthPixels
+        }
+
+        // 1. Minimal Ticker
+        setSquareSize(lastfmIcon, 24f, scale)
+        (lastfmText.layoutParams as? ViewGroup.MarginLayoutParams)?.let { params ->
+            val marginStart = px(8f)
+            if (params.marginStart != marginStart) {
+                params.marginStart = marginStart
+                lastfmText.layoutParams = params
+            }
+        }
+        if (hasMaxWidthLimit) {
+            lastfmText.maxWidth = (maxCardWidthPx - px(24f + 8f)).coerceAtLeast(px(24f))
+        }
+
+        // 2. Compact Card
+        lastfmLayout.findViewById<MaterialCardView>(R.id.media_compact_card)?.let { card ->
+            card.radius = 24f * density * scale
+            (card.getChildAt(0) as? ViewGroup)?.setPaddingRelative(px(8f), px(8f), px(16f), px(8f))
+            val compactCover = lastfmLayout.findViewById<View>(R.id.compact_cover_art)
+            setSquareSize(compactCover, 48f, scale)
+            setSquareSize(compactCover?.parent as? View, 48f, scale)
+            setSquareSize(lastfmLayout.findViewById(R.id.compact_source_icon), 21f, scale)
+            if (hasMaxWidthLimit) {
+                val textMax = (maxCardWidthPx - px(8f + 48f + 12f + 16f)).coerceAtLeast(px(24f))
+                lastfmLayout.findViewById<TextView>(R.id.compact_title_text)?.maxWidth = textMax
+                lastfmLayout.findViewById<TextView>(R.id.compact_artist_text)?.maxWidth = textMax
+            }
+        }
+
+        // 3. Expanded Player
+        lastfmLayout.findViewById<MaterialCardView>(R.id.media_expanded_card)?.let { card ->
+            card.radius = 24f * density * scale
+            (card.getChildAt(0) as? ViewGroup)?.setPaddingRelative(px(10f), px(10f), px(14f), px(10f))
+            val expandedCover = lastfmLayout.findViewById<View>(R.id.expanded_cover_art)
+            setSquareSize(expandedCover, 60f, scale)
+            setSquareSize(expandedCover?.parent as? View, 60f, scale)
+            setSquareSize(lastfmLayout.findViewById(R.id.expanded_source_icon), 28f, scale)
+            lastfmLayout.findViewById<View>(R.id.expanded_progress_bar)?.let { bar ->
+                val p = bar.layoutParams
+                if (p != null) setViewSize(bar, p.width, px(14f))
+            }
+            val btnPad = px(6f)
+            listOf(R.id.btn_media_prev, R.id.btn_media_next).forEach { id ->
+                lastfmLayout.findViewById<View>(id)?.let { btn ->
+                    setSquareSize(btn, 36f, scale)
+                    btn.setPadding(btnPad, btnPad, btnPad, btnPad)
+                }
+            }
+            val playPauseBtn = lastfmLayout.findViewById<View>(R.id.btn_media_play_pause)?.also { btn ->
+                setSquareSize(btn, 40f, scale)
+                btn.setPadding(btnPad, btnPad, btnPad, btnPad)
+            }
+            val expandedTitle = lastfmLayout.findViewById<TextView>(R.id.expanded_title_text)
+            val expandedArtist = lastfmLayout.findViewById<TextView>(R.id.expanded_artist_text)
+            val textColumn = expandedTitle?.parent as? View
+            if (hasMaxWidthLimit) {
+                val controlsWidth = if (playPauseBtn?.visibility == View.VISIBLE) px(36f + 40f + 36f + 4f) else 0
+                val textMax = (maxCardWidthPx - px(10f + 60f + 12f + 8f + 14f) - controlsWidth).coerceAtLeast(px(24f))
+                expandedTitle?.maxWidth = textMax
+                expandedArtist?.maxWidth = textMax
+                textColumn?.minimumWidth = minOf(px(130f), textMax)
+            } else {
+                textColumn?.minimumWidth = px(130f)
+            }
+        }
+
+        // 4. Artwork Player
+        lastfmLayout.findViewById<MaterialCardView>(R.id.media_artwork_card)?.let { card ->
+            card.radius = 28f * density * scale
+            val width = if (hasMaxWidthLimit) {
+                maxCardWidthPx
+            } else {
+                minOf((320f * scale * density).roundToInt().coerceAtLeast(1), metrics.widthPixels)
+            }
+            // Reserve room above and below the track text as its size grows.
+            val height = maxOf(
+                (152f * scale * density).roundToInt().coerceAtLeast(1),
+                (settings.size * 1.8f * metrics.scaledDensity * 1.35f + 96f * scale * density).roundToInt()
+            )
+            setViewSize(card, width, height)
+            setSquareSize(lastfmLayout.findViewById(R.id.artwork_source_icon), 20f, scale)
+            lastfmLayout.findViewById<TextView>(R.id.artwork_source_label)?.let { label ->
+                label.minHeight = px(26f)
+                val padH = px(12f)
+                val padV = px(4f)
+                label.setPadding(padH, padV, padH, padV)
+            }
+            lastfmLayout.findViewById<View>(R.id.btn_artwork_play_pause)?.let { btn ->
+                setSquareSize(btn, 56f, scale)
+                val pad = px(16f)
+                btn.setPadding(pad, pad, pad, pad)
+            }
+            val transportPad = px(14f)
+            var transportRow: View? = null
+            listOf(R.id.btn_artwork_prev, R.id.btn_artwork_next).forEach { id ->
+                lastfmLayout.findViewById<View>(id)?.let { btn ->
+                    setSquareSize(btn, 48f, scale)
+                    btn.setPadding(transportPad, transportPad, transportPad, transportPad)
+                    if (transportRow == null) transportRow = btn.parent as? View
+                }
+            }
+            transportRow?.let { row ->
+                val p = row.layoutParams
+                if (p != null) setViewSize(row, p.width, px(48f))
+            }
+            lastfmLayout.findViewById<View>(R.id.artwork_progress_bar)?.let { bar ->
+                val p = bar.layoutParams
+                if (p != null) setViewSize(bar, p.width, px(20f))
             }
         }
     }
@@ -1066,7 +1199,7 @@ class FontManager(
             view.alpha = settings.alpha
         }
 
-        val scaleFactor = settings.size / baseChipFontSizeSp
+        val scaleFactor = settings.size / BASE_CHIP_FONT_SIZE_SP
         if (textView != null) {
             applyStyleToTextView(textView, settings, typeface, color, colorOnly)
             if (!colorOnly) {

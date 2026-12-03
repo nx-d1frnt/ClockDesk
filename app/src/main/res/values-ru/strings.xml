@@ -996,4 +996,5 @@
     <string name="toast_cannot_open_settings">Не удалось открыть настройки</string>
     <string name="toast_install_error">Ошибка установки: %1$s</string>
     <string name="dream_fatal_error">Ошибка ClockDesk: %1$s</string>
+    <string name="tap_again_to_customize">Нажмите ещё раз для настройки</string>
 </resources>

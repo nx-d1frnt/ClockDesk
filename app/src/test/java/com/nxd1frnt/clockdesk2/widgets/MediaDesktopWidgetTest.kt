@@ -282,4 +282,76 @@ class MediaDesktopWidgetTest {
         buttons.forEach { id -> assertEquals(View.GONE, root.findViewById<View>(id).visibility) }
     }
 
+    @Test fun fontSizeScalesNonTextElementsInMediaAndWeatherProportionally() {
+        val root = widget.rootView!! as ViewGroup
+        val weatherLayout = View(activity).apply { id = R.id.weather_layout }
+        val weatherText = TextView(activity)
+        val weatherIcon = ImageView(activity).apply { layoutParams = ViewGroup.LayoutParams(28, 28) }
+        val manager = FontManager(
+            activity,
+            TextView(activity),
+            TextView(activity),
+            root,
+            root.findViewById(R.id.now_playing_text),
+            root.findViewById(R.id.lastfm_icon),
+            weatherText,
+            weatherIcon,
+            ConstraintLayout(activity),
+            false
+        )
+
+        val density = activity.resources.displayMetrics.density
+        // Scale Media to 2.0x (19f * 2 = 38f)
+        manager.setFontSize(root, FontManager.BASE_MEDIA_FONT_SIZE_SP * 2f)
+        assertEquals((48 * density).toInt(), root.findViewById<View>(R.id.lastfm_icon).layoutParams.width)
+        assertEquals((96 * density).toInt(), root.findViewById<View>(R.id.compact_cover_art).layoutParams.width)
+        assertEquals((120 * density).toInt(), root.findViewById<View>(R.id.expanded_cover_art).layoutParams.width)
+        assertEquals((80 * density).toInt(), root.findViewById<View>(R.id.btn_media_play_pause).layoutParams.width)
+        assertEquals((112 * density).toInt(), root.findViewById<View>(R.id.btn_artwork_play_pause).layoutParams.width)
+        val artworkCard = root.findViewById<View>(R.id.media_artwork_card)
+        assertEquals(minOf((640 * density).toInt(), activity.resources.displayMetrics.widthPixels), artworkCard.layoutParams.width)
+        assertTrue(artworkCard.layoutParams.height >= (304 * density).toInt())
+
+        // Scale Weather to 1.5x (24f * 1.5 = 36f)
+        manager.setFontSize(weatherLayout, FontManager.BASE_WEATHER_FONT_SIZE_SP * 1.5f)
+        assertEquals((42 * density).toInt(), weatherIcon.layoutParams.width)
+        assertEquals((42 * density).toInt(), weatherIcon.layoutParams.height)
+    }
+
+    @Test fun maxWidthPercentGovernsCompactExpandedAndArtworkMediaWidths() {
+        val root = widget.rootView!! as ViewGroup
+        val manager = FontManager(
+            activity,
+            TextView(activity),
+            TextView(activity),
+            root,
+            root.findViewById(R.id.now_playing_text),
+            root.findViewById(R.id.lastfm_icon),
+            TextView(activity),
+            ImageView(activity),
+            ConstraintLayout(activity),
+            false
+        )
+
+        val metrics = activity.resources.displayMetrics
+        val density = metrics.density
+        val maxCardWidth = (metrics.widthPixels * 0.5f).toInt()
+        manager.setMaxWidthPercent(root, 50)
+
+        val compactTitle = root.findViewById<TextView>(R.id.compact_title_text)
+        assertTrue(compactTitle.maxWidth < maxCardWidth)
+
+        val expandedTitle = root.findViewById<TextView>(R.id.expanded_title_text)
+        val expandedTextCol = expandedTitle.parent as View
+        assertTrue(expandedTitle.maxWidth < maxCardWidth)
+        assertTrue(expandedTextCol.minimumWidth <= expandedTitle.maxWidth)
+
+        val artworkCard = root.findViewById<View>(R.id.media_artwork_card)
+        assertEquals(maxCardWidth, artworkCard.layoutParams.width)
+
+        // Restoring 100% restores expanded text column minimumWidth to 130dp * scale.
+        manager.setMaxWidthPercent(root, 100)
+        assertEquals((130 * density).toInt(), expandedTextCol.minimumWidth)
+    }
+
 }

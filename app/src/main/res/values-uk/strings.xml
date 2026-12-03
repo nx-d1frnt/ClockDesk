@@ -982,4 +982,5 @@
     <string name="toast_cannot_open_settings">Не вдалося відкрити налаштування</string>
     <string name="toast_install_error">Помилка встановлення: %1$s</string>
     <string name="dream_fatal_error">Помилка ClockDesk: %1$s</string>
+    <string name="tap_again_to_customize">Натисніть ще раз для налаштування</string>
 </resources>
