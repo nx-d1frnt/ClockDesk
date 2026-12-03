@@ -197,6 +197,125 @@ class WidgetMoverTest {
         }
     }
 
+    @Test fun magneticSnapGuidesAlignToScreenCenterAndSiblingsAndClearOnDrop() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val prefs = activity.getSharedPreferences("WidgetPositions", Context.MODE_PRIVATE)
+            prefs.edit().clear()
+                .putBoolean("is_layout_initialized", true)
+                .putInt("widget_mover_layout_version", 2)
+                .putBoolean("time_text_individual_free_mode", true)
+                .putBoolean("time_text_has_user_saved_pos", true)
+                .putFloat("time_text_x", 100f)
+                .putFloat("time_text_y", 100f)
+                .putBoolean("date_text_individual_free_mode", true)
+                .putBoolean("date_text_has_user_saved_pos", true)
+                .putFloat("date_text_x", 700f)
+                .putFloat("date_text_y", 250f)
+                .apply()
+
+            val root = FrameLayout(activity)
+            val desktop = ConstraintLayout(activity)
+            root.addView(desktop, FrameLayout.LayoutParams(-1, -1))
+            val timeView = View(activity).apply { id = R.id.time_text }
+            val dateView = View(activity).apply { id = R.id.date_text }
+            desktop.addView(timeView, ConstraintLayout.LayoutParams(100, 100))
+            desktop.addView(dateView, ConstraintLayout.LayoutParams(100, 100))
+            activity.setContentView(root)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val mover = WidgetMover(activity, listOf(timeView, dateView), desktop)
+            mover.setGridSnapEnabled(true)
+            mover.setCollisionCheckEnabled(false)
+            mover.setEditMode(true)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            var latestGuide = WidgetMover.DragGuideState()
+            mover.onDragGuideChanged = { latestGuide = it }
+
+            val fixture = Fixture(root, desktop, timeView, prefs, mover)
+            // Drag timeView (starts at 100,100) so centerX is near 500 (450 + 50 = 500) and top is near dateView.top (250).
+            fixture.send(MotionEvent.ACTION_DOWN, 150f, 150f)
+            fixture.send(MotionEvent.ACTION_MOVE, 496f, 297f) // target ~ (446, 247) -> snaps to (450, 250)
+
+            assertTrue(latestGuide.isDragging)
+            assertTrue(latestGuide.showGridDots)
+            assertEquals(500f, latestGuide.verticalGuideX!!, 0.01f)
+            assertEquals(250f, latestGuide.horizontalGuideY!!, 0.01f)
+            assertEquals(450f, timeView.translationX, 0.01f)
+            assertEquals(250f, timeView.translationY, 0.01f)
+
+            fixture.send(MotionEvent.ACTION_UP, 496f, 297f)
+            assertEquals(WidgetMover.DragGuideState(), latestGuide)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun stackModeVerticalDragReordersLiveAndCancelRestoresOrder() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val prefs = activity.getSharedPreferences("WidgetPositions", Context.MODE_PRIVATE)
+            prefs.edit().clear()
+                .putBoolean("is_layout_initialized", true)
+                .putInt("widget_mover_layout_version", 2)
+                .putBoolean("date_text_individual_free_mode", false)
+                .putInt("date_text_order_index", 0)
+                .putInt("date_text_align_v", 1)
+                .putBoolean("time_text_individual_free_mode", false)
+                .putInt("time_text_order_index", 1)
+                .putInt("time_text_align_v", 1)
+                .apply()
+
+            val root = FrameLayout(activity)
+            val desktop = ConstraintLayout(activity)
+            root.addView(desktop, FrameLayout.LayoutParams(-1, -1))
+            val dateView = View(activity).apply { id = R.id.date_text }
+            val timeView = View(activity).apply { id = R.id.time_text }
+            desktop.addView(dateView, ConstraintLayout.LayoutParams(200, 80))
+            desktop.addView(timeView, ConstraintLayout.LayoutParams(200, 80))
+            activity.setContentView(root)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val mover = WidgetMover(activity, listOf(dateView, timeView), desktop)
+            mover.setEditMode(true)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val fixture = Fixture(root, desktop, dateView, prefs, mover)
+            val startX = dateView.left + dateView.width / 2f
+            val startY = dateView.top + dateView.height / 2f
+            val belowTimeY = timeView.top + timeView.height + 40f
+
+            // Drag dateView (index 0) below timeView (index 1) -> swaps to (1, 0).
+            fixture.send(MotionEvent.ACTION_DOWN, startX, startY)
+            fixture.send(MotionEvent.ACTION_MOVE, startX, startY + 20f)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200))
+            fixture.send(MotionEvent.ACTION_MOVE, startX, belowTimeY)
+            assertEquals(1, prefs.getInt("date_text_order_index", -1))
+            assertEquals(0, prefs.getInt("time_text_order_index", -1))
+
+            // Cancel restores original order (0, 1).
+            fixture.send(MotionEvent.ACTION_CANCEL, startX, belowTimeY)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(0, prefs.getInt("date_text_order_index", -1))
+            assertEquals(1, prefs.getInt("time_text_order_index", -1))
+
+            // Drag again and drop -> commits swapped order (1, 0).
+            fixture.send(MotionEvent.ACTION_DOWN, startX, startY)
+            fixture.send(MotionEvent.ACTION_MOVE, startX, startY + 20f)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200))
+            fixture.send(MotionEvent.ACTION_MOVE, startX, belowTimeY)
+            fixture.send(MotionEvent.ACTION_UP, startX, belowTimeY)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, prefs.getInt("date_text_order_index", -1))
+            assertEquals(0, prefs.getInt("time_text_order_index", -1))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
     private fun withFixture(oversized: Boolean = false, block: (Fixture) -> Unit) {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         try {

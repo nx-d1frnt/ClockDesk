@@ -191,32 +191,93 @@ class WidgetResizeOverlayViewTest {
     }
 
     @Test
-    fun selectionHintShowsOnlyWhenRequestedAndYieldsToLiveSizeDuringDrag() {
+    fun toolbarAnchorEmitsOnSelectionHidesDuringDragAndClearsOnDeselect() {
         withFixture { f ->
+            val events = mutableListOf<Pair<android.graphics.RectF?, Boolean>>()
+            f.overlay.onActionToolbarAnchorChanged = { rect, visible ->
+                events.add(rect to visible)
+            }
+
             assertFalse(f.overlay.isTarget(f.widget))
             assertNull(f.overlay.currentBadgeText())
 
             f.currentSize = 40f
             f.overlay.setTarget(f.widget, supportsMaxWidth = false, minSize = 8f, maxSize = 150f, showHint = true)
             assertTrue(f.overlay.isTarget(f.widget))
-            val expectedHint = f.overlay.context.getString(R.string.tap_again_to_customize)
-            assertEquals(expectedHint, f.overlay.currentBadgeText())
+            assertNull(f.overlay.currentBadgeText())
+            assertEquals(true, events.last().second)
+            assertEquals(200f, events.last().first!!.left, 0.01f)
+            assertEquals(400f, events.last().first!!.right, 0.01f)
 
             f.send(MotionEvent.ACTION_DOWN, 400f, 400f)
+            assertEquals(false, events.last().second)
+            assertNull(events.last().first)
+
             f.send(MotionEvent.ACTION_MOVE, 500f, 500f)
             assertEquals("80 sp", f.overlay.currentBadgeText())
 
             f.send(MotionEvent.ACTION_UP, 500f, 500f)
-            assertEquals(expectedHint, f.overlay.currentBadgeText())
+            assertNull(f.overlay.currentBadgeText())
+            assertEquals(true, events.last().second)
 
             f.overlay.setTarget(f.widget, supportsMaxWidth = false, minSize = 8f, maxSize = 150f, showHint = false)
             assertTrue(f.overlay.isTarget(f.widget))
-            assertNull(f.overlay.currentBadgeText())
+            assertEquals(false, events.last().second)
 
             f.overlay.clearTarget()
             assertFalse(f.overlay.isTarget(f.widget))
-            assertNull(f.overlay.currentBadgeText())
+            assertEquals(false, events.last().second)
         }
+    }
+
+    @Test
+    fun defaultSizeDetentSnapsNearDefaultValue() {
+        withFixture { f ->
+            f.currentSize = 30f
+            f.overlay.defaultSizeProvider = { 40f }
+            f.overlay.setTarget(f.widget, supportsMaxWidth = false, minSize = 8f, maxSize = 150f)
+
+            // Center=(300,300), bottom-right=(400,400), startDist=sqrt(2)*100.
+            // Target size 40.5f is within 4% of 40f -> ratio = 40.5 / 30 = 1.35 -> (435, 435).
+            f.send(MotionEvent.ACTION_DOWN, 400f, 400f)
+            f.send(MotionEvent.ACTION_MOVE, 435f, 435f)
+            assertEquals(40f, f.currentSize, 0.01f)
+            f.send(MotionEvent.ACTION_UP, 435f, 435f)
+        }
+    }
+
+    @Test
+    fun floatingPositionClampsInsideBoundsForOversizedWidgets() {
+        val gap = 12f
+        val margin = 8f
+        val itemW = 220f
+        val itemH = 48f
+        val containerW = 1000f
+        val containerH = 600f
+
+        // Normal widget -> placed above
+        val (nx, ny) = WidgetResizeOverlayView.computeFloatingPosition(
+            android.graphics.RectF(300f, 200f, 700f, 350f),
+            itemW, itemH, containerW, containerH, gap, margin
+        )
+        assertEquals(390f, nx, 0.01f)
+        assertEquals(140f, ny, 0.01f)
+
+        // Near top edge -> flips below
+        val (tx, ty) = WidgetResizeOverlayView.computeFloatingPosition(
+            android.graphics.RectF(300f, 10f, 700f, 120f),
+            itemW, itemH, containerW, containerH, gap, margin
+        )
+        assertEquals(390f, tx, 0.01f)
+        assertEquals(132f, ty, 0.01f)
+
+        // Oversized widget exceeding screen edges -> clamped strictly inside [margin, container - item - margin]
+        val (ox, oy) = WidgetResizeOverlayView.computeFloatingPosition(
+            android.graphics.RectF(-50f, -20f, 1100f, 650f),
+            itemW, itemH, containerW, containerH, gap, margin
+        )
+        assertTrue(ox in margin..(containerW - itemW - margin))
+        assertTrue(oy in margin..(containerH - itemH - margin))
     }
 
     @Test

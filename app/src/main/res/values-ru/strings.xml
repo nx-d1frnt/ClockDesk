@@ -997,4 +997,8 @@
     <string name="toast_install_error">Ошибка установки: %1$s</string>
     <string name="dream_fatal_error">Ошибка ClockDesk: %1$s</string>
     <string name="tap_again_to_customize">Нажмите ещё раз для настройки</string>
+    <string name="action_customize_short">Изменить</string>
+    <string name="action_mode_free">Свободно</string>
+    <string name="action_mode_stack">Стек</string>
+    <string name="action_reset_size">1x</string>
 </resources>

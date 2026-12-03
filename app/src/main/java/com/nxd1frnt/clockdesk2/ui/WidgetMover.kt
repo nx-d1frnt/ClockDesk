@@ -6,7 +6,9 @@ import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.os.Build
+import android.os.SystemClock
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -128,6 +130,16 @@ class WidgetMover(
 
     // Grid Configuration
     private val gridSize: Float = 18f * context.resources.displayMetrics.density
+    private val snapThresholdPx: Float = 10f * context.resources.displayMetrics.density
+    private var lastGuideX: Float? = null
+    private var lastGuideY: Float? = null
+
+    // Stack Reorder State
+    private var isStackReordering = false
+    private var stackFingerOffsetY = 0f
+    private var stackTargetVisualTop = 0f
+    private var savedOrderBeforeDrag: Map<Int, Int>? = null
+    private var lastSwapTimeMs = 0L
 
     // View State Restoration
     private val originalViewStates = mutableMapOf<View, ViewState>()
@@ -146,6 +158,15 @@ class WidgetMover(
 
 
     private var onInteractionListener: ((Boolean) -> Unit)? = null
+    var onDragGuideChanged: ((DragGuideState) -> Unit)? = null
+
+    data class DragGuideState(
+        val isDragging: Boolean = false,
+        val showGridDots: Boolean = false,
+        val gridSpacingPx: Float = 0f,
+        val verticalGuideX: Float? = null,
+        val horizontalGuideY: Float? = null
+    )
 
     // ============================================================================
     // INITIALIZATION & STATE MANAGEMENT
@@ -516,6 +537,9 @@ class WidgetMover(
                     val shiftY = burnInProtectionManager?.currentShiftY ?: 0f
                     view.translationX = shiftX
                     view.translationY = shiftY
+                } else if (isStackReordering && view === activeTouchView) {
+                    view.animate().cancel()
+                    view.translationY = stackTargetVisualTop - view.top
                 } else {
                     val (oldX, oldY) = oldVisualPositions[view] ?: Pair(view.x, view.y)
                     val startTransX = oldX - view.left
@@ -702,15 +726,14 @@ class WidgetMover(
         hasMoved = hasMoved || abs(parentX - initialTouchX) > touchSlop ||
             abs(parentY - initialTouchY) > touchSlop
 
-        // Check if Free Mode is enabled
         val isIndividualFree = isFreeMovementEnabled(view)
-        val canMove = isIndividualFree
 
-        if (!canMove) {
-            if (!isDragging) {
-                if (hasMoved) {
-                    showFreeModeHint()
-                }
+        if (!isIndividualFree) {
+            if (!isDragging && hasMoved) {
+                startStackReordering(view)
+            }
+            if (isStackReordering) {
+                updateStackReorderPosition(view, parentY)
             }
             return true
         }
@@ -730,8 +753,57 @@ class WidgetMover(
         return true
     }
 
+    private fun startStackReordering(view: View) {
+        isDragging = true
+        isStackReordering = true
+        stackFingerOffsetY = initialTouchY - (view.top + view.translationY)
+        stackTargetVisualTop = view.top + view.translationY
+        savedOrderBeforeDrag = views.associate { it.id to prefs.getInt("${getResourceName(it.id)}_order_index", 0) }
+        lastSwapTimeMs = 0L
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            view.translationZ = 8f * context.resources.displayMetrics.density
+        }
+        onInteractionListener?.invoke(true)
+    }
+
+    private fun updateStackReorderPosition(view: View, parentY: Float) {
+        stackTargetVisualTop = parentY - stackFingerOffsetY
+        view.translationY = stackTargetVisualTop - view.top
+
+        val now = SystemClock.uptimeMillis()
+        if (now - lastSwapTimeMs < 150L) return
+
+        val stackedVisible = views
+            .filter { !isFreeMovementEnabled(it) && it.visibility == View.VISIBLE }
+            .sortedBy { prefs.getInt("${getResourceName(it.id)}_order_index", 0) }
+        val currentIdx = stackedVisible.indexOf(view)
+        if (currentIdx == -1) return
+
+        val dragCenterY = stackTargetVisualTop + view.height / 2f
+        val prevView = stackedVisible.getOrNull(currentIdx - 1)
+        val nextView = stackedVisible.getOrNull(currentIdx + 1)
+
+        val swapPartner = when {
+            prevView != null && dragCenterY < (prevView.top + prevView.translationY + prevView.height / 2f) -> prevView
+            nextView != null && dragCenterY > (nextView.top + nextView.translationY + nextView.height / 2f) -> nextView
+            else -> null
+        } ?: return
+
+        val myOrder = prefs.getInt("${getResourceName(view.id)}_order_index", currentIdx)
+        val partnerOrder = prefs.getInt("${getResourceName(swapPartner.id)}_order_index", currentIdx)
+        prefs.edit()
+            .putInt("${getResourceName(view.id)}_order_index", partnerOrder)
+            .putInt("${getResourceName(swapPartner.id)}_order_index", myOrder)
+            .apply()
+        lastSwapTimeMs = now
+        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        restoreOrderAndPositions()
+    }
+
     private fun startDragging(view: View) {
         isDragging = true
+        lastGuideX = null
+        lastGuideY = null
         onInteractionListener?.invoke(true)
 
         Logger.d("WidgetMover"){"Started dragging ${getResourceName(view.id)}"}
@@ -747,13 +819,88 @@ class WidgetMover(
     }
 
     private fun updateDragPosition(view: View, parentX: Float, parentY: Float) {
-        var targetX = parentX + dX
-        var targetY = parentY + dY
+        val rawTargetX = parentX + dX
+        val rawTargetY = parentY + dY
+        var targetX = rawTargetX
+        var targetY = rawTargetY
 
-        // Apply grid snap
+        var guideX: Float? = null
+        var guideY: Float? = null
+        var bestDistX = snapThresholdPx
+        var bestDistY = snapThresholdPx
+
+        val parentW = parentView.width.toFloat()
+        val parentH = parentView.height.toFloat()
+        val viewW = view.width.toFloat()
+        val viewH = view.height.toFloat()
+
+        // Screen center alignment
+        if (parentW > 0f) {
+            val screenCenterX = parentW / 2f
+            val dist = abs((rawTargetX + viewW / 2f) - screenCenterX)
+            if (dist < bestDistX) {
+                bestDistX = dist
+                targetX = screenCenterX - viewW / 2f
+                guideX = screenCenterX
+            }
+        }
+        if (parentH > 0f) {
+            val screenCenterY = parentH / 2f
+            val dist = abs((rawTargetY + viewH / 2f) - screenCenterY)
+            if (dist < bestDistY) {
+                bestDistY = dist
+                targetY = screenCenterY - viewH / 2f
+                guideY = screenCenterY
+            }
+        }
+
+        // Sibling edge & center alignment
+        for (other in views) {
+            if (other === view || other.visibility != View.VISIBLE) continue
+            val oLeft = other.left + other.translationX
+            val oTop = other.top + other.translationY
+            val oRight = oLeft + other.width
+            val oBottom = oTop + other.height
+            val oCenterX = oLeft + other.width / 2f
+            val oCenterY = oTop + other.height / 2f
+
+            val xCandidates = listOf(
+                oLeft to 0f,
+                oRight to viewW,
+                oCenterX to viewW / 2f
+            )
+            for ((lineX, offset) in xCandidates) {
+                val dist = abs((rawTargetX + offset) - lineX)
+                if (dist < bestDistX) {
+                    bestDistX = dist
+                    targetX = lineX - offset
+                    guideX = lineX
+                }
+            }
+
+            val yCandidates = listOf(
+                oTop to 0f,
+                oBottom to viewH,
+                oCenterY to viewH / 2f
+            )
+            for ((lineY, offset) in yCandidates) {
+                val dist = abs((rawTargetY + offset) - lineY)
+                if (dist < bestDistY) {
+                    bestDistY = dist
+                    targetY = lineY - offset
+                    guideY = lineY
+                }
+            }
+        }
+
+        // Apply grid snap only on axes not magnetically snapped
         if (isGridSnapEnabled) {
-            targetX = (targetX / gridSize).roundToInt() * gridSize
-            targetY = (targetY / gridSize).roundToInt() * gridSize
+            if (guideX == null) {
+                targetX = (targetX / gridSize).roundToInt() * gridSize
+            }
+            if (guideY == null) {
+                targetY = (targetY / gridSize).roundToInt() * gridSize
+            }
         }
 
         // Clamp to bounds
@@ -764,6 +911,22 @@ class WidgetMover(
 
         view.translationX = targetX
         view.translationY = targetY
+
+        if ((guideX != null && guideX != lastGuideX) || (guideY != null && guideY != lastGuideY)) {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+        lastGuideX = guideX
+        lastGuideY = guideY
+
+        onDragGuideChanged?.invoke(
+            DragGuideState(
+                isDragging = true,
+                showGridDots = isGridSnapEnabled,
+                gridSpacingPx = gridSize,
+                verticalGuideX = guideX,
+                horizontalGuideY = guideY
+            )
+        )
 
         // Visual collision feedback
         updateCollisionFeedback(view)
@@ -781,11 +944,26 @@ class WidgetMover(
         view.background?.clearColorFilter()
     }
 
+    private fun clearDragGuides() {
+        lastGuideX = null
+        lastGuideY = null
+        onDragGuideChanged?.invoke(DragGuideState())
+    }
+
     private fun handleTouchUp(view: View): Boolean {
         resetTouchFeedback(view)
         activeTouchView = null
 
-        if (isDragging) {
+        if (isStackReordering) {
+            isStackReordering = false
+            savedOrderBeforeDrag = null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                view.translationZ = 0f
+            }
+            restoreOrderAndPositions()
+            onInteractionListener?.invoke(false)
+        } else if (isDragging) {
+            clearDragGuides()
             handleDragEnd(view)
             onInteractionListener?.invoke(false)
         } else if (!hasMoved) {
@@ -801,9 +979,26 @@ class WidgetMover(
         resetTouchFeedback(view)
         activeTouchView = null
         val wasDragging = isDragging
+        val wasStackReordering = isStackReordering
         isDragging = false
+        isStackReordering = false
         hasMoved = false
-        if (wasDragging) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            view.translationZ = 0f
+        }
+        if (wasStackReordering) {
+            savedOrderBeforeDrag?.let { saved ->
+                val editor = prefs.edit()
+                views.forEach { v ->
+                    saved[v.id]?.let { order -> editor.putInt("${getResourceName(v.id)}_order_index", order) }
+                }
+                editor.apply()
+            }
+            savedOrderBeforeDrag = null
+            restoreOrderAndPositions()
+            onInteractionListener?.invoke(false)
+        } else if (wasDragging) {
+            clearDragGuides()
             // Return to the last committed layout without saving or treating cancellation as a tap.
             restoreOrderAndPositions()
             onInteractionListener?.invoke(false)
@@ -1168,7 +1363,10 @@ class WidgetMover(
     // ============================================================================
 
     fun setEditMode(enabled: Boolean) {
-        if (!enabled) activeTouchView?.let { handleTouchCancel(it) }
+        if (!enabled) {
+            activeTouchView?.let { handleTouchCancel(it) }
+            clearDragGuides()
+        }
         isEditMode = enabled
         Logger.d("WidgetMover"){"Edit mode: $enabled"}
 

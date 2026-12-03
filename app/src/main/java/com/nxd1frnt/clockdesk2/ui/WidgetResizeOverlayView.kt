@@ -4,15 +4,18 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.core.graphics.ColorUtils
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -45,6 +48,10 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
     var maxWidthProvider: ((View) -> Int)? = null
     var isCenteredProvider: ((View) -> Boolean)? = null
     var sizeLabelFormatter: ((View, Float) -> String)? = null
+    var defaultSizeProvider: ((View) -> Float)? = null
+    var onActionToolbarAnchorChanged: ((anchorRect: RectF?, visible: Boolean) -> Unit)? = null
+
+    private var dragGuideState = WidgetMover.DragGuideState()
 
     private var targetView: View? = null
     private var supportsMaxWidth = false
@@ -57,8 +64,12 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
     private val pillRect = RectF()
     private val badgeRect = RectF()
     private val startRect = RectF()
+    private var lastToolbarVisible = false
+    private val lastToolbarAnchor = RectF()
 
     private var activeHandle: Handle? = null
+    private var wasAtDefaultSize = false
+    private var wasAtBound = false
     private var startTouchX = 0f
     private var startTouchY = 0f
     private var startSize = 24f
@@ -79,8 +90,9 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
     private val hitRadiusPx = 24f * density
     private val minCornerDistPx = 16f * density
     private val badgeMarginPx = 10f * density
-    private val badgePadHPx = 10f * density
-    private val badgePadVPx = 5f * density
+    private val badgePadHPx = 12f * density
+    private val badgePadVPx = 6f * density
+    private val gridDotRadiusPx = 1.5f * density
 
     private var accentColor = Color.WHITE
     private var contrastStrokeColor = Color.WHITE
@@ -99,10 +111,23 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
     private val badgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
+    private val badgeStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+    }
     private val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = 12f * resources.displayMetrics.scaledDensity
         textAlign = Paint.Align.CENTER
         isFakeBoldText = true
+    }
+    private val gridDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.argb(64, 255, 255, 255)
+    }
+    private val guideLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f * density
+        pathEffect = DashPathEffect(floatArrayOf(6f * density, 4f * density), 0f)
     }
 
     private var preDrawListenerAttached = false
@@ -110,6 +135,7 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
         val target = targetView
         if (target != null && computeTargetRect(target, tempRect) && tempRect != targetRect) {
             targetRect.set(tempRect)
+            notifyToolbarAnchor()
             invalidate()
         }
         true
@@ -147,12 +173,26 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
         framePaint.color = ColorUtils.setAlphaComponent(accentColor, 220)
         handleFillPaint.color = accentColor
         handleStrokePaint.color = contrastStrokeColor
-        badgeBgPaint.color = palette?.surfaceContainerHighest ?: ColorUtils.setAlphaComponent(Color.BLACK, 210)
+        guideLinePaint.color = ColorUtils.setAlphaComponent(accentColor, 210)
+        badgeBgPaint.color = palette?.surfaceContainer ?: ColorUtils.setAlphaComponent(Color.BLACK, 210)
+        badgeStrokePaint.color = palette?.outlineVariant ?: Color.argb(70, 255, 255, 255)
         badgeTextPaint.color = palette?.onSurface ?: Color.WHITE
 
         visibility = VISIBLE
         updateTargetRect()
         attachPreDrawListener()
+        notifyToolbarAnchor(force = true)
+        invalidate()
+    }
+
+    fun setDragGuideState(state: WidgetMover.DragGuideState) {
+        dragGuideState = state
+        if (state.isDragging) {
+            val palette = runCatching { UiMonetThemeManager.getPalette(context) }.getOrNull()
+            val guideAccent = palette?.primary ?: accentColor
+            guideLinePaint.color = ColorUtils.setAlphaComponent(guideAccent, 210)
+        }
+        visibility = if (targetView != null || state.isDragging) VISIBLE else GONE
         invalidate()
     }
 
@@ -163,8 +203,31 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
         showCustomizeHint = false
         targetRect.setEmpty()
         detachPreDrawListener()
-        visibility = GONE
+        visibility = if (dragGuideState.isDragging) VISIBLE else GONE
+        notifyToolbarAnchor()
         invalidate()
+    }
+
+    private fun notifyToolbarAnchor(force: Boolean = false) {
+        val visible = targetView != null && showCustomizeHint && activeHandle == null && !targetRect.isEmpty
+        if (force || visible != lastToolbarVisible || (visible && targetRect != lastToolbarAnchor)) {
+            lastToolbarVisible = visible
+            if (visible) {
+                lastToolbarAnchor.set(targetRect)
+                onActionToolbarAnchorChanged?.invoke(RectF(targetRect), true)
+            } else {
+                lastToolbarAnchor.setEmpty()
+                onActionToolbarAnchorChanged?.invoke(null, false)
+            }
+        }
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (targetView != null) {
+            updateTargetRect()
+            notifyToolbarAnchor()
+        }
     }
 
     override fun onAttachedToWindow() {
@@ -272,6 +335,7 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
                 val hit = hitTestHandle(event.x, event.y) ?: return false
                 parent?.requestDisallowInterceptTouchEvent(true)
                 activeHandle = hit
+                notifyToolbarAnchor()
                 startTouchX = event.x
                 startTouchY = event.y
                 startSize = sizeProvider?.invoke(target) ?: 24f
@@ -279,6 +343,13 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
                 startMaxWidthPercent = maxWidthProvider?.invoke(target) ?: 100
                 currentMaxWidthPercent = startMaxWidthPercent
                 startRect.set(targetRect)
+                val defaultSize = defaultSizeProvider?.invoke(target)
+                wasAtDefaultSize = defaultSize != null && abs(startSize - defaultSize) <= 0.5f
+                wasAtBound = if (hit.isCorner) {
+                    startSize <= minSize + 0.01f || startSize >= maxSize - 0.01f
+                } else {
+                    startMaxWidthPercent <= 15 || startMaxWidthPercent >= 100
+                }
 
                 if (hit.isCorner) {
                     anchorX = targetRect.centerX()
@@ -307,7 +378,19 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
                 if (handle.isCorner) {
                     val projected = (event.x - anchorX) * unitX + (event.y - anchorY) * unitY
                     val ratio = (projected / startDist).coerceAtLeast(0.1f)
-                    val newSize = (startSize * ratio).coerceIn(minSize, maxSize)
+                    var newSize = (startSize * ratio).coerceIn(minSize, maxSize)
+                    val defaultSize = defaultSizeProvider?.invoke(target)
+                    val atDefault = defaultSize != null &&
+                        abs(newSize - defaultSize) <= (defaultSize * 0.04f).coerceAtLeast(1.5f)
+                    if (atDefault && defaultSize != null) {
+                        newSize = defaultSize.coerceIn(minSize, maxSize)
+                    }
+                    val atBound = newSize <= minSize + 0.01f || newSize >= maxSize - 0.01f
+                    if ((!wasAtDefaultSize && atDefault) || (!wasAtBound && atBound)) {
+                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    }
+                    wasAtDefaultSize = atDefault
+                    wasAtBound = atBound
                     currentSize = newSize
                     onResizeSize?.invoke(target, newSize)
                 } else {
@@ -325,6 +408,11 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
                     val newPercent = (((baseWidthPx + deltaPx) / parentWidth) * 100f)
                         .roundToInt()
                         .coerceIn(15, 100)
+                    val atBound = newPercent == 15 || newPercent == 100
+                    if (!wasAtBound && atBound) {
+                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    }
+                    wasAtBound = atBound
                     currentMaxWidthPercent = newPercent
                     onResizeMaxWidth?.invoke(target, newPercent)
                 }
@@ -338,6 +426,7 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
                 parent?.requestDisallowInterceptTouchEvent(false)
                 activeHandle = null
                 onResizeInteraction?.invoke(false)
+                notifyToolbarAnchor()
                 invalidate()
                 return true
             }
@@ -346,6 +435,7 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
                 if (activeHandle == null) return false
                 parent?.requestDisallowInterceptTouchEvent(false)
                 cancelActiveDrag(restore = true)
+                notifyToolbarAnchor()
                 invalidate()
                 return true
             }
@@ -370,20 +460,37 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
     }
 
     internal fun currentBadgeText(): String? {
-        val dragging = activeHandle
-        return when {
-            dragging != null -> if (dragging.isCorner) {
-                targetView?.let { sizeLabelFormatter?.invoke(it, currentSize) } ?: "${currentSize.roundToInt()} sp"
-            } else {
-                "${currentMaxWidthPercent}%"
-            }
-            showCustomizeHint && targetView != null -> context.getString(R.string.tap_again_to_customize)
-            else -> null
+        val dragging = activeHandle ?: return null
+        return if (dragging.isCorner) {
+            targetView?.let { sizeLabelFormatter?.invoke(it, currentSize) } ?: "${currentSize.roundToInt()} sp"
+        } else {
+            "${currentMaxWidthPercent}%"
         }
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (dragGuideState.isDragging) {
+            if (dragGuideState.showGridDots && dragGuideState.gridSpacingPx >= 4f) {
+                val step = dragGuideState.gridSpacingPx
+                var gx = step
+                while (gx < width) {
+                    var gy = step
+                    while (gy < height) {
+                        canvas.drawCircle(gx, gy, gridDotRadiusPx, gridDotPaint)
+                        gy += step
+                    }
+                    gx += step
+                }
+            }
+            dragGuideState.verticalGuideX?.let { gx ->
+                canvas.drawLine(gx, 0f, gx, height.toFloat(), guideLinePaint)
+            }
+            dragGuideState.horizontalGuideY?.let { gy ->
+                canvas.drawLine(0f, gy, width.toFloat(), gy, guideLinePaint)
+            }
+        }
+
         if (targetView == null) return
         updateTargetRect()
         if (targetRect.isEmpty) return
@@ -416,18 +523,47 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
             val textHeight = fm.descent - fm.ascent
             val badgeW = textWidth + badgePadHPx * 2f
             val badgeH = textHeight + badgePadVPx * 2f
-            val cx = targetRect.centerX().coerceIn(badgeW / 2f + 4f * density, (width - badgeW / 2f - 4f * density).coerceAtLeast(badgeW / 2f))
-            val placeBelow = targetRect.top < 44f * density
-            val top = if (placeBelow) {
-                targetRect.bottom + badgeMarginPx
-            } else {
-                targetRect.top - badgeMarginPx - badgeH
-            }
-            badgeRect.set(cx - badgeW / 2f, top, cx + badgeW / 2f, top + badgeH)
+            val containerW = (width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels).toFloat()
+            val containerH = (height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels).toFloat()
+            val (left, top) = computeFloatingPosition(
+                anchor = targetRect,
+                itemW = badgeW,
+                itemH = badgeH,
+                containerW = containerW,
+                containerH = containerH,
+                gapPx = badgeMarginPx,
+                marginPx = 4f * density
+            )
+            badgeRect.set(left, top, left + badgeW, top + badgeH)
             val badgeRadius = badgeH / 2f
             canvas.drawRoundRect(badgeRect, badgeRadius, badgeRadius, badgeBgPaint)
+            canvas.drawRoundRect(badgeRect, badgeRadius, badgeRadius, badgeStrokePaint)
             val baseline = badgeRect.centerY() - (fm.ascent + fm.descent) / 2f
             canvas.drawText(label, badgeRect.centerX(), baseline, badgeTextPaint)
+        }
+    }
+
+    companion object {
+        fun computeFloatingPosition(
+            anchor: RectF,
+            itemW: Float,
+            itemH: Float,
+            containerW: Float,
+            containerH: Float,
+            gapPx: Float,
+            marginPx: Float
+        ): Pair<Float, Float> {
+            val maxX = (containerW - itemW - marginPx).coerceAtLeast(marginPx)
+            val x = (anchor.centerX() - itemW / 2f).coerceIn(marginPx, maxX)
+            val maxY = (containerH - itemH - marginPx).coerceAtLeast(marginPx)
+            val aboveY = anchor.top - gapPx - itemH
+            val belowY = anchor.bottom + gapPx
+            val y = when {
+                aboveY >= marginPx -> aboveY
+                belowY + itemH <= containerH - marginPx -> belowY
+                else -> marginPx
+            }.coerceIn(marginPx, maxY)
+            return x to y
         }
     }
 }

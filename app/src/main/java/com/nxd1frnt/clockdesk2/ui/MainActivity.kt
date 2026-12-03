@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -176,6 +177,11 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     private lateinit var chipContainer: ConstraintLayout
     private lateinit var smartChipScrollView: ScrollView
     private lateinit var widgetResizeOverlay: WidgetResizeOverlayView
+    private lateinit var widgetActionToolbar: MaterialCardView
+    private lateinit var btnWidgetActionCustomize: MaterialButton
+    private lateinit var btnWidgetActionMode: MaterialButton
+    private lateinit var btnWidgetActionReset: MaterialButton
+    private var selectedActionToolbarTarget: View? = null
     private lateinit var widgetMover: WidgetMover
     private lateinit var deskNotificationManager: com.nxd1frnt.clockdesk2.connect.ui.DeskNotificationManager
     private lateinit var deskCallOverlay: com.nxd1frnt.clockdesk2.connect.ui.DeskCallOverlay
@@ -559,6 +565,10 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         smartChipScrollView = primaryWidgetsContainer.findViewById(R.id.smart_chip_scrollview)
         emptyDeskPrompt = primaryWidgetsContainer.findViewById(R.id.empty_desk_prompt)
         widgetResizeOverlay = primaryWidgetsContainer.findViewById(R.id.widget_resize_overlay)
+        widgetActionToolbar = primaryWidgetsContainer.findViewById(R.id.widget_action_toolbar)
+        btnWidgetActionCustomize = primaryWidgetsContainer.findViewById(R.id.btn_widget_action_customize)
+        btnWidgetActionMode = primaryWidgetsContainer.findViewById(R.id.btn_widget_action_mode)
+        btnWidgetActionReset = primaryWidgetsContainer.findViewById(R.id.btn_widget_action_reset)
 
         desksViewPager = findViewById(R.id.desks_view_pager)
         deskPageIndicator = findViewById(R.id.desk_page_indicator)
@@ -1309,9 +1319,13 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
 
     private fun setupResizeOverlay() {
         if (!::widgetResizeOverlay.isInitialized) return
+        widgetMover.onDragGuideChanged = { state ->
+            widgetResizeOverlay.setDragGuideState(state)
+        }
         widgetResizeOverlay.apply {
             sizeProvider = { view -> fontManager.getSettings(view)?.size ?: 24f }
             maxWidthProvider = { view -> fontManager.getSettings(view)?.maxWidthPercent ?: 100 }
+            defaultSizeProvider = { view -> fontManager.getDefaultSizeFor(view.id) }
             isCenteredProvider = { view ->
                 !widgetMover.isFreeMovementEnabled(view) &&
                     widgetMover.getAlignmentOnlyH(view) == widgetMover.ALIGN_H_CENTER
@@ -1348,6 +1362,119 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                     }
                 }
             }
+            onActionToolbarAnchorChanged = { rect, visible ->
+                updateWidgetActionToolbar(rect, visible)
+            }
+        }
+
+        if (::widgetActionToolbar.isInitialized) {
+            btnWidgetActionCustomize.setOnClickListener { btn ->
+                val target = selectedActionToolbarTarget ?: return@setOnClickListener
+                btn.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                ensureCustomizationSheetManager().showForView(target)
+                resetEditModeTimeout()
+            }
+            btnWidgetActionMode.setOnClickListener { btn ->
+                val target = selectedActionToolbarTarget ?: return@setOnClickListener
+                btn.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                val next = !widgetMover.isFreeMovementEnabled(target)
+                widgetMover.setFreeMovementEnabled(target, next)
+                styleWidgetActionToolbar(target)
+                resetEditModeTimeout()
+            }
+            btnWidgetActionReset.setOnClickListener { btn ->
+                val target = selectedActionToolbarTarget ?: return@setOnClickListener
+                btn.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                val defaultSize = fontManager.getDefaultSizeFor(target.id)
+                fontManager.setFontSize(target, defaultSize)
+                if (target.id == R.id.lastfm_layout) {
+                    fontManager.setMaxWidthPercent(target, 100)
+                }
+                if (::customizationSheetManager.isInitialized && customizationSheetManager.isShowing) {
+                    customizationSheetManager.syncSizeUi(defaultSize)
+                    if (target.id == R.id.lastfm_layout) {
+                        customizationSheetManager.syncMaxWidthUi(100)
+                    }
+                }
+                resetEditModeTimeout()
+            }
+        }
+    }
+
+    private fun styleWidgetActionToolbar(target: View) {
+        if (!::widgetActionToolbar.isInitialized) return
+        val palette = UiMonetThemeManager.getPalette(this)
+        widgetActionToolbar.setCardBackgroundColor(palette.surfaceContainer)
+        widgetActionToolbar.strokeColor = palette.outlineVariant
+
+        btnWidgetActionCustomize.backgroundTintList = ColorStateList.valueOf(palette.primaryContainer)
+        btnWidgetActionCustomize.setTextColor(palette.onPrimaryContainer)
+        btnWidgetActionCustomize.iconTint = ColorStateList.valueOf(palette.onPrimaryContainer)
+
+        btnWidgetActionReset.iconTint = ColorStateList.valueOf(palette.onSurfaceVariant)
+
+        val canToggleFree = target.id != R.id.smart_chip_container && target.id != R.id.smart_chip_scrollview
+        btnWidgetActionMode.visibility = if (canToggleFree) View.VISIBLE else View.GONE
+        if (canToggleFree) {
+            val isFree = widgetMover.isFreeMovementEnabled(target)
+            if (isFree) {
+                btnWidgetActionMode.backgroundTintList = ColorStateList.valueOf(palette.primary)
+                btnWidgetActionMode.setTextColor(palette.onPrimary)
+                btnWidgetActionMode.iconTint = ColorStateList.valueOf(palette.onPrimary)
+                btnWidgetActionMode.setIconResource(R.drawable.ic_move)
+                btnWidgetActionMode.setText(R.string.action_mode_free)
+                btnWidgetActionMode.cornerRadius = dpToPx(12f).toInt()
+            } else {
+                btnWidgetActionMode.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+                btnWidgetActionMode.setTextColor(palette.onSurfaceVariant)
+                btnWidgetActionMode.iconTint = ColorStateList.valueOf(palette.onSurfaceVariant)
+                btnWidgetActionMode.setIconResource(R.drawable.ic_drag_handle)
+                btnWidgetActionMode.setText(R.string.action_mode_stack)
+                btnWidgetActionMode.cornerRadius = dpToPx(20f).toInt()
+            }
+        }
+    }
+
+    private fun updateWidgetActionToolbar(anchorRect: android.graphics.RectF?, visible: Boolean) {
+        if (!::widgetActionToolbar.isInitialized) return
+        if (!visible || anchorRect == null) {
+            widgetActionToolbar.animate().cancel()
+            widgetActionToolbar.visibility = View.GONE
+            return
+        }
+        selectedActionToolbarTarget?.let { styleWidgetActionToolbar(it) }
+        if (widgetActionToolbar.width == 0 || widgetActionToolbar.height == 0) {
+            widgetActionToolbar.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        }
+        val toolbarW = (if (widgetActionToolbar.width > 0) widgetActionToolbar.width else widgetActionToolbar.measuredWidth).toFloat()
+        val toolbarH = (if (widgetActionToolbar.height > 0) widgetActionToolbar.height else widgetActionToolbar.measuredHeight).toFloat()
+        val parentW = (primaryWidgetsContainer.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels).toFloat()
+        val parentH = (primaryWidgetsContainer.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels).toFloat()
+        val (tx, ty) = WidgetResizeOverlayView.computeFloatingPosition(
+            anchor = anchorRect,
+            itemW = toolbarW,
+            itemH = toolbarH,
+            containerW = parentW,
+            containerH = parentH,
+            gapPx = dpToPx(12f),
+            marginPx = dpToPx(8f)
+        )
+        widgetActionToolbar.translationX = tx
+        widgetActionToolbar.translationY = ty
+
+        if (widgetActionToolbar.visibility != View.VISIBLE) {
+            widgetActionToolbar.animate().cancel()
+            widgetActionToolbar.alpha = 0f
+            widgetActionToolbar.scaleX = 0.92f
+            widgetActionToolbar.scaleY = 0.92f
+            widgetActionToolbar.visibility = View.VISIBLE
+            widgetActionToolbar.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(180L)
+                .setInterpolator(MotionUtils.EMPHASIZED_DECELERATE)
+                .start()
         }
     }
 
@@ -1358,6 +1485,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         } else if (::widgetResizeOverlay.isInitialized && widgetResizeOverlay.isTarget(target)) {
             ensureCustomizationSheetManager().showForView(target)
         } else if (::widgetResizeOverlay.isInitialized) {
+            selectedActionToolbarTarget = target
             val metrics = resources.displayMetrics
             val minSize = 8f
             val maxSize = minSize + ((metrics.widthPixels / metrics.density * 0.3f) - minSize).coerceAtLeast(1f)
@@ -3216,7 +3344,13 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         }
         if (::widgetResizeOverlay.isInitialized) {
             widgetResizeOverlay.clearTarget()
+            widgetResizeOverlay.setDragGuideState(WidgetMover.DragGuideState())
         }
+        if (::widgetActionToolbar.isInitialized) {
+            widgetActionToolbar.animate().cancel()
+            widgetActionToolbar.visibility = View.GONE
+        }
+        selectedActionToolbarTarget = null
 
         if (::backgroundSheetManager.isInitialized && backgroundSheetManager.isShowing) {
             backgroundSheetManager.cancelAndHide()
@@ -3239,7 +3373,13 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     private fun removeWidget(view: View) {
         if (::widgetResizeOverlay.isInitialized) {
             widgetResizeOverlay.clearTarget()
+            widgetResizeOverlay.setDragGuideState(WidgetMover.DragGuideState())
         }
+        if (::widgetActionToolbar.isInitialized) {
+            widgetActionToolbar.animate().cancel()
+            widgetActionToolbar.visibility = View.GONE
+        }
+        selectedActionToolbarTarget = null
         val instance = desktopWidgetManager.getInstanceForView(view)
         if (instance != null) {
             desktopWidgetManager.removeWidget(instance)

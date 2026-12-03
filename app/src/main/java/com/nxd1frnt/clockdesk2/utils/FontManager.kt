@@ -436,14 +436,16 @@ class FontManager(
         return list
     }
 
+    fun getDefaultSizeFor(viewId: Int): Float = when (viewId) {
+        R.id.time_text -> 128f
+        R.id.date_text -> 38f
+        R.id.lastfm_layout -> BASE_MEDIA_FONT_SIZE_SP
+        R.id.smart_chip_container, R.id.smart_chip_scrollview -> BASE_CHIP_FONT_SIZE_SP
+        else -> BASE_WEATHER_FONT_SIZE_SP
+    }
+
     private fun getDefaultSettingsFor(id: Int): FontSettings {
-        val size = when (id) {
-            R.id.time_text -> 128f
-            R.id.date_text -> 38f
-            R.id.lastfm_layout -> BASE_MEDIA_FONT_SIZE_SP
-            R.id.smart_chip_container -> BASE_CHIP_FONT_SIZE_SP
-            else -> BASE_WEATHER_FONT_SIZE_SP
-        }
+        val size = getDefaultSizeFor(id)
         val weight = when (id) {
             R.id.time_text -> 700 //Time is bold
             R.id.date_text -> 500 // Date is medium
