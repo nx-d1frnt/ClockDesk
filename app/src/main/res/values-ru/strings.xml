@@ -1001,4 +1001,25 @@
     <string name="action_mode_free">Свободно</string>
     <string name="action_mode_stack">Стек</string>
     <string name="action_reset_size">1x</string>
+
+    <!-- Lyrics widget -->
+    <string name="widget_lyrics_title">Текст песни</string>
+    <string name="widget_lyrics_desc">Отображение синхронизированного или обычного текста текущего трека</string>
+    <string name="lyrics_style">Стиль текста</string>
+    <string name="lyrics_style_single_line">Одна строка</string>
+    <string name="lyrics_style_focus_three_line">Фокус (3 строки)</string>
+    <string name="lyrics_style_scrolling_card">Прокручиваемая карточка</string>
+    <string name="lyrics_preview_line_prev">Держи ритм</string>
+    <string name="lyrics_preview_line_current">Танцуя сквозь полуночное небо</string>
+    <string name="lyrics_preview_line_next">До утреннего света</string>
+
+    <!-- Lyrics settings -->
+    <string name="lyrics_settings_category">Текст песни</string>
+    <string name="lyrics_enabled_title">Включить тексты песен</string>
+    <string name="lyrics_enabled_summary">Автоматически загружать текст для играющих треков</string>
+    <string name="lyrics_providers_title">Приоритет источников</string>
+    <string name="lyrics_providers_dialog_title">Выберите основной источник</string>
+    <string name="lyrics_clear_cache_title">Очистить кэш текстов</string>
+    <string name="lyrics_clear_cache_summary">Размер кэша: %1$s</string>
+    <string name="lyrics_cache_cleared">Кэш текстов очищен</string>
 </resources>

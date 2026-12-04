@@ -19,6 +19,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.constraintlayout.widget.ConstraintSet
+import androidx.recyclerview.widget.RecyclerView
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.utils.BurnInProtectionManager
 import com.nxd1frnt.clockdesk2.utils.Logger
@@ -95,13 +96,15 @@ class WidgetMover(
         parentView.removeCallbacks(restoreRunnable)
         pendingPostApplyRunnable?.let { parentView.removeCallbacks(it) }
         pendingPostApplyRunnable = null
+        pendingLayoutSanitizeListener?.let { parentView.removeOnLayoutChangeListener(it) }
+        pendingLayoutSanitizeListener = null
         views.forEach { it.animate().cancel() }
         if (parentView is ViewGroup) android.transition.TransitionManager.endTransitions(parentView)
         prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
         isFirstRestore = true
         loadInitialState()
-        checkAndInitializeDefaults()
         if (andRestore) {
+            checkAndInitializeDefaults()
             restoreOrderAndPositions()
         }
     }
@@ -353,6 +356,26 @@ class WidgetMover(
             }
             editor.putInt("widget_mover_layout_version", 2)
             editor.apply()
+        } else {
+            val missingViews = views.filter { !prefs.contains("${getResourceName(it.id)}_order_index") }
+            if (missingViews.isNotEmpty()) {
+                var nextOrder = (views.mapNotNull {
+                    val key = "${getResourceName(it.id)}_order_index"
+                    if (prefs.contains(key)) prefs.getInt(key, 0) else null
+                }.maxOrNull() ?: -1) + 1
+                val editor = prefs.edit()
+                missingViews.forEach { view ->
+                    val idName = getResourceName(view.id)
+                    editor.putInt("${idName}_order_index", nextOrder++)
+                    if (!prefs.contains("${idName}_align_h")) editor.putInt("${idName}_align_h", ALIGN_H_LEFT)
+                    if (!prefs.contains("${idName}_align_v")) editor.putInt("${idName}_align_v", ALIGN_V_BOTTOM)
+                    if (!prefs.contains("${idName}_internal_gravity")) editor.putInt("${idName}_internal_gravity", GRAVITY_CENTER)
+                    if (!prefs.contains("${idName}_x")) editor.putFloat("${idName}_x", 0f)
+                    if (!prefs.contains("${idName}_y")) editor.putFloat("${idName}_y", 0f)
+                    if (!prefs.contains("${idName}_individual_free_mode")) editor.putBoolean("${idName}_individual_free_mode", false)
+                }
+                editor.apply()
+            }
         }
     }
 
@@ -375,6 +398,7 @@ class WidgetMover(
     }
 
     private var pendingPostApplyRunnable: Runnable? = null
+    private var pendingLayoutSanitizeListener: View.OnLayoutChangeListener? = null
 
     fun restoreOrderAndPositions() {
         if (parentView !is ConstraintLayout) return
@@ -389,6 +413,8 @@ class WidgetMover(
 
     private fun applyHybridLayout() {
         pendingPostApplyRunnable?.let { parentView.removeCallbacks(it) }
+        pendingLayoutSanitizeListener?.let { parentView.removeOnLayoutChangeListener(it) }
+        pendingLayoutSanitizeListener = null
 
         views.forEach { view ->
             view.animate().cancel()
@@ -496,8 +522,10 @@ class WidgetMover(
         }
 
         freeViews.forEach { view ->
-            set.connect(view.id, ConstraintSet.TOP, ConstraintLayout.LayoutParams.PARENT_ID, ConstraintSet.TOP)
-            set.connect(view.id, ConstraintSet.START, ConstraintLayout.LayoutParams.PARENT_ID, ConstraintSet.START)
+            set.connect(view.id, ConstraintSet.TOP, ConstraintLayout.LayoutParams.PARENT_ID, ConstraintSet.TOP, 0)
+            set.connect(view.id, ConstraintSet.START, ConstraintLayout.LayoutParams.PARENT_ID, ConstraintSet.START, 0)
+            set.setVerticalBias(view.id, 0f)
+            set.setHorizontalBias(view.id, 0f)
         }
 
         if (!isFirstRestore) {
@@ -584,6 +612,35 @@ class WidgetMover(
 
         pendingPostApplyRunnable = postRunnable
         parentView.post(postRunnable)
+
+        if (isInitialRestore && freeViews.isNotEmpty() && parentView.isAttachedToWindow) {
+            val listener = object : View.OnLayoutChangeListener {
+                override fun onLayoutChange(
+                    v: View,
+                    left: Int,
+                    top: Int,
+                    right: Int,
+                    bottom: Int,
+                    oldLeft: Int,
+                    oldTop: Int,
+                    oldRight: Int,
+                    oldBottom: Int
+                ) {
+                    parentView.removeOnLayoutChangeListener(this)
+                    if (pendingLayoutSanitizeListener === this) {
+                        pendingLayoutSanitizeListener = null
+                    }
+                    freeViews.forEach { view ->
+                        val idName = getResourceName(view.id)
+                        val savedX = prefs.getFloat("${idName}_x", 0f)
+                        val savedY = prefs.getFloat("${idName}_y", 0f)
+                        sanitizeAndApplyPosition(view, savedX, savedY)
+                    }
+                }
+            }
+            pendingLayoutSanitizeListener = listener
+            parentView.addOnLayoutChangeListener(listener)
+        }
     }
 
     private fun calculateSmartGap(topView: View, bottomView: View, normalGap: Int, smallGap: Int): Int {
@@ -1204,15 +1261,32 @@ class WidgetMover(
             if (parentView is ConstraintLayout) {
                 val set = ConstraintSet()
                 set.clone(parentView)
-
-                applyHorizontalConstraintToSet(set, view, mode)
-
+                clearAllConstraints(set, view)
+                set.connect(view.id, ConstraintSet.TOP, ConstraintLayout.LayoutParams.PARENT_ID, ConstraintSet.TOP, 0)
+                set.connect(view.id, ConstraintSet.START, ConstraintLayout.LayoutParams.PARENT_ID, ConstraintSet.START, 0)
+                set.setVerticalBias(view.id, 0f)
+                set.setHorizontalBias(view.id, 0f)
                 set.applyTo(parentView)
             }
 
-            val savedY = prefs.getFloat("${getResourceName(view.id)}_y", view.translationY)
-            view.translationX = 0f
-            savePositionRaw(view, 0f, savedY)
+            fun applyFreeTargetX() {
+                val shiftX = burnInProtectionManager?.currentShiftX ?: 0f
+                val shiftY = burnInProtectionManager?.currentShiftY ?: 0f
+                val targetX = when (mode) {
+                    ALIGN_H_CENTER -> ((parentView.width - view.width) / 2f).coerceAtLeast(0f)
+                    ALIGN_H_RIGHT -> (parentView.width - view.width).toFloat().coerceAtLeast(0f)
+                    else -> 0f
+                }
+                val savedY = prefs.getFloat("${getResourceName(view.id)}_y", view.translationY - shiftY)
+                view.translationX = targetX + shiftX
+                savePositionRaw(view, targetX, savedY)
+            }
+
+            if (parentView.width == 0 || view.width == 0) {
+                parentView.post { applyFreeTargetX() }
+            } else {
+                applyFreeTargetX()
+            }
 
         } else {
             beginLayoutTransition()
@@ -1239,6 +1313,12 @@ class WidgetMover(
         set.clear(view.id, ConstraintSet.END)
         set.clear(view.id, ConstraintSet.LEFT)
         set.clear(view.id, ConstraintSet.RIGHT)
+        set.setMargin(view.id, ConstraintSet.TOP, 0)
+        set.setMargin(view.id, ConstraintSet.BOTTOM, 0)
+        set.setMargin(view.id, ConstraintSet.START, 0)
+        set.setMargin(view.id, ConstraintSet.END, 0)
+        set.setVerticalBias(view.id, 0.5f)
+        set.setHorizontalBias(view.id, 0.5f)
     }
 
 
@@ -1335,13 +1415,29 @@ class WidgetMover(
                     ticker.gravity = targetGravity
                 }
                 listOf(
+                    R.id.lyrics_single_line_container,
+                    R.id.lyrics_focus_container
+                ).forEach { containerId ->
+                    view.findViewById<LinearLayout>(containerId)?.let { container ->
+                        container.gravity = targetGravity
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+                            container.textAlignment = targetTextAlignment
+                        }
+                    }
+                }
+                listOf(
                     R.id.now_playing_text,
                     R.id.compact_title_text,
                     R.id.compact_artist_text,
                     R.id.expanded_title_text,
                     R.id.expanded_artist_text,
                     R.id.artwork_title_text,
-                    R.id.artwork_artist_text
+                    R.id.artwork_artist_text,
+                    R.id.lyrics_single_text,
+                    R.id.lyrics_prev_text,
+                    R.id.lyrics_current_text,
+                    R.id.lyrics_next_text,
+                    R.id.lyrics_plain_text
                 ).forEach { textId ->
                     view.findViewById<TextView>(textId)?.let { tv ->
                         applyTextViewInternalGravity(tv, targetGravity, targetTextAlignment)
@@ -1350,6 +1446,14 @@ class WidgetMover(
                                 parentLinear.gravity = hGravity or Gravity.CENTER_VERTICAL
                             }
                         }
+                    }
+                }
+                view.findViewById<RecyclerView>(R.id.lyrics_recycler_view)?.let { rv ->
+                    rv.setTag(R.id.lyrics_recycler_view, mode)
+                    if (rv.isComputingLayout) {
+                        rv.post { rv.adapter?.notifyDataSetChanged() }
+                    } else {
+                        rv.adapter?.notifyDataSetChanged()
                     }
                 }
                 view.requestLayout()

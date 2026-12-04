@@ -330,6 +330,7 @@ class MediaDesktopWidget(
     }
 
     private fun updateTransportControls(canControl: Boolean) {
+        val changed = canControlPlayback != canControl
         canControlPlayback = canControl
         val visibility = if (canControl) View.VISIBLE else View.GONE
         listOf(btnPrev, btnPlayPause, btnNext, artworkPlayPause,
@@ -343,6 +344,9 @@ class MediaDesktopWidget(
             if (params.marginEnd != margin) {
                 text.layoutParams = params.apply { marginEnd = margin }
             }
+        }
+        if (changed) {
+            host.fontManager?.refreshMediaLayout()
         }
     }
 

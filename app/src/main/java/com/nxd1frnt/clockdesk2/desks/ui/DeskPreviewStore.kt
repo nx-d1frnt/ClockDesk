@@ -150,11 +150,15 @@ class DeskPreviewStore(private val context: Context) {
         val time = root.findViewById<TextView>(R.id.time_text)
         val date = root.findViewById<TextView>(R.id.date_text)
         val media = root.findViewById<android.view.ViewGroup>(R.id.lastfm_layout)
+        val lyrics = root.findViewById<android.view.ViewGroup>(R.id.lyrics_layout)
         val chips = root.findViewById<ConstraintLayout>(R.id.smart_chip_container)
         val preferences = DeskAppearancePreferences(context).apply { switchLayout(desk.widgetLayoutKey) }
         val fonts = FontManager(context, time, date, media, root.findViewById(R.id.now_playing_text),
             root.findViewById(R.id.lastfm_icon), root.findViewById(R.id.weather_text),
-            root.findViewById(R.id.weather_icon), chips, false).apply { appearancePreferences = preferences }
+            root.findViewById(R.id.weather_icon), chips, false).apply {
+                appearancePreferences = preferences
+                lyricsLayout = lyrics
+            }
         val host = object : DesktopWidgetHost {
             override val hostContext = context
             override val isEditMode = false
@@ -167,7 +171,7 @@ class DeskPreviewStore(private val context: Context) {
         val manager = DesktopWidgetManager(context, root, host, desk.widgetLayoutKey)
         try {
             fonts.loadFont()
-            manager.bindExistingViews(time, date, media, chips, root.findViewById(R.id.weather_layout))
+            manager.bindExistingViews(time, date, media, chips, root.findViewById(R.id.weather_layout), lyrics)
             root.findViewById<TextView>(R.id.now_playing_text).text = context.getString(R.string.now_playing_placeholder)
             root.findViewById<TextView>(R.id.compact_title_text).text = context.getString(R.string.now_playing_placeholder)
             root.findViewById<TextView>(R.id.expanded_title_text).text = context.getString(R.id.expanded_title_text.let { R.string.now_playing_placeholder })

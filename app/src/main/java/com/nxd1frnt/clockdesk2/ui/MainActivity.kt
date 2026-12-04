@@ -118,6 +118,7 @@ import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetManager
 import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetType
 import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetController
 import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetHost
+import com.nxd1frnt.clockdesk2.widgets.impl.LyricsDesktopWidget
 import com.nxd1frnt.clockdesk2.widgets.impl.MediaDesktopWidget
 import java.util.Calendar
 import java.util.Date
@@ -129,6 +130,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     private lateinit var weatherIcon: ImageView
     private lateinit var weatherLayout: LinearLayout
     private lateinit var lastfmLayout: FrameLayout
+    private lateinit var lyricsLayout: FrameLayout
     private lateinit var lastfmIcon: ImageView
     private lateinit var nowPlayingTextView: TextView
     private lateinit var backgroundLayout: LinearLayout
@@ -558,6 +560,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         weatherIcon = primaryWidgetsContainer.findViewById(R.id.weather_icon)
         weatherLayout = primaryWidgetsContainer.findViewById(R.id.weather_layout)
         lastfmLayout = primaryWidgetsContainer.findViewById(R.id.lastfm_layout)
+        lyricsLayout = primaryWidgetsContainer.findViewById(R.id.lyrics_layout)
         lastfmIcon = primaryWidgetsContainer.findViewById(R.id.lastfm_icon)
         nowPlayingTextView = primaryWidgetsContainer.findViewById(R.id.now_playing_text)
         backgroundCustomizationTab = primaryWidgetsContainer.findViewById(R.id.background_customization_fab)
@@ -691,7 +694,9 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             weatherIcon,
             chipContainer,
             enableAdditionalLogging
-        )
+        ).apply {
+            this.lyricsLayout = this@MainActivity.lyricsLayout
+        }
         fontManager.appearancePreferences = deskAppearancePreferences
         fontManager.onDynamicSchemeChanged = {
             runOnUiThread {
@@ -769,7 +774,8 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             dateView = dateText,
             mediaView = lastfmLayout,
             chipsView = chipContainer,
-            weatherView = weatherLayout
+            weatherView = weatherLayout,
+            lyricsView = lyricsLayout
         )
         setupMediaWidgetCallbacks()
 
@@ -792,11 +798,18 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 dateView = dateText,
                 mediaView = lastfmLayout,
                 chipsView = chipContainer,
-                weatherView = weatherLayout
+                weatherView = weatherLayout,
+                lyricsView = lyricsLayout
             )
+            fontManager.loadFont()
             setupMediaWidgetCallbacks()
             desktopWidgetManager.getController<MediaDesktopWidget>()?.apply {
                 updateMediaStyle(fontManager.getMediaStyle())
+                handleMusicStateUpdate(currentMusicState)
+            }
+            fontManager.refreshMediaLayout()
+            desktopWidgetManager.getController<LyricsDesktopWidget>()?.apply {
+                updateLyricsStyle(fontManager.getLyricsStyle())
                 handleMusicStateUpdate(currentMusicState)
             }
             clockManager.refreshForDeskSwitch(reschedule = isResumed)
@@ -826,6 +839,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
 
         fontManager.loadFont()
         desktopWidgetManager.getController<MediaDesktopWidget>()?.updateMediaStyle(fontManager.getMediaStyle())
+        desktopWidgetManager.getController<LyricsDesktopWidget>()?.updateLyricsStyle(fontManager.getLyricsStyle())
         setupPreferencesListener(deskAppearancePreferences)
         com.nxd1frnt.clockdesk2.background.provider.BackgroundProviderManager.getInstance(this).addListener(backgroundProviderListener)
     }
@@ -1387,12 +1401,12 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 btn.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                 val defaultSize = fontManager.getDefaultSizeFor(target.id)
                 fontManager.setFontSize(target, defaultSize)
-                if (target.id == R.id.lastfm_layout) {
+                if (target.id == R.id.lastfm_layout || target.id == R.id.lyrics_layout) {
                     fontManager.setMaxWidthPercent(target, 100)
                 }
                 if (::customizationSheetManager.isInitialized && customizationSheetManager.isShowing) {
                     customizationSheetManager.syncSizeUi(defaultSize)
-                    if (target.id == R.id.lastfm_layout) {
+                    if (target.id == R.id.lastfm_layout || target.id == R.id.lyrics_layout) {
                         customizationSheetManager.syncMaxWidthUi(100)
                     }
                 }
@@ -1538,6 +1552,11 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             }
         }
         lastfmLayout.setOnClickListener {
+            if (isEditMode) {
+                handleEditModeWidgetTap(it)
+            }
+        }
+        lyricsLayout.setOnClickListener {
             if (isEditMode) {
                 handleEditModeWidgetTap(it)
             }
@@ -2132,6 +2151,14 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             lastfmLayout.clearAnimation()
             lastfmLayout.visibility = View.GONE
             lastfmLayout.alpha = 0f
+        }
+        if (desktopWidgetManager.isWidgetTypeActive(DesktopWidgetType.LYRICS)) {
+            desktopWidgetManager.getController<LyricsDesktopWidget>()?.handleMusicStateUpdate(state)
+        } else {
+            lyricsLayout.animate().cancel()
+            lyricsLayout.clearAnimation()
+            lyricsLayout.visibility = View.GONE
+            lyricsLayout.alpha = 0f
         }
 
         if (state is PluginState.Idle || state is PluginState.Disabled) {
@@ -3399,6 +3426,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             DesktopWidgetType.TIME -> timeText
             DesktopWidgetType.DATE -> dateText
             DesktopWidgetType.MEDIA -> lastfmLayout
+            DesktopWidgetType.LYRICS -> lyricsLayout
             DesktopWidgetType.SMART_CHIPS -> chipContainer
             DesktopWidgetType.WEATHER -> weatherLayout
         }
@@ -3411,8 +3439,10 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             if (nowPlayingTextView.text.isNullOrEmpty()) {
                 nowPlayingTextView.text = getString(R.string.now_playing_placeholder)
             }
+        } else if (type == DesktopWidgetType.LYRICS) {
+            lyricsLayout.alpha = 1f
         }
-        desktopWidgetManager.bindExistingViews(timeText, dateText, lastfmLayout, chipContainer, weatherLayout)
+        desktopWidgetManager.bindExistingViews(timeText, dateText, lastfmLayout, chipContainer, weatherLayout, lyricsLayout)
         val activeViews = desktopWidgetManager.getViews()
         widgetMover.setViews(activeViews.filter { it !== smartChipScrollView && it !== chipContainer })
         burnInProtectionManager.updateViews(activeViews)

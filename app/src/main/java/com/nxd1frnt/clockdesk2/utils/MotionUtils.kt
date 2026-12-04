@@ -1,5 +1,7 @@
 package com.nxd1frnt.clockdesk2.utils
 
+import android.animation.ValueAnimator
+import android.os.Build
 import android.view.animation.Interpolator
 import android.view.animation.PathInterpolator
 
@@ -34,4 +36,8 @@ object MotionUtils {
      * Gentle, organic spring overshoot for elevated cards, bottom action bars, and floating docks.
      */
     val EXPRESSIVE_SPRING: Interpolator = PathInterpolator(0.34f, 1.25f, 0.64f, 1.0f)
+
+    fun areAnimatorsEnabled(): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled()
+    }
 }

@@ -1044,4 +1044,25 @@
     <string name="action_mode_free">Free</string>
     <string name="action_mode_stack">Stack</string>
     <string name="action_reset_size">1x</string>
+
+    <!-- Lyrics widget -->
+    <string name="widget_lyrics_title">Lyrics</string>
+    <string name="widget_lyrics_desc">Display synchronized or plain lyrics for the currently playing track</string>
+    <string name="lyrics_style">Lyrics Style</string>
+    <string name="lyrics_style_single_line">Single Line</string>
+    <string name="lyrics_style_focus_three_line">Focus (3-Line)</string>
+    <string name="lyrics_style_scrolling_card">Scrolling Card</string>
+    <string name="lyrics_preview_line_prev">Hold on to the rhythm</string>
+    <string name="lyrics_preview_line_current">Dancing through the midnight sky</string>
+    <string name="lyrics_preview_line_next">Until the morning light</string>
+
+    <!-- Lyrics settings -->
+    <string name="lyrics_settings_category">Lyrics</string>
+    <string name="lyrics_enabled_title">Enable Lyrics</string>
+    <string name="lyrics_enabled_summary">Automatically fetch lyrics for playing tracks</string>
+    <string name="lyrics_providers_title">Lyrics Provider Priority</string>
+    <string name="lyrics_providers_dialog_title">Choose Primary Provider</string>
+    <string name="lyrics_clear_cache_title">Clear Lyrics Cache</string>
+    <string name="lyrics_clear_cache_summary">Cached size: %1$s</string>
+    <string name="lyrics_cache_cleared">Lyrics cache cleared</string>
 </resources>

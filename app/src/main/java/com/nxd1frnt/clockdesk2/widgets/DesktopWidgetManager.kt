@@ -11,6 +11,7 @@ import com.nxd1frnt.clockdesk2.utils.Logger
 import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetController
 import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetHost
 import com.nxd1frnt.clockdesk2.widgets.impl.DateDesktopWidget
+import com.nxd1frnt.clockdesk2.widgets.impl.LyricsDesktopWidget
 import com.nxd1frnt.clockdesk2.widgets.impl.MediaDesktopWidget
 import com.nxd1frnt.clockdesk2.widgets.impl.SmartChipsDesktopWidget
 import com.nxd1frnt.clockdesk2.widgets.impl.TimeDesktopWidget
@@ -260,6 +261,7 @@ class DesktopWidgetManager(
             DesktopWidgetType.TIME -> TimeDesktopWidget(instance, definition, currentHost)
             DesktopWidgetType.DATE -> DateDesktopWidget(instance, definition, currentHost)
             DesktopWidgetType.MEDIA -> MediaDesktopWidget(instance, definition, currentHost)
+            DesktopWidgetType.LYRICS -> LyricsDesktopWidget(instance, definition, currentHost)
             DesktopWidgetType.SMART_CHIPS -> SmartChipsDesktopWidget(instance, definition, currentHost)
             DesktopWidgetType.WEATHER -> WeatherDesktopWidget(instance, definition, currentHost)
         }
@@ -270,13 +272,15 @@ class DesktopWidgetManager(
         dateView: View?,
         mediaView: View?,
         chipsView: View?,
-        weatherView: View?
+        weatherView: View?,
+        lyricsView: View? = null
     ) {
         instanceViewMap.clear()
         val allTypesWithViews = listOf(
             DesktopWidgetType.TIME to timeView,
             DesktopWidgetType.DATE to dateView,
             DesktopWidgetType.MEDIA to mediaView,
+            DesktopWidgetType.LYRICS to lyricsView,
             DesktopWidgetType.SMART_CHIPS to chipsView,
             DesktopWidgetType.WEATHER to weatherView
         )

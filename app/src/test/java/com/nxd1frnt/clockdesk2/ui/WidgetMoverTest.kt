@@ -316,6 +316,121 @@ class WidgetMoverTest {
         }
     }
 
+    @Test fun freeModeHorizontalAlignmentPreservedAcrossDeskSwitch() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val desk1Prefs = activity.getSharedPreferences("WidgetPositions_align_desk1", Context.MODE_PRIVATE)
+            desk1Prefs.edit().clear()
+                .putBoolean("is_layout_initialized", true)
+                .putInt("widget_mover_layout_version", 2)
+                .putBoolean("time_text_individual_free_mode", true)
+                .putFloat("time_text_x", 0f)
+                .putFloat("time_text_y", 50f)
+                .apply()
+            val desk2Prefs = activity.getSharedPreferences("WidgetPositions_align_desk2", Context.MODE_PRIVATE)
+            desk2Prefs.edit().clear()
+                .putBoolean("is_layout_initialized", true)
+                .putInt("widget_mover_layout_version", 2)
+                .putBoolean("time_text_individual_free_mode", true)
+                .putFloat("time_text_x", 20f)
+                .putFloat("time_text_y", 20f)
+                .apply()
+
+            val desktop = ConstraintLayout(activity)
+            val widget = View(activity).apply { id = R.id.time_text }
+            desktop.addView(widget, ConstraintLayout.LayoutParams(200, 100).apply {
+                topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+                startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+            })
+            activity.setContentView(desktop)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val mover = WidgetMover(activity, listOf(widget), desktop, "WidgetPositions_align_desk1")
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val expectedCenterX = (desktop.width - widget.width) / 2f
+            mover.alignViewHorizontal(widget, mover.ALIGN_H_CENTER)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(expectedCenterX, widget.translationX, 0.5f)
+
+            val expectedRightX = (desktop.width - widget.width).toFloat()
+            mover.alignViewHorizontal(widget, mover.ALIGN_H_RIGHT)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(expectedRightX, widget.translationX, 0.5f)
+
+            // Switch to desk 2, then back to desk 1
+            mover.setPositionPreferences("WidgetPositions_align_desk2")
+            mover.setViews(listOf(widget))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(20f, widget.translationX, 0.5f)
+
+            mover.setPositionPreferences("WidgetPositions_align_desk1")
+            mover.setViews(listOf(widget))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(expectedRightX, widget.translationX, 0.5f)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun lyricsTemplateTextGravityAndFixedContainerWidth() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val activity = controller.get()
+            activity.setTheme(R.style.Theme_ClockDesk)
+            val desktop = ConstraintLayout(activity)
+            val lyricsRoot = activity.layoutInflater.inflate(R.layout.widget_lyrics_template, desktop, false)
+            desktop.addView(lyricsRoot)
+            activity.setContentView(desktop)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val mover = WidgetMover(activity, listOf(lyricsRoot), desktop, "WidgetPositions_lyrics_test")
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val focusContainer = lyricsRoot.findViewById<View>(R.id.lyrics_focus_container)
+            val initialWidth = focusContainer.width
+            assertTrue("Focus container width should be fixed > 0", initialWidth > 0)
+
+            val singleText = lyricsRoot.findViewById<android.widget.TextView>(R.id.lyrics_single_text)
+            val prevText = lyricsRoot.findViewById<android.widget.TextView>(R.id.lyrics_prev_text)
+            val currentText = lyricsRoot.findViewById<android.widget.TextView>(R.id.lyrics_current_text)
+            val nextText = lyricsRoot.findViewById<android.widget.TextView>(R.id.lyrics_next_text)
+            val plainText = lyricsRoot.findViewById<android.widget.TextView>(R.id.lyrics_plain_text)
+            val recyclerView = lyricsRoot.findViewById<View>(R.id.lyrics_recycler_view)
+
+            mover.setTextGravity(lyricsRoot, mover.GRAVITY_START)
+            assertEquals(mover.GRAVITY_START, recyclerView.getTag(R.id.lyrics_recycler_view))
+            listOf(singleText, prevText, currentText, nextText, plainText).forEach { tv ->
+                assertEquals(View.TEXT_ALIGNMENT_VIEW_START, tv.textAlignment)
+            }
+
+            mover.setTextGravity(lyricsRoot, mover.GRAVITY_END)
+            assertEquals(mover.GRAVITY_END, recyclerView.getTag(R.id.lyrics_recycler_view))
+            listOf(singleText, prevText, currentText, nextText, plainText).forEach { tv ->
+                assertEquals(View.TEXT_ALIGNMENT_VIEW_END, tv.textAlignment)
+            }
+
+            currentText.text = "Hi"
+            desktop.measure(
+                View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY)
+            )
+            desktop.layout(0, 0, 1000, 1000)
+            val shortLineWidth = focusContainer.width
+
+            currentText.text = "A much longer lyric line that spans across the container"
+            desktop.measure(
+                View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY)
+            )
+            desktop.layout(0, 0, 1000, 1000)
+            assertEquals(shortLineWidth, focusContainer.width)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
     private fun withFixture(oversized: Boolean = false, block: (Fixture) -> Unit) {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         try {

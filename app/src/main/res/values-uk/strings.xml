@@ -987,4 +987,25 @@
     <string name="action_mode_free">Вільний</string>
     <string name="action_mode_stack">Стек</string>
     <string name="action_reset_size">1x</string>
+
+    <!-- Lyrics widget -->
+    <string name="widget_lyrics_title">Текст пісні</string>
+    <string name="widget_lyrics_desc">Відображення синхронізованого або звичайного тексту поточного треку</string>
+    <string name="lyrics_style">Стиль тексту</string>
+    <string name="lyrics_style_single_line">Один рядок</string>
+    <string name="lyrics_style_focus_three_line">Фокус (3 рядки)</string>
+    <string name="lyrics_style_scrolling_card">Картка з прокруткою</string>
+    <string name="lyrics_preview_line_prev">Тримай ритм</string>
+    <string name="lyrics_preview_line_current">Танцюючи крізь опівнічне небо</string>
+    <string name="lyrics_preview_line_next">До ранкового світла</string>
+
+    <!-- Lyrics settings -->
+    <string name="lyrics_settings_category">Текст пісні</string>
+    <string name="lyrics_enabled_title">Увімкнути тексти пісень</string>
+    <string name="lyrics_enabled_summary">Автоматично завантажувати текст для треків, що грають</string>
+    <string name="lyrics_providers_title">Пріоритет джерел</string>
+    <string name="lyrics_providers_dialog_title">Виберіть основне джерело</string>
+    <string name="lyrics_clear_cache_title">Очистити кеш текстів</string>
+    <string name="lyrics_clear_cache_summary">Розмір кешу: %1$s</string>
+    <string name="lyrics_cache_cleared">Кеш текстів очищено</string>
 </resources>

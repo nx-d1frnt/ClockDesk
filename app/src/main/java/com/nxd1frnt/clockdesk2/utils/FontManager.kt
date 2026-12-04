@@ -78,11 +78,14 @@ class FontManager(
 ) {
 
     var appearancePreferences: SharedPreferences = context.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
+    var lyricsLayout: ViewGroup? = null
+    var onLyricsAppearanceChanged: ((typeface: Typeface?, textColor: Int, cardBgColor: Int, sizeSp: Float, alpha: Float, maxWidthDp: Int) -> Unit)? = null
 
     private val keyPrefixMap = mapOf(
         R.id.time_text to "time",
         R.id.date_text to "date",
         R.id.lastfm_layout to "lastfm",
+        R.id.lyrics_layout to "lyrics",
         R.id.smart_chip_container to "chips",
         R.id.weather_layout to "weather"
     )
@@ -97,6 +100,7 @@ class FontManager(
     var onDynamicSchemeChanged: ((Int?) -> Unit)? = null
     companion object {
         const val BASE_MEDIA_FONT_SIZE_SP = 19f
+        const val BASE_LYRICS_FONT_SIZE_SP = 22f
         const val BASE_WEATHER_FONT_SIZE_SP = 24f
         const val BASE_CHIP_FONT_SIZE_SP = 14f
 
@@ -338,6 +342,7 @@ class FontManager(
     private var clockStyle: ClockStyle = ClockStyle.STANDARD
     private var dateStyle: DateStyle = DateStyle.STANDARD
     private var mediaStyle: MediaStyle = MediaStyle.MINIMAL_TICKER
+    private var lyricsStyle: LyricsStyle = LyricsStyle.FOCUS_THREE_LINE
 
     private val baseChipContainerSizeDp = 165f
 
@@ -440,6 +445,7 @@ class FontManager(
         R.id.time_text -> 128f
         R.id.date_text -> 38f
         R.id.lastfm_layout -> BASE_MEDIA_FONT_SIZE_SP
+        R.id.lyrics_layout -> BASE_LYRICS_FONT_SIZE_SP
         R.id.smart_chip_container, R.id.smart_chip_scrollview -> BASE_CHIP_FONT_SIZE_SP
         else -> BASE_WEATHER_FONT_SIZE_SP
     }
@@ -450,6 +456,7 @@ class FontManager(
             R.id.time_text -> 700 //Time is bold
             R.id.date_text -> 500 // Date is medium
             R.id.lastfm_layout -> 400 // LastFM is regular
+            R.id.lyrics_layout -> 500 // Lyrics are medium for legibility
             R.id.smart_chip_container -> 400 // Chips are regular
             else -> 400
         }
@@ -610,6 +617,7 @@ class FontManager(
         dateStyle = DateStyle.fromId(prefs.getString("dateStyle", DateStyle.STANDARD.id))
         applyDateStyleToDateView()
         mediaStyle = MediaStyle.fromId(prefs.getString("mediaStyle", MediaStyle.MINIMAL_TICKER.id))
+        lyricsStyle = LyricsStyle.fromId(prefs.getString("lyricsStyle", LyricsStyle.FOCUS_THREE_LINE.id))
 
         keyPrefixMap.forEach { (viewId, prefix) ->
             val defaults = getDefaultSettingsFor(viewId)
@@ -686,6 +694,7 @@ class FontManager(
         editor.putString("clockStyle", clockStyle.id)
         editor.putString("dateStyle", dateStyle.id)
         editor.putString("mediaStyle", mediaStyle.id)
+        editor.putString("lyricsStyle", lyricsStyle.id)
 
         keyPrefixMap.forEach { (viewId, prefix) ->
             val settings = settingsMap[viewId] ?: return@forEach
@@ -971,6 +980,103 @@ class FontManager(
                     applyStyleToSmartChip(chipView, settings, typeface, finalColor, colorOnly)
                 }
             }
+            R.id.lyrics_layout -> {
+                val container = lyricsLayout ?: return
+                val cardBgColor = resolveCardBackgroundColor(settings, effectiveFactor)
+                val maxWidthPx = if (settings.maxWidthPercent < 100) {
+                    (context.resources.displayMetrics.widthPixels * (settings.maxWidthPercent / 100f)).toInt().coerceAtLeast(1)
+                } else {
+                    (context.resources.displayMetrics.widthPixels * 0.72f).toInt().coerceAtLeast(1)
+                }
+
+                if (!colorOnly) {
+                    listOf(
+                        R.id.lyrics_single_line_container,
+                        R.id.lyrics_focus_container,
+                        R.id.lyrics_card_container
+                    ).forEach { containerId ->
+                        container.findViewById<View>(containerId)?.let { c ->
+                            val params = c.layoutParams
+                            if (params != null && params.width != maxWidthPx) {
+                                params.width = maxWidthPx
+                                c.layoutParams = params
+                            }
+                        }
+                    }
+                }
+
+                container.findViewById<TextView>(R.id.lyrics_single_text)?.let {
+                    applyStyleToTextView(it, settings, typeface, finalColor, colorOnly)
+                    it.maxWidth = Int.MAX_VALUE
+                }
+                container.findViewById<TextView>(R.id.lyrics_current_text)?.let {
+                    applyStyleToTextView(it, settings, typeface, finalColor, colorOnly)
+                    it.maxWidth = Int.MAX_VALUE
+                    if (!colorOnly) it.alpha = settings.alpha
+                }
+                container.findViewById<TextView>(R.id.lyrics_prev_text)?.let {
+                    applyStyleToTextView(it, settings.copy(size = settings.size * 0.85f), typeface, finalColor, colorOnly)
+                    it.maxWidth = Int.MAX_VALUE
+                    if (!colorOnly) it.alpha = settings.alpha * 0.45f
+                }
+                container.findViewById<TextView>(R.id.lyrics_next_text)?.let {
+                    applyStyleToTextView(it, settings.copy(size = settings.size * 0.85f), typeface, finalColor, colorOnly)
+                    it.maxWidth = Int.MAX_VALUE
+                    if (!colorOnly) it.alpha = settings.alpha * 0.45f
+                }
+                container.findViewById<MaterialCardView>(R.id.lyrics_card_container)?.let { card ->
+                    card.setCardBackgroundColor(cardBgColor)
+                    if (!colorOnly) {
+                        card.alpha = settings.alpha
+                    }
+                }
+                container.findViewById<TextView>(R.id.lyrics_plain_text)?.let {
+                    applyStyleToTextView(it, settings.copy(size = settings.size * 0.88f), typeface, finalColor, colorOnly)
+                    if (!colorOnly) it.alpha = 0.92f
+                }
+
+                onLyricsAppearanceChanged?.invoke(typeface, finalColor, cardBgColor, settings.size, settings.alpha, maxWidthPx)
+            }
+        }
+    }
+
+    private fun resolveCardBackgroundColor(settings: FontSettings, effectiveFactor: Float): Int {
+        val typedValue = TypedValue()
+        val theme = context.theme
+        val defaultSurfaceColor = if (theme.resolveAttribute(com.google.android.material.R.attr.colorSurfaceContainerHighest, typedValue, true)) {
+            if (typedValue.type >= TypedValue.TYPE_FIRST_COLOR_INT && typedValue.type <= TypedValue.TYPE_LAST_COLOR_INT) {
+                typedValue.data
+            } else if (typedValue.resourceId != 0) {
+                ContextCompat.getColor(context, typedValue.resourceId)
+            } else {
+                ContextCompat.getColor(context, R.color.md_theme_surfaceContainerHighest)
+            }
+        } else {
+            ContextCompat.getColor(context, R.color.md_theme_surfaceContainerHighest)
+        }
+
+        val baseBgColor = if (settings.useDynamicBackgroundColor) {
+            if (currentScheme != null) {
+                getColorFromScheme(currentScheme!!, settings.dynamicBackgroundColorRole)
+            } else {
+                getColorfromRole(settings.dynamicBackgroundColorRole)
+            }
+        } else if (settings.backgroundColor != Color.DKGRAY && settings.backgroundColor != 0) {
+            settings.backgroundColor
+        } else {
+            defaultSurfaceColor
+        }
+
+        return if (effectiveFactor > 0f) {
+            val redShiftedBg = Color.argb(
+                Color.alpha(baseBgColor),
+                Color.red(baseBgColor),
+                (Color.green(baseBgColor) * 0.72f).toInt(),
+                (Color.blue(baseBgColor) * 0.42f).toInt()
+            )
+            interpolateColor(baseBgColor, redShiftedBg, effectiveFactor)
+        } else {
+            baseBgColor
         }
     }
 
@@ -1012,6 +1118,8 @@ class FontManager(
         }
         if (hasMaxWidthLimit) {
             lastfmText.maxWidth = (maxCardWidthPx - px(24f + 8f)).coerceAtLeast(px(24f))
+        } else {
+            lastfmText.maxWidth = Int.MAX_VALUE
         }
 
         // 2. Compact Card
@@ -1022,10 +1130,15 @@ class FontManager(
             setSquareSize(compactCover, 48f, scale)
             setSquareSize(compactCover?.parent as? View, 48f, scale)
             setSquareSize(lastfmLayout.findViewById(R.id.compact_source_icon), 21f, scale)
+            val compactTitle = lastfmLayout.findViewById<TextView>(R.id.compact_title_text)
+            val compactArtist = lastfmLayout.findViewById<TextView>(R.id.compact_artist_text)
             if (hasMaxWidthLimit) {
                 val textMax = (maxCardWidthPx - px(8f + 48f + 12f + 16f)).coerceAtLeast(px(24f))
-                lastfmLayout.findViewById<TextView>(R.id.compact_title_text)?.maxWidth = textMax
-                lastfmLayout.findViewById<TextView>(R.id.compact_artist_text)?.maxWidth = textMax
+                compactTitle?.maxWidth = textMax
+                compactArtist?.maxWidth = textMax
+            } else {
+                compactTitle?.maxWidth = Int.MAX_VALUE
+                compactArtist?.maxWidth = Int.MAX_VALUE
             }
         }
 
@@ -1062,6 +1175,8 @@ class FontManager(
                 expandedArtist?.maxWidth = textMax
                 textColumn?.minimumWidth = minOf(px(130f), textMax)
             } else {
+                expandedTitle?.maxWidth = Int.MAX_VALUE
+                expandedArtist?.maxWidth = Int.MAX_VALUE
                 textColumn?.minimumWidth = px(130f)
             }
         }
@@ -1451,6 +1566,19 @@ class FontManager(
     fun setMediaStyle(style: MediaStyle) {
         mediaStyle = style
         applyToView(R.id.lastfm_layout)
+        saveSettings()
+    }
+
+    fun refreshMediaLayout() {
+        if (settingsMap.containsKey(R.id.lastfm_layout)) {
+            applyToView(R.id.lastfm_layout)
+        }
+    }
+
+    fun getLyricsStyle(): LyricsStyle = lyricsStyle
+    fun setLyricsStyle(style: LyricsStyle) {
+        lyricsStyle = style
+        applyToView(R.id.lyrics_layout)
         saveSettings()
     }
 

@@ -33,6 +33,7 @@ import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.daytimegetter.DayTimeGetter
 import com.nxd1frnt.clockdesk2.ui.adapters.ClockStyleAdapter
 import com.nxd1frnt.clockdesk2.ui.adapters.DateStyleAdapter
+import com.nxd1frnt.clockdesk2.ui.adapters.LyricsStyleAdapter
 import com.nxd1frnt.clockdesk2.ui.adapters.MediaStyleAdapter
 import com.nxd1frnt.clockdesk2.ui.adapters.ColorAdapter
 import com.nxd1frnt.clockdesk2.ui.adapters.FontAdapter
@@ -40,6 +41,7 @@ import com.nxd1frnt.clockdesk2.utils.ClockManager
 import com.nxd1frnt.clockdesk2.utils.ClockDigitAnimation
 import com.nxd1frnt.clockdesk2.utils.ClockStyle
 import com.nxd1frnt.clockdesk2.utils.DateStyle
+import com.nxd1frnt.clockdesk2.utils.LyricsStyle
 import com.nxd1frnt.clockdesk2.utils.MediaStyle
 import com.nxd1frnt.clockdesk2.utils.ColorItem
 import com.nxd1frnt.clockdesk2.utils.FontAxis
@@ -48,6 +50,7 @@ import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetManager
 import com.nxd1frnt.clockdesk2.widgets.WidgetFeature
 import com.nxd1frnt.clockdesk2.widgets.impl.DateDesktopWidget
+import com.nxd1frnt.clockdesk2.widgets.impl.LyricsDesktopWidget
 import com.nxd1frnt.clockdesk2.widgets.impl.MediaDesktopWidget
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -103,6 +106,9 @@ class CustomizationSheetManager(
     private val bsMediaStyleRecyclerView by lazy { sideSheetView.findViewById<RecyclerView>(R.id.media_style_recycler_view) }
     private val bsMediaStyleCard by lazy { sideSheetView.findViewById<View>(R.id.card_media_style) }
     private var mediaStyleAdapter: MediaStyleAdapter? = null
+    private val bsLyricsStyleRecyclerView by lazy { sideSheetView.findViewById<RecyclerView>(R.id.lyrics_style_recycler_view) }
+    private val bsLyricsStyleCard by lazy { sideSheetView.findViewById<View>(R.id.card_lyrics_style) }
+    private var lyricsStyleAdapter: LyricsStyleAdapter? = null
 
     private val bsApplyButton by lazy { sideSheetView.findViewById<Button>(R.id.apply_button) }
     private val bsCancelButton by lazy { sideSheetView.findViewById<Button>(R.id.cancel_button) }
@@ -341,6 +347,7 @@ class CustomizationSheetManager(
         setupClockStyleAdapter()
         setupDateStyleAdapter()
         setupMediaStyleAdapter()
+        setupLyricsStyleAdapter()
     }
 
     fun showForView(viewToCustomize: View) {
@@ -532,6 +539,7 @@ class CustomizationSheetManager(
         updateClockAnimationsVisibility(fontManager.getClockStyle())
         bsDateStyleCard.visibility = if (features?.contains(WidgetFeature.DATE_STYLE) ?: isDate) View.VISIBLE else View.GONE
         bsMediaStyleCard.visibility = if (features?.contains(WidgetFeature.MEDIA_STYLE) ?: isLastFm) View.VISIBLE else View.GONE
+        bsLyricsStyleCard.visibility = if (features?.contains(WidgetFeature.LYRICS_STYLE) == true || view.id == R.id.lyrics_layout) View.VISIBLE else View.GONE
         bsTimeFormatGroup.visibility = if (isTime) View.VISIBLE else View.GONE
         bsTimeFormatLabel.visibility = if (isTime) View.VISIBLE else View.GONE
         bsTimeCustomInputLayout.visibility = if (isTime && bsTimeFormatGroup.checkedRadioButtonId == R.id.time_custom_radio) View.VISIBLE else View.GONE
@@ -649,6 +657,9 @@ class CustomizationSheetManager(
         // Загрузка стиля Now Playing
         if (view.id == R.id.lastfm_layout) {
             mediaStyleAdapter?.setSelectedStyle(fontManager.getMediaStyle())
+        }
+        if (view.id == R.id.lyrics_layout) {
+            lyricsStyleAdapter?.setSelectedStyle(fontManager.getLyricsStyle())
         }
 
         bsNightShiftSwitch.setOnCheckedChangeListener(null)
@@ -781,7 +792,7 @@ class CustomizationSheetManager(
             if (!fromUser || focusedView == null) return@addOnChangeListener
             val progress = value.toInt()
             bsMaxWidthValue.text = "$progress%"
-            if (focusedView!!.id == R.id.lastfm_layout) {
+            if (focusedView!!.id == R.id.lastfm_layout || focusedView!!.id == R.id.lyrics_layout) {
                 fontManager.setMaxWidthPercent(focusedView!!, progress)
                 applyRealTimeFocusUpdate(false)
             }
@@ -1325,6 +1336,70 @@ class CustomizationSheetManager(
                 fontManager.setMediaStyle(newStyle)
                 val controller = widgetManager?.getControllerForView(view) as? MediaDesktopWidget
                 controller?.updateMediaStyle(newStyle)
+                applyRealTimeFocusUpdate(true)
+
+                view.animate()
+                    .scaleX(1.0f)
+                    .scaleY(1.0f)
+                    .alpha(targetAlpha)
+                    .setDuration(280)
+                    .setInterpolator(MotionUtils.EXPRESSIVE_SPRING)
+                    .start()
+            }
+            .start()
+    }
+
+    private fun setupLyricsStyleAdapter() {
+        lyricsStyleAdapter = LyricsStyleAdapter(
+            styles = LyricsStyle.values().toList(),
+            onStyleSelected = { selectedStyle ->
+                animateLyricsStyleChange(selectedStyle)
+            }
+        )
+        bsLyricsStyleRecyclerView.layoutManager = LinearLayoutManager(sideSheetView.context, LinearLayoutManager.HORIZONTAL, false)
+        bsLyricsStyleRecyclerView.adapter = lyricsStyleAdapter
+        preventSheetDragForRecyclerView(bsLyricsStyleRecyclerView)
+    }
+
+    private fun animateLyricsStyleChange(newStyle: LyricsStyle) {
+        if (fontManager.getLyricsStyle() == newStyle) return
+
+        val view = focusedView ?: run {
+            fontManager.setLyricsStyle(newStyle)
+            return
+        }
+
+        if (!MotionUtils.areAnimatorsEnabled()) {
+            fontManager.setLyricsStyle(newStyle)
+            (widgetManager?.getControllerForView(view) as? LyricsDesktopWidget)?.updateLyricsStyle(newStyle)
+            applyRealTimeFocusUpdate(true)
+            return
+        }
+
+        view.animate().cancel()
+        val targetAlpha = fontManager.getSettings(view)?.alpha ?: 1.0f
+
+        view.animate()
+            .scaleX(0.92f)
+            .scaleY(0.92f)
+            .alpha(0.2f)
+            .setDuration(120)
+            .setInterpolator(MotionUtils.EMPHASIZED_ACCELERATE)
+            .withEndAction {
+                if (view.parent is ViewGroup) {
+                    try {
+                        TransitionManager.beginDelayedTransition(
+                            view.parent as ViewGroup,
+                            AutoTransition().apply {
+                                duration = 220
+                                interpolator = MotionUtils.EMPHASIZED
+                            }
+                        )
+                    } catch (_: Exception) {}
+                }
+
+                fontManager.setLyricsStyle(newStyle)
+                (widgetManager?.getControllerForView(view) as? LyricsDesktopWidget)?.updateLyricsStyle(newStyle)
                 applyRealTimeFocusUpdate(true)
 
                 view.animate()

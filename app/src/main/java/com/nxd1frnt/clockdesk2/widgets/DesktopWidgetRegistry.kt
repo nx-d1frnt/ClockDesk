@@ -14,6 +14,7 @@ object DesktopWidgetRegistry {
         register(ClockWidgetDefinition)
         register(DateWidgetDefinition)
         register(MediaWidgetDefinition)
+        register(LyricsWidgetDefinition)
         register(SmartChipsWidgetDefinition)
         register(WeatherWidgetDefinition)
     }
@@ -154,5 +155,32 @@ object WeatherWidgetDefinition : DesktopWidgetDefinition {
 
     override fun createView(context: Context, parent: ViewGroup): View {
         return LayoutInflater.from(context).inflate(R.layout.widget_weather_template, parent, false)
+    }
+}
+
+object LyricsWidgetDefinition : DesktopWidgetDefinition {
+    override val type = DesktopWidgetType.LYRICS
+    override val titleRes = R.string.widget_lyrics_title
+    override val descriptionRes = R.string.widget_lyrics_desc
+    override val iconRes = R.drawable.music_note
+    override val allowMultipleInstances = false
+    override val supportedFeatures = setOf(
+        WidgetFeature.FONT_FAMILY,
+        WidgetFeature.FONT_SIZE,
+        WidgetFeature.FONT_VARIATION,
+        WidgetFeature.FONT_COLOR,
+        WidgetFeature.FONT_ALPHA,
+        WidgetFeature.TEXT_GRAVITY,
+        WidgetFeature.HORIZONTAL_ALIGNMENT,
+        WidgetFeature.VERTICAL_ALIGNMENT,
+        WidgetFeature.FREE_MOVEMENT,
+        WidgetFeature.MAX_WIDTH,
+        WidgetFeature.LYRICS_STYLE,
+        WidgetFeature.BACKGROUND_COLOR,
+        WidgetFeature.NIGHT_SHIFT
+    )
+
+    override fun createView(context: Context, parent: ViewGroup): View {
+        return LayoutInflater.from(context).inflate(R.layout.widget_lyrics_template, parent, false)
     }
 }

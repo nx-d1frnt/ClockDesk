@@ -354,4 +354,63 @@ class MediaDesktopWidgetTest {
         assertEquals((130 * density).toInt(), expandedTextCol.minimumWidth)
     }
 
+    @Test fun maxWidthPreservedAcrossDeskSwitchAndTransportToggle() {
+        val root = widget.rootView!! as ViewGroup
+        val appearancePrefs = com.nxd1frnt.clockdesk2.desks.DeskAppearancePreferences(activity)
+        val manager = FontManager(
+            activity,
+            TextView(activity),
+            TextView(activity),
+            root,
+            root.findViewById(R.id.now_playing_text),
+            root.findViewById(R.id.lastfm_icon),
+            TextView(activity),
+            ImageView(activity),
+            ConstraintLayout(activity),
+            false
+        ).apply { appearancePreferences = appearancePrefs }
+
+        // Desk 1: 45% max width, Expanded Player
+        appearancePrefs.switchLayout(DesktopWidgetManager.DEFAULT_LAYOUT_KEY)
+        manager.loadFont()
+        manager.setMediaStyle(MediaStyle.EXPANDED_PLAYER)
+        manager.setMaxWidthPercent(root, 45)
+
+        // Desk 2: 100% max width
+        appearancePrefs.switchLayout("active_widgets_desk_test_maxw")
+        manager.loadFont()
+        manager.setMaxWidthPercent(root, 100)
+        assertEquals(100, manager.getSettings(root)!!.maxWidthPercent)
+
+        // Switch back to Desk 1 and enable transport controls
+        appearancePrefs.switchLayout(DesktopWidgetManager.DEFAULT_LAYOUT_KEY)
+        manager.loadFont()
+        assertEquals(45, manager.getSettings(root)!!.maxWidthPercent)
+
+        val expandedTitle = root.findViewById<TextView>(R.id.expanded_title_text)
+        val widthWithoutControls = expandedTitle.maxWidth
+
+        val controllableHost = object : DesktopWidgetHost {
+            override val hostContext = activity
+            override val isEditMode = false
+            override val fontManager = manager
+            override fun getPreferences() = appearancePrefs
+            override fun getRestTranslationX(view: View) = 0f
+            override fun onMusicArtworkChanged(artworkSource: Any?) {}
+            override fun onWidgetClicked(widget: DesktopWidgetController) {}
+        }
+        val controller = MediaDesktopWidget(
+            WidgetInstance("media_test", DesktopWidgetType.MEDIA),
+            MediaWidgetDefinition,
+            controllableHost
+        )
+        controller.bindView(root)
+        controller.handleMusicStateUpdate(PluginState.Playing(MusicTrack("Very Long Song Title", "Artist"), canControl = true))
+
+        assertTrue(
+            "Expanded title maxWidth must shrink when transport controls become visible",
+            expandedTitle.maxWidth < widthWithoutControls
+        )
+    }
+
 }

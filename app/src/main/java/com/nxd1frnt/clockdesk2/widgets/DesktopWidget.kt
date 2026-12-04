@@ -10,6 +10,7 @@ enum class DesktopWidgetType(val typeId: String) {
     TIME("widget_time"),
     DATE("widget_date"),
     MEDIA("widget_media"),
+    LYRICS("widget_lyrics"),
     SMART_CHIPS("widget_smart_chips"),
     WEATHER("widget_weather");
 
@@ -38,6 +39,7 @@ enum class WidgetFeature {
     MAX_WIDTH,
     MEDIA_ICON,
     MEDIA_STYLE,
+    LYRICS_STYLE,
     BACKGROUND_COLOR,
     CHIP_STACK_OVERFLOW
 }

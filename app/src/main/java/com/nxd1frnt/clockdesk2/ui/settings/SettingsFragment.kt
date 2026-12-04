@@ -138,6 +138,9 @@ class GeneralSettingsFragment : BaseM3SettingsFragment() {
 
 class MusicSettingsFragment : BaseM3SettingsFragment() {
     override fun buildSettings(): List<SettingsItem> = settings {
+        val ctx = requireContext()
+        val lyricsRepo = com.nxd1frnt.clockdesk2.lyrics.LyricsRepository.getInstance(ctx)
+
         category(getString(R.string.music_settings_title)) {
             action(
                 title = getString(R.string.music_sources_title),
@@ -146,6 +149,51 @@ class MusicSettingsFragment : BaseM3SettingsFragment() {
                 showChevron = true
             ) {
                 openSubFragment(MusicSourcesFragment())
+            }
+        }
+
+        category(getString(R.string.lyrics_settings_category)) {
+            switch(
+                key = com.nxd1frnt.clockdesk2.lyrics.LyricsRepository.PREF_LYRICS_ENABLED,
+                title = getString(R.string.lyrics_enabled_title),
+                summary = getString(R.string.lyrics_enabled_summary),
+                defaultValue = true
+            )
+
+            val allProviders = lyricsRepo.getAllProviders()
+            val orderedIds = lyricsRepo.getOrderedProviderIds()
+            val orderedNames = orderedIds.mapNotNull { id -> allProviders.firstOrNull { it.id == id }?.displayName }
+
+            action(
+                key = "lyrics_providers_order",
+                title = getString(R.string.lyrics_providers_title),
+                summary = orderedNames.joinToString(" → "),
+                isEnabled = { lyricsRepo.isEnabled() }
+            ) {
+                val names = allProviders.map { it.displayName }.toTypedArray()
+                val currentPrimaryIdx = allProviders.indexOfFirst { it.id == orderedIds.firstOrNull() }.coerceAtLeast(0)
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                    .setTitle(R.string.lyrics_providers_dialog_title)
+                    .setSingleChoiceItems(names, currentPrimaryIdx) { dialog, which ->
+                        val chosen = allProviders[which].id
+                        val newOrder = listOf(chosen) + orderedIds.filter { it != chosen }
+                        lyricsRepo.setProviderOrder(newOrder)
+                        dialog.dismiss()
+                        scheduleRebuild(0L)
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+
+            val cacheSizeFormatted = android.text.format.Formatter.formatShortFileSize(ctx, lyricsRepo.getCacheSizeBytes())
+            action(
+                key = "lyrics_clear_cache",
+                title = getString(R.string.lyrics_clear_cache_title),
+                summary = getString(R.string.lyrics_clear_cache_summary, cacheSizeFormatted)
+            ) {
+                lyricsRepo.clearCache()
+                android.widget.Toast.makeText(ctx, R.string.lyrics_cache_cleared, android.widget.Toast.LENGTH_SHORT).show()
+                scheduleRebuild(0L)
             }
         }
     }

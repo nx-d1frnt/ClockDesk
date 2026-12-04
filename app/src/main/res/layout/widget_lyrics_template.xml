@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.nxd1frnt.clockdesk2.ui.view.EditModeInterceptFrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/lyrics_layout"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <!-- 1. SINGLE LINE STYLE -->
+    <LinearLayout
+        android:id="@+id/lyrics_single_line_container"
+        android:layout_width="320dp"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="4dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/lyrics_single_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:maxLines="3"
+            android:ellipsize="end"
+            android:text="@string/lyrics_preview_line_current"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="22sp" />
+    </LinearLayout>
+
+    <!-- 2. FOCUS (3-LINE) STYLE -->
+    <LinearLayout
+        android:id="@+id/lyrics_focus_container"
+        android:layout_width="320dp"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="4dp"
+        android:visibility="visible">
+
+        <TextView
+            android:id="@+id/lyrics_prev_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:alpha="0.45"
+            android:gravity="center"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:text="@string/lyrics_preview_line_prev"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/lyrics_current_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginVertical="4dp"
+            android:gravity="center"
+            android:maxLines="3"
+            android:ellipsize="end"
+            android:text="@string/lyrics_preview_line_current"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/lyrics_next_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:alpha="0.45"
+            android:gravity="center"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:text="@string/lyrics_preview_line_next"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="18sp" />
+    </LinearLayout>
+
+    <!-- 3. SCROLLING CARD STYLE -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/lyrics_card_container"
+        android:layout_width="320dp"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        app:cardBackgroundColor="?attr/colorSurfaceContainerHighest"
+        app:cardElevation="0dp"
+        app:shapeAppearanceOverlay="@style/ShapeAppearance.ClockDesk.Single"
+        app:strokeWidth="0dp">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="200dp"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="12dp">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/lyrics_recycler_view"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:overScrollMode="never"
+                android:paddingVertical="40dp"
+                android:scrollbars="none" />
+
+            <ScrollView
+                android:id="@+id/lyrics_plain_scroll"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scrollbars="none"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/lyrics_plain_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingMultiplier="1.25"
+                    android:padding="4dp"
+                    android:text="@string/lyrics_preview_line_current"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="18sp" />
+            </ScrollView>
+        </FrameLayout>
+    </com.google.android.material.card.MaterialCardView>
+</com.nxd1frnt.clockdesk2.ui.view.EditModeInterceptFrameLayout>
