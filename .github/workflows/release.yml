@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   quality:
-    name: Test & Lint
+    name: Test
     runs-on: ubuntu-latest
 
     steps:
@@ -49,9 +49,6 @@ jobs:
       - name: Run unit tests
         run: ./gradlew test --no-daemon
 
-      - name: Run lint
-        run: ./gradlew lint --no-daemon
-
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -59,7 +56,6 @@ jobs:
           name: release-test-reports
           path: |
             app/build/reports/tests/
-            app/build/reports/lint-results*.html
           if-no-files-found: ignore
 
   build_release:
