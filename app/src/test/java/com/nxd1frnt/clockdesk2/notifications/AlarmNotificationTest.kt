@@ -55,6 +55,8 @@ class AlarmNotificationTest {
         activity.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE).edit().clear().commit()
         DeskAlarmManager.timeSource = { now }
         DeskAlarmManager.init(activity)
+        ReflectionHelpers.getStaticField<AppNotificationManager?>(AppNotificationManager::class.java, "instance")?.close()
+        ReflectionHelpers.setStaticField(AppNotificationManager::class.java, "instance", null)
         repository = DeskNotificationRepository.getInstance(activity)
         repository.getNotifications().forEach(repository::resolveNotification)
         alerts = AppNotificationManager(activity)

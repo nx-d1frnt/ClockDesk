@@ -1,5 +1,6 @@
 package com.nxd1frnt.clockdesk2.lyrics
 
+import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import com.nxd1frnt.clockdesk2.music.MusicTrack
@@ -11,8 +12,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], application = Application::class)
 class LyricsRepositoryTest {
 
     private lateinit var context: Context
