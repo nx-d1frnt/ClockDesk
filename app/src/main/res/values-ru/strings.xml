@@ -1034,4 +1034,9 @@
     <string name="lyrics_clear_cache_title">Очистить кэш текстов</string>
     <string name="lyrics_clear_cache_summary">Размер кэша: %1$s</string>
     <string name="lyrics_cache_cleared">Кэш текстов очищен</string>
+
+    <!-- Background sheet M3 Expressive -->
+    <string name="edit_color">Изменить цвет</string>
+    <string name="add_background_desc">Добавить своё изображение</string>
+    <string name="background_selected_desc">Выбрано</string>
 </resources>

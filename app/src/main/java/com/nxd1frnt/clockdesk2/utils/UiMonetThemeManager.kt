@@ -466,6 +466,14 @@ object UiMonetThemeManager {
                     (circleFrame?.background?.mutate() as? GradientDrawable)?.setColor(palette.surfaceContainerHigh)
                 }
             }
+            R.id.weather_auto_icon_container -> {
+                (root.background?.mutate() as? GradientDrawable)?.setColor(palette.secondaryContainer)
+                root.backgroundTintList = ColorStateList.valueOf(palette.secondaryContainer)
+            }
+            R.id.weather_auto_icon -> {
+                (root as? ImageView)?.imageTintList = ColorStateList.valueOf(palette.onSecondaryContainer)
+                return
+            }
         }
 
         when (root) {
@@ -591,8 +599,12 @@ object UiMonetThemeManager {
                 card.rippleColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(palette.primary, 32))
             }
             R.id.bottom_nav_card,
-            R.id.settings_main_card,
+            R.id.crop_bottom_card,
             R.id.crop_hint_card -> {
+                card.setCardBackgroundColor(palette.surfaceContainerHigh)
+                card.strokeColor = palette.outlineVariant
+            }
+            R.id.settings_main_card -> {
                 card.setCardBackgroundColor(palette.surfaceContainerHigh)
             }
             R.id.icon_badge -> {
@@ -636,33 +648,32 @@ object UiMonetThemeManager {
     }
 
     fun styleButtonToggleGroup(group: MaterialButtonToggleGroup, palette: UiMonetPalette) {
-        val checkedIds = group.checkedButtonIds
         val isPillNav = group.id == R.id.bottom_nav_group
+        val checkedStates = arrayOf(
+            intArrayOf(android.R.attr.state_checked),
+            intArrayOf(-android.R.attr.state_checked)
+        )
 
         for (i in 0 until group.childCount) {
             val btn = group.getChildAt(i) as? MaterialButton ?: continue
-            val isChecked = checkedIds.contains(btn.id)
             if (isPillNav) {
-                if (isChecked) {
-                    btn.backgroundTintList = ColorStateList.valueOf(palette.secondaryContainer)
-                    btn.setTextColor(palette.onSecondaryContainer)
-                    btn.iconTint = ColorStateList.valueOf(palette.onSecondaryContainer)
-                } else {
-                    btn.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
-                    btn.setTextColor(palette.onSurfaceVariant)
-                    btn.iconTint = ColorStateList.valueOf(palette.onSurfaceVariant)
-                }
-            } else {
-                val states = arrayOf(
-                    intArrayOf(android.R.attr.state_checked),
-                    intArrayOf(-android.R.attr.state_checked)
-                )
                 btn.backgroundTintList = ColorStateList(
-                    states,
+                    checkedStates,
                     intArrayOf(palette.secondaryContainer, Color.TRANSPARENT)
                 )
                 val fgColors = ColorStateList(
-                    states,
+                    checkedStates,
+                    intArrayOf(palette.onSecondaryContainer, palette.onSurfaceVariant)
+                )
+                btn.setTextColor(fgColors)
+                btn.iconTint = fgColors
+            } else {
+                btn.backgroundTintList = ColorStateList(
+                    checkedStates,
+                    intArrayOf(palette.secondaryContainer, Color.TRANSPARENT)
+                )
+                val fgColors = ColorStateList(
+                    checkedStates,
                     intArrayOf(palette.onSecondaryContainer, palette.onSurface)
                 )
                 btn.setTextColor(fgColors)
@@ -680,7 +691,8 @@ object UiMonetThemeManager {
             R.id.btn_overview_done,
             R.id.btn_open_deskconnect_settings,
             R.id.btn_kiosk_setup_url,
-            R.id.crop_position_button,
+            R.id.apply_background_button,
+            R.id.crop_apply_btn,
             R.id.about_btn_github,
             R.id.about_btn_license,
             R.id.btn_action,
@@ -713,9 +725,10 @@ object UiMonetThemeManager {
             R.id.btn_scan_devices,
             R.id.btn_ping_device,
             R.id.apply_button,
-            R.id.apply_background_button,
             R.id.cancel_background_button,
-            R.id.crop_apply_btn,
+            R.id.crop_position_button,
+            R.id.bg_action_edit_color,
+            R.id.bg_action_plugin_settings,
             R.id.add_widget_button,
             R.id.btn_preset_subtle,
             R.id.btn_preset_normal,
@@ -745,6 +758,32 @@ object UiMonetThemeManager {
                 )
                 btn.setTextColor(fg)
                 btn.iconTint = fg
+            }
+            // Bottom Floating Toolbar Pills (checkable MaterialButtons in LinearLayout)
+            R.id.nav_style,
+            R.id.nav_weather,
+            R.id.nav_effects -> {
+                val checkedStates = arrayOf(
+                    intArrayOf(android.R.attr.state_checked),
+                    intArrayOf(-android.R.attr.state_checked)
+                )
+                btn.backgroundTintList = ColorStateList(
+                    checkedStates,
+                    intArrayOf(palette.secondaryContainer, Color.TRANSPARENT)
+                )
+                val fgColors = ColorStateList(
+                    checkedStates,
+                    intArrayOf(palette.onSecondaryContainer, palette.onSurfaceVariant)
+                )
+                btn.setTextColor(fgColors)
+                btn.iconTint = fgColors
+                btn.rippleColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(palette.primary, 32))
+            }
+            // Error Tonal Button
+            R.id.bg_action_delete -> {
+                btn.backgroundTintList = ColorStateList.valueOf(palette.errorContainer)
+                btn.setTextColor(palette.onErrorContainer)
+                btn.iconTint = ColorStateList.valueOf(palette.onErrorContainer)
             }
             // Error Container Button
             R.id.remove_widget_button -> {

@@ -2,106 +2,206 @@
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/sheet_backgrounds_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:paddingHorizontal="16dp"
     android:background="@android:color/transparent"
+    android:clickable="true"
     android:focusable="true"
-    android:clickable="true">
+    android:paddingHorizontal="16dp">
 
-    <!-- Кнопка "Отмена" в левом верхнем углу -->
+    <!-- Top-left Cancel (Filled Tonal Icon Button) -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/cancel_background_button"
         style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:layout_marginTop="16dp"
+        android:contentDescription="@string/cancel"
+        android:insetLeft="0dp"
+        android:insetTop="0dp"
+        android:insetRight="0dp"
+        android:insetBottom="0dp"
+        android:minWidth="48dp"
+        android:minHeight="48dp"
+        android:padding="0dp"
         app:icon="@drawable/ic_arrow_left"
+        app:iconGravity="textStart"
+        app:iconPadding="0dp"
+        app:iconSize="22dp"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Кнопка "Применить" в правом верхнем углу -->
+    <!-- Top-right Primary Apply CTA (Filled Expressive Button) -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/apply_background_button"
-        style="@style/Widget.Material3.Button.TonalButton"
+        style="@style/Widget.Material3Expressive.Button"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
+        android:minHeight="48dp"
         android:text="@string/apply"
+        app:icon="@drawable/ic_check"
+        app:iconGravity="textStart"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Кроп и позиция -->
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/crop_position_button"
-        style="@style/Widget.Material3.Button"
+    <!-- Contextual Action Strip above main card -->
+    <LinearLayout
+        android:id="@+id/bg_contextual_actions_row"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="16dp"
-        android:text="@string/crop_button"
-        app:icon="@drawable/crop"
-        app:iconGravity="textStart"
-        app:layout_constraintBottom_toTopOf="@+id/settings_main_card"
-        app:layout_constraintEnd_toEndOf="@+id/settings_main_card" />
+        android:layout_marginBottom="10dp"
+        android:gravity="center_vertical|end"
+        android:orientation="horizontal"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/settings_main_card"
+        app:layout_constraintEnd_toEndOf="@id/settings_main_card"
+        tools:visibility="visible">
 
-    <!-- Нижняя навигация (Pill) -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/bg_action_delete"
+            style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="@string/delete"
+            android:insetLeft="0dp"
+            android:insetTop="0dp"
+            android:insetRight="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
+            android:padding="0dp"
+            android:visibility="gone"
+            app:icon="@drawable/ic_delete"
+            app:iconGravity="textStart"
+            app:iconPadding="0dp"
+            app:iconSize="22dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/bg_action_edit_color"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:minHeight="48dp"
+            android:text="@string/edit_color"
+            android:visibility="gone"
+            app:icon="@drawable/ic_palette_swatch"
+            app:iconGravity="textStart" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/bg_action_plugin_settings"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:minHeight="48dp"
+            android:text="@string/settings_title"
+            android:visibility="gone"
+            app:icon="@drawable/ic_cog"
+            app:iconGravity="textStart" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/crop_position_button"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/crop_button"
+            android:visibility="gone"
+            app:icon="@drawable/crop"
+            app:iconGravity="textStart" />
+
+    </LinearLayout>
+
+    <!-- Bottom Floating Toolbar Pill -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/bottom_nav_card"
-        android:layout_width="0dp"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="24dp"
+        android:layout_marginBottom="12dp"
         app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
         app:cardElevation="0dp"
-        app:layout_constraintWidth_max="400dp"
-        app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent">
+        app:layout_constraintStart_toStartOf="parent"
+        app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full"
+        app:strokeColor="?attr/colorOutlineVariant"
+        app:strokeWidth="1dp">
 
-        <com.google.android.material.button.MaterialButtonToggleGroup
+        <LinearLayout
             android:id="@+id/bottom_nav_group"
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:padding="8dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            app:selectionRequired="true"
-            app:singleSelection="true">
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="4dp">
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/nav_style"
                 style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:checkable="true"
                 android:checked="true"
-                android:text="@string/backgrounds_title" />
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="44dp"
+                android:paddingHorizontal="14dp"
+                android:text="@string/backgrounds_title"
+                app:icon="@drawable/ic_palette_swatch"
+                app:iconGravity="textStart"
+                app:iconPadding="6dp"
+                app:iconSize="18dp"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full" />
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/nav_weather"
                 style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/weather_effects_title" />
+                android:layout_marginStart="4dp"
+                android:checkable="true"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="44dp"
+                android:paddingHorizontal="14dp"
+                android:text="@string/weather_effects_title"
+                app:icon="@drawable/ic_cloudy"
+                app:iconGravity="textStart"
+                app:iconPadding="6dp"
+                app:iconSize="18dp"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full" />
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/nav_effects"
                 style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/nav_effects" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
+                android:layout_marginStart="4dp"
+                android:checkable="true"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="44dp"
+                android:paddingHorizontal="14dp"
+                android:text="@string/nav_effects"
+                app:icon="@drawable/ic_auto_awesome"
+                app:iconGravity="textStart"
+                app:iconPadding="6dp"
+                app:iconSize="18dp"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full" />
+        </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- Основная карточка настроек со скроллом -->
+    <!-- Main Settings Sheet Card -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/settings_main_card"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:layout_marginBottom="12dp"
+        android:layout_marginTop="12dp"
+        android:layout_marginBottom="8dp"
         app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
         app:cardElevation="0dp"
         app:layout_constrainedHeight="true"
@@ -110,8 +210,9 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/cancel_background_button"
         app:layout_constraintVertical_bias="1.0"
-        app:layout_constraintWidth_max="400dp"
-        app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.ExtraLarge">
+        app:layout_constraintWidth_max="440dp"
+        app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.ExtraLarge"
+        app:strokeWidth="0dp">
 
         <com.nxd1frnt.clockdesk2.ui.touch.VerticalNestedScrollView
             android:layout_width="match_parent"
@@ -124,10 +225,9 @@
                 android:id="@+id/settings_content_container"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:animateLayoutChanges="true"
-                android:padding="24dp">
+                android:padding="16dp">
 
-                <!-- ВКЛАДКА 1: СТИЛЬ -->
+                <!-- TAB 1: STYLE -->
                 <LinearLayout
                     android:id="@+id/tab_style_content"
                     android:layout_width="match_parent"
@@ -137,46 +237,116 @@
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/background_recycler_view"
                         android:layout_width="match_parent"
-                        android:layout_height="88dp"
-                        android:layout_marginBottom="24dp"
+                        android:layout_height="92dp"
+                        android:layout_marginBottom="12dp"
                         android:clipToPadding="false" />
 
-                    <!-- Размытие -->
-                    <LinearLayout
+                    <!-- Blur Control (Top group card) -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/card_blur_control"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:layout_marginBottom="2dp"
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+                        app:cardElevation="0dp"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.ClockDesk.Top"
+                        app:strokeWidth="0dp">
 
-                        <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:src="@drawable/ic_blur_on"
-                            app:tint="?attr/colorOnSurfaceVariant" />
-
-                        <com.google.android.material.slider.Slider
-                            android:id="@+id/blur_intensity_seekbar"
-                            android:layout_width="0dp"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="16dp"
-                            android:layout_weight="1"
-                            android:valueFrom="0.0"
-                            android:valueTo="50.0"
-                            app:thumbElevation="0dp"
-                            app:trackHeight="12dp" />
-                    </LinearLayout>
+                            android:orientation="vertical"
+                            android:paddingHorizontal="16dp"
+                            android:paddingTop="12dp"
+                            android:paddingBottom="8dp">
 
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/music_albumart_switch"
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <ImageView
+                                    android:layout_width="22dp"
+                                    android:layout_height="22dp"
+                                    android:layout_marginEnd="12dp"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_blur_on"
+                                    app:tint="?attr/colorOnSurfaceVariant" />
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="@string/blur_intensity"
+                                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                                    android:textColor="?attr/colorOnSurface"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/blur_value_label"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                                    android:textColor="?attr/colorOnSurfaceVariant"
+                                    tools:text="0%" />
+                            </LinearLayout>
+
+                            <com.google.android.material.slider.Slider
+                                android:id="@+id/blur_intensity_seekbar"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:valueFrom="0.0"
+                                android:valueTo="50.0"
+                                app:thumbElevation="0dp"
+                                app:trackHeight="12dp" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Album Art Switch (Bottom group card) -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/card_album_art_control"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:text="@string/set_album_art_as_background"
-                        android:textAppearance="?attr/textAppearanceTitleMedium" />
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+                        app:cardElevation="0dp"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.ClockDesk.Bottom"
+                        app:strokeWidth="0dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:minHeight="56dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="8dp">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="12dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_music_icon"
+                                app:tint="?attr/colorOnSurfaceVariant" />
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/music_albumart_switch"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/set_album_art_as_background"
+                                android:textAppearance="?attr/textAppearanceBodyLarge"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
 
                 </LinearLayout>
 
-                <!-- ВКЛАДКА 2: ПОГОДА -->
+                <!-- TAB 2: WEATHER -->
                 <LinearLayout
                     android:id="@+id/tab_weather_content"
                     android:layout_width="match_parent"
@@ -184,147 +354,258 @@
                     android:orientation="vertical"
                     android:visibility="gone">
 
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/weather_effect_switch"
+                    <!-- Weather Enable Switch (Top group card) -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/card_weather_enable"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/enable_weather_effects"
-                        android:textAppearance="?attr/textAppearanceTitleMedium" />
+                        android:layout_marginBottom="2dp"
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+                        app:cardElevation="0dp"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.ClockDesk.Top"
+                        app:strokeWidth="0dp">
 
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/manual_weather_switch"
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/weather_effect_switch"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="8dp"
+                            android:text="@string/enable_weather_effects"
+                            android:textAppearance="?attr/textAppearanceBodyLarge"
+                            android:textStyle="bold" />
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Manual Weather Switch (Bottom group card) -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/card_weather_manual"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="@string/manual_weather_control" />
+                        android:layout_marginBottom="10dp"
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+                        app:cardElevation="0dp"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.ClockDesk.Bottom"
+                        app:strokeWidth="0dp">
 
-                    <!-- Auto weather indicator (shown when manual control is off) -->
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/manual_weather_switch"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="8dp"
+                            android:text="@string/manual_weather_control"
+                            android:textAppearance="?attr/textAppearanceBodyLarge"
+                            android:textStyle="bold" />
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Auto Weather Indicator Card (Vector icon badge) -->
                     <com.google.android.material.card.MaterialCardView
                         android:id="@+id/current_weather_card"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
+                        android:visibility="gone"
                         app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
                         app:cardElevation="0dp"
-                        app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Medium"
-                        android:visibility="gone">
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:padding="12dp"
-                        android:gravity="center_vertical">
-
-                        <TextView
-                            android:id="@+id/weather_auto_icon"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textSize="28sp"
-                            android:text="🌡️" />
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.ClockDesk.Single"
+                        app:strokeWidth="0dp"
+                        tools:visibility="visible">
 
                         <LinearLayout
-                            android:layout_width="0dp"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:layout_marginStart="12dp"
-                            android:orientation="vertical">
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:padding="14dp">
+
+                            <FrameLayout
+                                android:id="@+id/weather_auto_icon_container"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
+                                android:background="@drawable/circle_call_bg">
+
+                                <ImageView
+                                    android:id="@+id/weather_auto_icon"
+                                    android:layout_width="22dp"
+                                    android:layout_height="22dp"
+                                    android:layout_gravity="center"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_weather_unknown"
+                                    app:tint="?attr/colorOnSecondaryContainer" />
+                            </FrameLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/weather_auto_label"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/weather_auto_current"
+                                    android:textAppearance="?attr/textAppearanceTitleSmall"
+                                    android:textColor="?attr/colorOnSurface"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/weather_auto_detail"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/weather_auto_loading"
+                                    android:textAppearance="?attr/textAppearanceBodySmall"
+                                    android:textColor="?attr/colorOnSurfaceVariant" />
+                            </LinearLayout>
 
                             <TextView
-                                android:id="@+id/weather_auto_label"
+                                android:id="@+id/weather_auto_temp"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:textAppearance="?attr/textAppearanceTitleSmall"
-                                android:text="@string/weather_auto_current" />
-
-                            <TextView
-                                android:id="@+id/weather_auto_detail"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:textAppearance="?attr/textAppearanceBodySmall"
-                                android:textColor="?attr/colorOnSurfaceVariant"
-                                android:text="@string/weather_auto_loading" />
+                                android:textAppearance="?attr/textAppearanceTitleMedium"
+                                android:textColor="?attr/colorPrimary"
+                                android:textStyle="bold"
+                                tools:text="18°C" />
                         </LinearLayout>
-
-                        <TextView
-                            android:id="@+id/weather_auto_temp"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textAppearance="?attr/textAppearanceTitleMedium"
-                            android:textColor="?attr/colorPrimary"
-                            android:text="" />
-                    </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
 
-                    <HorizontalScrollView
-                        android:id="@+id/manual_weather_scroll"
+                    <!-- Manual Weather Controls Card -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/manual_weather_container"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:scrollbars="none">
+                        android:visibility="gone"
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+                        app:cardElevation="0dp"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.ClockDesk.Single"
+                        app:strokeWidth="0dp">
 
-                        <com.google.android.material.button.MaterialButtonToggleGroup
-                            android:id="@+id/weather_type_toggle_group"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            app:selectionRequired="true"
-                            app:singleSelection="true">
+                            android:orientation="vertical"
+                            android:paddingHorizontal="16dp"
+                            android:paddingTop="14dp"
+                            android:paddingBottom="8dp">
 
-                            <Button
-                                android:id="@+id/btn_weather_clear"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="wrap_content"
+                            <HorizontalScrollView
+                                android:id="@+id/manual_weather_scroll"
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="@string/weather_clear" />
+                                android:scrollbars="none">
 
-                            <Button
-                                android:id="@+id/btn_weather_cloudy"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="wrap_content"
+                                <com.google.android.material.button.MaterialButtonToggleGroup
+                                    android:id="@+id/weather_type_toggle_group"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    app:selectionRequired="true"
+                                    app:singleSelection="true">
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btn_weather_clear"
+                                        style="@style/Widget.Material3.Button.OutlinedButton"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:minHeight="48dp"
+                                        android:text="@string/weather_clear"
+                                        app:icon="@drawable/ic_clear_day"
+                                        app:iconGravity="textStart" />
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btn_weather_cloudy"
+                                        style="@style/Widget.Material3.Button.OutlinedButton"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:minHeight="48dp"
+                                        android:text="@string/weather_cloudy"
+                                        app:icon="@drawable/ic_cloudy"
+                                        app:iconGravity="textStart" />
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btn_weather_rain"
+                                        style="@style/Widget.Material3.Button.OutlinedButton"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:minHeight="48dp"
+                                        android:text="@string/weather_rain"
+                                        app:icon="@drawable/ic_rain"
+                                        app:iconGravity="textStart" />
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btn_weather_snow"
+                                        style="@style/Widget.Material3.Button.OutlinedButton"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:minHeight="48dp"
+                                        android:text="@string/weather_snow"
+                                        app:icon="@drawable/ic_snow"
+                                        app:iconGravity="textStart" />
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btn_weather_fog"
+                                        style="@style/Widget.Material3.Button.OutlinedButton"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:minHeight="48dp"
+                                        android:text="@string/weather_fog"
+                                        app:icon="@drawable/ic_fog"
+                                        app:iconGravity="textStart" />
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btn_weather_thunder"
+                                        style="@style/Widget.Material3.Button.OutlinedButton"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:minHeight="48dp"
+                                        android:text="@string/weather_storm"
+                                        app:icon="@drawable/ic_thunderstorm"
+                                        app:iconGravity="textStart" />
+                                </com.google.android.material.button.MaterialButtonToggleGroup>
+                            </HorizontalScrollView>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="@string/weather_cloudy" />
+                                android:layout_marginTop="14dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
 
-                            <Button
-                                android:id="@+id/btn_weather_rain"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="wrap_content"
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="@string/weather_intensity"
+                                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                                    android:textColor="?attr/colorOnSurface"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/weather_intensity_value_label"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                                    android:textColor="?attr/colorOnSurfaceVariant"
+                                    tools:text="50%" />
+                            </LinearLayout>
+
+                            <com.google.android.material.slider.Slider
+                                android:id="@+id/weather_intensity_seekbar"
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="@string/weather_rain" />
-
-                            <Button
-                                android:id="@+id/btn_weather_snow"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/weather_snow" />
-
-                            <Button
-                                android:id="@+id/btn_weather_fog"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/weather_fog" />
-
-                            <Button
-                                android:id="@+id/btn_weather_thunder"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/weather_storm" />
-                        </com.google.android.material.button.MaterialButtonToggleGroup>
-                    </HorizontalScrollView>
-
-                    <com.google.android.material.slider.Slider
-                        android:id="@+id/weather_intensity_seekbar"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:valueFrom="0.0"
-                        android:valueTo="200.0"
-                        app:trackHeight="12dp" />
+                                android:layout_marginTop="4dp"
+                                android:valueFrom="0.0"
+                                android:valueTo="200.0"
+                                app:thumbElevation="0dp"
+                                app:trackHeight="12dp" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
 
-                <!-- ВКЛАДКА 3: ЭФФЕКТЫ -->
+                <!-- TAB 3: EFFECTS -->
                 <LinearLayout
                     android:id="@+id/tab_effects_content"
                     android:layout_width="match_parent"
@@ -332,88 +613,159 @@
                     android:orientation="vertical"
                     android:visibility="gone">
 
-                    <!-- Затемнение -->
-                    <com.google.android.material.button.MaterialButtonToggleGroup
-                        android:id="@+id/dimming_toggle_group"
+                    <!-- Dimming Control Card -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/card_dimming_control"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        app:singleSelection="true">
+                        android:layout_marginBottom="10dp"
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+                        app:cardElevation="0dp"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.ClockDesk.Single"
+                        app:strokeWidth="0dp">
 
-                        <Button
-                            android:id="@+id/off_button"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/dimming_off" />
+                            android:orientation="vertical"
+                            android:paddingHorizontal="16dp"
+                            android:paddingTop="12dp"
+                            android:paddingBottom="8dp">
 
-                        <Button
-                            android:id="@+id/continuous_button"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/dimming_continuous" />
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="10dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
 
-                        <Button
-                            android:id="@+id/dynamic_button"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/dimming_dynamic" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
+                                <ImageView
+                                    android:layout_width="22dp"
+                                    android:layout_height="22dp"
+                                    android:layout_marginEnd="12dp"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_dim"
+                                    app:tint="?attr/colorOnSurfaceVariant" />
 
-                    <LinearLayout
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="@string/dim_toggle"
+                                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                                    android:textColor="?attr/colorOnSurface"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/dimming_value_label"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                                    android:textColor="?attr/colorOnSurfaceVariant"
+                                    tools:text="20%" />
+                            </LinearLayout>
+
+                            <com.google.android.material.button.MaterialButtonToggleGroup
+                                android:id="@+id/dimming_toggle_group"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                app:selectionRequired="true"
+                                app:singleSelection="true">
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/off_button"
+                                    style="@style/Widget.Material3.Button.OutlinedButton"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:minHeight="48dp"
+                                    android:text="@string/dimming_off" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/continuous_button"
+                                    style="@style/Widget.Material3.Button.OutlinedButton"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:minHeight="48dp"
+                                    android:text="@string/dimming_continuous" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/dynamic_button"
+                                    style="@style/Widget.Material3.Button.OutlinedButton"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:minHeight="48dp"
+                                    android:text="@string/dimming_dynamic" />
+                            </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                            <com.google.android.material.slider.Slider
+                                android:id="@+id/dimming_intensity_seekbar"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:valueFrom="0.0"
+                                android:valueTo="50.0"
+                                app:thumbElevation="0dp"
+                                app:trackHeight="12dp" />
+
+                            <com.google.android.material.slider.RangeSlider
+                                android:id="@+id/dimming_intensity_range_slider"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:valueFrom="0.0"
+                                android:valueTo="50.0"
+                                android:visibility="gone"
+                                app:thumbElevation="0dp"
+                                app:trackHeight="12dp" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Background Zoom Switch (Top group card) -->
+                    <com.google.android.material.card.MaterialCardView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:layout_marginBottom="2dp"
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+                        app:cardElevation="0dp"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.ClockDesk.Top"
+                        app:strokeWidth="0dp">
 
-                        <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:src="@drawable/ic_dim"
-                            app:tint="?attr/colorOnSurfaceVariant" />
-
-                        <com.google.android.material.slider.Slider
-                            android:id="@+id/dimming_intensity_seekbar"
-                            android:layout_width="0dp"
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/background_zoom_switch"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="16dp"
-                            android:layout_weight="1"
-                            android:valueFrom="0.0"
-                            android:valueTo="50.0"
-                            app:thumbElevation="0dp"
-                            app:trackHeight="12dp" />
+                            android:minHeight="56dp"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="8dp"
+                            android:text="@string/background_zoom"
+                            android:textAppearance="?attr/textAppearanceBodyLarge"
+                            android:textStyle="bold" />
+                    </com.google.android.material.card.MaterialCardView>
 
-                        <com.google.android.material.slider.RangeSlider
-                            android:id="@+id/dimming_intensity_range_slider"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="16dp"
-                            android:layout_weight="1"
-                            android:valueFrom="0.0"
-                            android:valueTo="50.0"
-                            app:thumbElevation="0dp"
-                            app:trackHeight="12dp"
-                            android:visibility="gone" />
-                    </LinearLayout>
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/background_zoom_switch"
+                    <!-- Night Shift Switch (Bottom group card) -->
+                    <com.google.android.material.card.MaterialCardView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/background_zoom"
-                        android:textAppearance="?attr/textAppearanceTitleMedium" />
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+                        app:cardElevation="0dp"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.ClockDesk.Bottom"
+                        app:strokeWidth="0dp">
 
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/background_night_shift_switch"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:text="@string/night_shift"
-                        android:textAppearance="?attr/textAppearanceTitleMedium" />
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/background_night_shift_switch"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="8dp"
+                            android:text="@string/night_shift"
+                            android:textAppearance="?attr/textAppearanceBodyLarge"
+                            android:textStyle="bold" />
+                    </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
 
             </FrameLayout>

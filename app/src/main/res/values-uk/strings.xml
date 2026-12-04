@@ -1020,4 +1020,9 @@
     <string name="lyrics_clear_cache_title">Очистити кеш текстів</string>
     <string name="lyrics_clear_cache_summary">Розмір кешу: %1$s</string>
     <string name="lyrics_cache_cleared">Кеш текстів очищено</string>
+
+    <!-- Background sheet M3 Expressive -->
+    <string name="edit_color">Змінити колір</string>
+    <string name="add_background_desc">Додати власне зображення</string>
+    <string name="background_selected_desc">Вибрано</string>
 </resources>

@@ -1077,4 +1077,9 @@
     <string name="lyrics_clear_cache_title">Clear Lyrics Cache</string>
     <string name="lyrics_clear_cache_summary">Cached size: %1$s</string>
     <string name="lyrics_cache_cleared">Lyrics cache cleared</string>
+
+    <!-- Background sheet M3 Expressive -->
+    <string name="edit_color">Edit color</string>
+    <string name="add_background_desc">Add custom background image</string>
+    <string name="background_selected_desc">Selected</string>
 </resources>

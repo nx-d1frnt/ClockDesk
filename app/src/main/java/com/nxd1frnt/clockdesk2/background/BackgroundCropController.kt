@@ -4,6 +4,8 @@ import android.animation.ValueAnimator
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView
 import com.nxd1frnt.clockdesk2.utils.MotionUtils
@@ -27,7 +29,7 @@ class BackgroundCropController(
 
     // Ленивые ссылки на дочерние view оверлея
     private val hintCard   by lazy { overlayRoot.findViewById<View>(R.id.crop_hint_card) }
-    private val navCard    by lazy { overlayRoot.findViewById<View>(R.id.crop_nav_card) }
+    private val navCard    by lazy { overlayRoot.findViewById<View>(R.id.crop_bottom_card) ?: overlayRoot.findViewById<View>(R.id.crop_nav_card) }
     private val applyBtn   by lazy { overlayRoot.findViewById<View>(R.id.crop_apply_btn) }
     private val cancelBtn  by lazy { overlayRoot.findViewById<View>(R.id.crop_cancel_btn) }
     private val resetBtn   by lazy { overlayRoot.findViewById<View>(R.id.crop_reset_btn) }
@@ -84,6 +86,13 @@ class BackgroundCropController(
     }
 
     init {
+        ViewCompat.setOnApplyWindowInsetsListener(overlayRoot) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
         overlayRoot.findViewById<View>(R.id.crop_apply_btn).setOnClickListener  { applyAndExit() }
         overlayRoot.findViewById<View>(R.id.crop_cancel_btn).setOnClickListener { cancelAndExit() }
         overlayRoot.findViewById<View>(R.id.crop_reset_btn).setOnClickListener  { resetTransform() }
@@ -109,29 +118,27 @@ class BackgroundCropController(
 
         overlayRoot.visibility = View.VISIBLE
         overlayRoot.alpha = 1f
+        ViewCompat.requestApplyInsets(overlayRoot)
 
-        val enterInterpolator = MotionUtils.EMPHASIZED_DECELERATE
-        val springInterpolator = MotionUtils.EXPRESSIVE_SPRING
+        if (!MotionUtils.areAnimatorsEnabled()) {
+            hintCard?.apply { alpha = 1f; translationY = 0f; scaleX = 1f; scaleY = 1f }
+            navCard?.apply  { alpha = 1f; translationY = 0f; scaleX = 1f; scaleY = 1f }
+        } else {
+            val springInterpolator = MotionUtils.EXPRESSIVE_SPRING
 
-        hintCard?.apply { alpha = 0f; translationY = -40f; scaleX = 0.94f; scaleY = 0.94f }
-        navCard?.apply  { alpha = 0f; translationY = 60f; scaleX = 0.94f; scaleY = 0.94f }
-        applyBtn?.apply { alpha = 0f; translationY = -30f }
-        cancelBtn?.apply { alpha = 0f; translationY = -30f }
-        resetBtn?.apply { alpha = 0f; translationY = -30f }
+            hintCard?.apply { alpha = 0f; translationY = -40f; scaleX = 0.94f; scaleY = 0.94f }
+            navCard?.apply  { alpha = 0f; translationY = 60f; scaleX = 0.94f; scaleY = 0.94f }
 
-        applyBtn?.animate()?.alpha(1f)?.translationY(0f)?.setDuration(DURATION_IN)?.setStartDelay(0)?.setInterpolator(enterInterpolator)?.start()
-        cancelBtn?.animate()?.alpha(1f)?.translationY(0f)?.setDuration(DURATION_IN)?.setStartDelay(0)?.setInterpolator(enterInterpolator)?.start()
-        resetBtn?.animate()?.alpha(1f)?.translationY(0f)?.setDuration(DURATION_IN)?.setStartDelay(80)?.setInterpolator(enterInterpolator)?.start()
+            hintCard?.animate()
+                ?.alpha(1f)?.translationY(0f)?.scaleX(1f)?.scaleY(1f)
+                ?.setDuration(DURATION_IN)?.setStartDelay(40)
+                ?.setInterpolator(springInterpolator)?.start()
 
-        hintCard?.animate()
-            ?.alpha(1f)?.translationY(0f)?.scaleX(1f)?.scaleY(1f)
-            ?.setDuration(DURATION_IN)?.setStartDelay(40)
-            ?.setInterpolator(springInterpolator)?.start()
-
-        navCard?.animate()
-            ?.alpha(1f)?.translationY(0f)?.scaleX(1f)?.scaleY(1f)
-            ?.setDuration(DURATION_IN)?.setStartDelay(60)
-            ?.setInterpolator(springInterpolator)?.start()
+            navCard?.animate()
+                ?.alpha(1f)?.translationY(0f)?.scaleX(1f)?.scaleY(1f)
+                ?.setDuration(DURATION_IN)?.setStartDelay(60)
+                ?.setInterpolator(springInterpolator)?.start()
+        }
 
         overlayRoot.setOnTouchListener(touchListener)
 
@@ -222,6 +229,18 @@ class BackgroundCropController(
     private fun exitOverlay(onDone: () -> Unit) {
         overlayRoot.setOnTouchListener(null)
 
+        if (!MotionUtils.areAnimatorsEnabled()) {
+            savedWidgetAlphas.forEach { (view, originalAlpha) ->
+                view.animate()?.cancel()
+                view.alpha = originalAlpha
+            }
+            savedWidgetAlphas.clear()
+            overlayRoot.visibility = View.GONE
+            applyMatrix()
+            onDone()
+            return
+        }
+
         val exitInterpolator = MotionUtils.EMPHASIZED_ACCELERATE
 
         savedWidgetAlphas.forEach { (view, originalAlpha) ->
@@ -234,10 +253,6 @@ class BackgroundCropController(
         }
         savedWidgetAlphas.clear()
 
-        applyBtn?.animate()?.alpha(0f)?.translationY(-30f)?.setDuration(DURATION_OUT)?.setStartDelay(0)?.setInterpolator(exitInterpolator)?.start()
-        cancelBtn?.animate()?.alpha(0f)?.translationY(-30f)?.setDuration(DURATION_OUT)?.setStartDelay(0)?.setInterpolator(exitInterpolator)?.start()
-        resetBtn?.animate()?.alpha(0f)?.translationY(-30f)?.setDuration(DURATION_OUT)?.setStartDelay(0)?.setInterpolator(exitInterpolator)?.start()
-
         hintCard?.animate()
             ?.alpha(0f)?.translationY(-40f)?.scaleX(0.94f)?.scaleY(0.94f)
             ?.setDuration(DURATION_OUT)?.setStartDelay(0)?.setInterpolator(exitInterpolator)?.start()
@@ -247,15 +262,9 @@ class BackgroundCropController(
             ?.setDuration(DURATION_OUT)?.setStartDelay(0)?.setInterpolator(exitInterpolator)
             ?.withEndAction {
                 overlayRoot.visibility = View.GONE
-
-                applyBtn?.animate()?.setStartDelay(0)?.setInterpolator(null)
-                cancelBtn?.animate()?.setStartDelay(0)?.setInterpolator(null)
-                resetBtn?.animate()?.setStartDelay(0)?.setInterpolator(null)
                 hintCard?.animate()?.setStartDelay(0)?.setInterpolator(null)
                 navCard?.animate()?.setStartDelay(0)?.setInterpolator(null)
-
                 applyMatrix()
-
                 onDone()
             }?.start()
     }

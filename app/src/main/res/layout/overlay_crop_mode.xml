@@ -8,7 +8,7 @@
     android:visibility="gone"
     tools:visibility="visible">
 
-    <!-- Хинт по центру -->
+    <!-- Center Crop Hint Pill -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/crop_hint_card"
         android:layout_width="wrap_content"
@@ -17,65 +17,86 @@
         android:layout_marginBottom="24dp"
         app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
         app:cardElevation="0dp"
-        app:layout_constraintWidth_max="400dp"
-        app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full">
+        app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full"
+        app:strokeColor="?attr/colorOutlineVariant"
+        app:strokeWidth="1dp">
 
         <TextView
             android:id="@+id/crop_hint"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
+            android:alpha="1"
             android:paddingHorizontal="20dp"
             android:paddingVertical="10dp"
-            android:textSize="14sp"
             android:text="@string/crop_hint"
-            android:alpha="1" />
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="?attr/colorOnSurface" />
 
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- Нижняя панель кнопок -->
+    <!-- Bottom Floating Action Toolbar -->
     <com.google.android.material.card.MaterialCardView
+        android:id="@+id/crop_bottom_card"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="24dp"
+        android:layout_marginBottom="12dp"
         app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
         app:cardElevation="0dp"
-        app:layout_constraintWidth_max="400dp"
-        app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full">
+        app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full"
+        app:strokeColor="?attr/colorOutlineVariant"
+        app:strokeWidth="1dp">
 
         <LinearLayout
             android:id="@+id/crop_nav_card"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:gravity="center"
-            android:padding="8dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp">
+            android:padding="4dp">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/crop_reset_btn"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:text="@string/crop_reset"/>
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="44dp"
+                android:paddingHorizontal="14dp"
+                android:text="@string/crop_reset"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/crop_cancel_btn"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:text="@string/cancel" />
+                android:layout_marginStart="4dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="44dp"
+                android:paddingHorizontal="14dp"
+                android:text="@string/cancel"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/crop_apply_btn"
-                style="@style/Widget.Material3.Button.TonalButton"
+                style="@style/Widget.Material3Expressive.Button"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/apply" />
+                android:layout_marginStart="4dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="44dp"
+                android:paddingHorizontal="16dp"
+                android:text="@string/apply"
+                app:icon="@drawable/ic_check"
+                app:iconGravity="textStart"
+                app:iconPadding="6dp"
+                app:iconSize="18dp"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full" />
 
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>

@@ -4,13 +4,18 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
 import android.os.Build
-import android.transition.AutoTransition
-import com.nxd1frnt.clockdesk2.ui.MainActivity
+import android.transition.ChangeBounds
+import android.transition.Fade
 import android.transition.TransitionManager
+import android.transition.TransitionSet
+import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.OvershootInterpolator
 import android.widget.Button
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -21,12 +26,19 @@ import com.google.android.material.slider.Slider
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.background.BackgroundManager
 import com.nxd1frnt.clockdesk2.background.BackgroundsAdapter
+import com.nxd1frnt.clockdesk2.background.provider.BackgroundPayload
+import com.nxd1frnt.clockdesk2.background.provider.BackgroundProviderManager
+import com.nxd1frnt.clockdesk2.background.provider.DynamicGradientBackgroundProvider
+import com.nxd1frnt.clockdesk2.background.provider.ExternalBackgroundPlugin
+import com.nxd1frnt.clockdesk2.background.provider.ProviderCapabilities
+import com.nxd1frnt.clockdesk2.background.provider.SolidColorBackgroundProvider
 import com.nxd1frnt.clockdesk2.daytimegetter.DayTimeGetter
-import android.util.TypedValue
-import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView
 import com.nxd1frnt.clockdesk2.smartchips.plugins.BackgroundProgressPlugin
-import com.nxd1frnt.clockdesk2.utils.MotionUtils
+import com.nxd1frnt.clockdesk2.ui.MainActivity
+import com.nxd1frnt.clockdesk2.ui.dialog.SolidColorPickerDialog
+import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView
 import com.nxd1frnt.clockdesk2.utils.Logger
+import com.nxd1frnt.clockdesk2.utils.MotionUtils
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 import com.nxd1frnt.clockdesk2.weathergetter.WeatherGetter
 
@@ -72,37 +84,69 @@ class BackgroundSheetManager(
 
     private val bgRecycler by lazy { floatingMenuView.findViewById<RecyclerView>(R.id.background_recycler_view) }
     private val bgBlurSeek by lazy { floatingMenuView.findViewById<Slider>(R.id.blur_intensity_seekbar) }
+    private val blurValueLabel: TextView? by lazy { floatingMenuView.findViewById(R.id.blur_value_label) }
     private val bgMusicAlbumArtSwitch: MaterialSwitch? by lazy { floatingMenuView.findViewById(R.id.music_albumart_switch) }
     private val bgDimToggleGroup by lazy { floatingMenuView.findViewById<MaterialButtonToggleGroup>(R.id.dimming_toggle_group) }
     private val bgDimSeek by lazy { floatingMenuView.findViewById<Slider>(R.id.dimming_intensity_seekbar) }
     private val bgDimRangeSeek by lazy { floatingMenuView.findViewById<RangeSlider>(R.id.dimming_intensity_range_slider) }
+    private val dimmingValueLabel: TextView? by lazy { floatingMenuView.findViewById(R.id.dimming_value_label) }
     private val bgNightShiftSwitch: MaterialSwitch? by lazy { floatingMenuView.findViewById(R.id.background_night_shift_switch) }
     private val bgZoomSwitch: MaterialSwitch? by lazy { floatingMenuView.findViewById(R.id.background_zoom_switch) }
 
     private val bgApplyBtn: Button? by lazy { floatingMenuView.findViewById(R.id.apply_background_button) }
     private val bgCancelBtn: Button? by lazy { floatingMenuView.findViewById(R.id.cancel_background_button) }
+    private val bgActionsRow: View? by lazy { floatingMenuView.findViewById(R.id.bg_contextual_actions_row) }
     private val bgCropBtn: Button? by lazy { floatingMenuView.findViewById(R.id.crop_position_button) }
+    private val bgEditColorBtn: Button? by lazy { floatingMenuView.findViewById(R.id.bg_action_edit_color) }
+    private val bgPluginSettingsBtn: Button? by lazy { floatingMenuView.findViewById(R.id.bg_action_plugin_settings) }
+    private val bgDeleteBtn: Button? by lazy { floatingMenuView.findViewById(R.id.bg_action_delete) }
 
     private val bgWeatherSwitch by lazy { floatingMenuView.findViewById<MaterialSwitch>(R.id.weather_effect_switch) }
     private val bgManualWeatherSwitch by lazy { floatingMenuView.findViewById<MaterialSwitch>(R.id.manual_weather_switch) }
+    private val manualWeatherContainer: View? by lazy { floatingMenuView.findViewById(R.id.manual_weather_container) }
     private val bgManualWeatherScroll by lazy { floatingMenuView.findViewById<View>(R.id.manual_weather_scroll) }
     private val bgWeatherToggleGroup by lazy { floatingMenuView.findViewById<MaterialButtonToggleGroup>(R.id.weather_type_toggle_group) }
     private val bgIntensitySeek by lazy { floatingMenuView.findViewById<Slider>(R.id.weather_intensity_seekbar) }
+    private val weatherIntensityValueLabel: TextView? by lazy { floatingMenuView.findViewById(R.id.weather_intensity_value_label) }
     private val bgAutoWeatherCard by lazy { floatingMenuView.findViewById<View>(R.id.current_weather_card) }
-    private val bgAutoWeatherIcon by lazy { floatingMenuView.findViewById<android.widget.TextView>(R.id.weather_auto_icon) }
-    private val bgAutoWeatherDetail by lazy { floatingMenuView.findViewById<android.widget.TextView>(R.id.weather_auto_detail) }
-    private val bgAutoWeatherTemp by lazy { floatingMenuView.findViewById<android.widget.TextView>(R.id.weather_auto_temp) }
+    private val bgAutoWeatherIcon by lazy { floatingMenuView.findViewById<ImageView>(R.id.weather_auto_icon) }
+    private val bgAutoWeatherDetail by lazy { floatingMenuView.findViewById<TextView>(R.id.weather_auto_detail) }
+    private val bgAutoWeatherTemp by lazy { floatingMenuView.findViewById<TextView>(R.id.weather_auto_temp) }
 
+    private val settingsMainCard by lazy { floatingMenuView.findViewById<ViewGroup>(R.id.settings_main_card) }
     private val contentContainer by lazy { floatingMenuView.findViewById<ViewGroup>(R.id.settings_content_container) }
     private val tabStyle by lazy { floatingMenuView.findViewById<View>(R.id.tab_style_content) }
     private val tabWeather by lazy { floatingMenuView.findViewById<View>(R.id.tab_weather_content) }
     private val tabEffects by lazy { floatingMenuView.findViewById<View>(R.id.tab_effects_content) }
-    private val bottomNavGroup by lazy { floatingMenuView.findViewById<MaterialButtonToggleGroup>(R.id.bottom_nav_group) }
+    private val bottomNavGroup by lazy { floatingMenuView.findViewById<ViewGroup>(R.id.bottom_nav_group) }
+    private val navStyleBtn by lazy { floatingMenuView.findViewById<com.google.android.material.button.MaterialButton>(R.id.nav_style) }
+    private val navWeatherBtn by lazy { floatingMenuView.findViewById<com.google.android.material.button.MaterialButton>(R.id.nav_weather) }
+    private val navEffectsBtn by lazy { floatingMenuView.findViewById<com.google.android.material.button.MaterialButton>(R.id.nav_effects) }
+    private var currentTabId: Int = R.id.nav_style
 
     init {
         floatingMenuView.visibility = View.GONE
+        setupWindowInsets()
         initControls()
         setupNavigation()
+    }
+
+    private fun setupWindowInsets() {
+        val baseHorizontal = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, 16f, floatingMenuView.resources.displayMetrics
+        ).toInt()
+        ViewCompat.setOnApplyWindowInsetsListener(floatingMenuView) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.setPadding(
+                baseHorizontal + bars.left,
+                bars.top,
+                baseHorizontal + bars.right,
+                bars.bottom
+            )
+            insets
+        }
     }
 
     private fun initControls() {
@@ -132,27 +176,18 @@ class BackgroundSheetManager(
                     return@BackgroundsAdapter
                 }
 
-                if (id == com.nxd1frnt.clockdesk2.background.provider.SolidColorBackgroundProvider.ID) {
+                if (id == SolidColorBackgroundProvider.ID) {
                     val isAlreadySelected = (previewBackgroundUri == id)
                     previewBackgroundUri = id
                     updateProviderCapabilities(id)
-                    val solidProvider = com.nxd1frnt.clockdesk2.background.provider.BackgroundProviderManager.getInstance(floatingMenuView.context).solidColorProvider
+                    val solidProvider = BackgroundProviderManager.getInstance(floatingMenuView.context).solidColorProvider
                     val currentColor = solidProvider.getColor(floatingMenuView.context)
                     Logger.i("BackgroundSheet") { "Solid color item clicked. isAlreadySelected=$isAlreadySelected, currentColor=#${String.format("%06X", 0xFFFFFF and currentColor)}" }
                     if (isAlreadySelected) {
-                        com.nxd1frnt.clockdesk2.ui.dialog.SolidColorPickerDialog.show(
-                            floatingMenuView.context,
-                            currentColor
-                        ) { newColor ->
-                            Logger.i("BackgroundSheet") { "New solid color selected from dialog: #${String.format("%06X", 0xFFFFFF and newColor)}" }
-                            solidProvider.setColor(floatingMenuView.context, newColor)
-                            onPreviewSolidColor?.invoke(newColor)
-                            backgroundsAdapter?.notifyDataSetChanged()
-                        }
+                        showSolidColorPicker()
                     } else {
                         onPreviewSolidColor?.invoke(currentColor)
                     }
-                    updateCropButtonVisibility(false)
                     return@BackgroundsAdapter
                 }
 
@@ -203,101 +238,96 @@ class BackgroundSheetManager(
                 }
             },
             onLongClick = { id ->
-                if (id == com.nxd1frnt.clockdesk2.background.provider.SolidColorBackgroundProvider.ID) {
-                    val solidProvider = com.nxd1frnt.clockdesk2.background.provider.BackgroundProviderManager.getInstance(floatingMenuView.context).solidColorProvider
-                    com.nxd1frnt.clockdesk2.ui.dialog.SolidColorPickerDialog.show(
-                        floatingMenuView.context,
-                        solidProvider.getColor(floatingMenuView.context)
-                    ) { newColor ->
-                        solidProvider.setColor(floatingMenuView.context, newColor)
-                        previewBackgroundUri = id
-                        backgroundsAdapter?.selectedId = id
-                        onPreviewSolidColor?.invoke(newColor)
-                        backgroundsAdapter?.notifyDataSetChanged()
-                    }
-                    return@BackgroundsAdapter
+                when {
+                    id == SolidColorBackgroundProvider.ID -> showSolidColorPicker()
+                    id.startsWith("external:") -> showPluginInfoDialog(id)
+                    else -> confirmDeleteBackground(id)
                 }
-
-                if (id.startsWith("external:")) {
-                    val plugin = com.nxd1frnt.clockdesk2.background.provider.BackgroundProviderManager.getInstance(floatingMenuView.context)
-                        .getExternalProviders().firstOrNull { it.id == id }
-                    if (plugin != null) {
-                        val context = UiMonetThemeManager.wrapContext(floatingMenuView.context)
-                        val builder = MaterialAlertDialogBuilder(context)
-                            .setTitle(plugin.displayName)
-                            .setMessage(plugin.description)
-                            .setPositiveButton(context.getString(android.R.string.ok)) { d, _ -> d.dismiss() }
-                        if (!plugin.settingsActivity.isNullOrEmpty()) {
-                            builder.setNeutralButton(R.string.settings_title) { d, _ ->
-                                try {
-                                    val intent = plugin.getSettingsIntent()
-                                    if (intent != null) {
-                                        getHostActivity()?.isLaunchingExternalActivity = true
-                                        context.startActivity(intent)
-                                    }
-                                } catch (e: Exception) {
-                                    Logger.e("BackgroundSheetManager") { "Failed to launch plugin settings: ${e.message}" }
-                                }
-                                d.dismiss()
-                            }
-                        }
-                        val dialog = builder.show()
-                        UiMonetThemeManager.styleAlertDialog(dialog)
-                    }
-                    return@BackgroundsAdapter
-                }
-
-                val context = UiMonetThemeManager.wrapContext(floatingMenuView.context)
-                val dialog = MaterialAlertDialogBuilder(context)
-                    .setTitle(context.getString(R.string.delete_background_title))
-                    .setMessage(context.getString(R.string.delete_background_msg))
-                    .setPositiveButton(context.getString(R.string.delete)) { dialog, _ ->
-                        backgroundManager.removeSavedUri(id)
-                        if (previewBackgroundUri == id || backgroundManager.getSavedBackgroundUri() == id) {
-                            isApplying = true
-                            previewBackgroundUri = null
-                            onClearBackground()
-                            hide()
-                        }
-                        updateAdapterItems()
-                        dialog.dismiss()
-                    }
-                    .setNegativeButton(context.getString(R.string.cancel)) { dialog, _ -> dialog.dismiss() }
-                    .show()
-                UiMonetThemeManager.styleAlertDialog(dialog)
             },
             onSettingsClick = { id ->
                 Logger.i("BackgroundSheet") { "onSettingsClick: id='$id'" }
-                if (id == com.nxd1frnt.clockdesk2.background.provider.SolidColorBackgroundProvider.ID) {
-                    val solidProvider = com.nxd1frnt.clockdesk2.background.provider.BackgroundProviderManager.getInstance(floatingMenuView.context).solidColorProvider
-                    com.nxd1frnt.clockdesk2.ui.dialog.SolidColorPickerDialog.show(
-                        floatingMenuView.context,
-                        solidProvider.getColor(floatingMenuView.context)
-                    ) { newColor ->
-                        solidProvider.setColor(floatingMenuView.context, newColor)
-                        previewBackgroundUri = id
-                        backgroundsAdapter?.selectedId = id
-                        onPreviewSolidColor?.invoke(newColor)
-                        backgroundsAdapter?.notifyDataSetChanged()
-                    }
+                if (id == SolidColorBackgroundProvider.ID) {
+                    showSolidColorPicker()
                 } else if (id.startsWith("external:")) {
-                    val plugin = com.nxd1frnt.clockdesk2.background.provider.BackgroundProviderManager.getInstance(floatingMenuView.context)
-                        .getExternalProviders().firstOrNull { it.id == id }
-                    if (plugin != null && !plugin.settingsActivity.isNullOrEmpty()) {
-                        try {
-                            val intent = plugin.getSettingsIntent()
-                            if (intent != null) {
-                                getHostActivity()?.isLaunchingExternalActivity = true
-                                floatingMenuView.context.startActivity(intent)
-                            }
-                        } catch (e: Exception) {
-                            Logger.e("BackgroundSheetManager") { "Failed to launch plugin settings: ${e.message}" }
-                        }
-                    }
+                    openPluginSettings(id)
                 }
             }
         )
         bgRecycler.adapter = backgroundsAdapter
+    }
+
+    private fun showSolidColorPicker() {
+        val solidProvider = BackgroundProviderManager.getInstance(floatingMenuView.context).solidColorProvider
+        SolidColorPickerDialog.show(
+            floatingMenuView.context,
+            solidProvider.getColor(floatingMenuView.context)
+        ) { newColor ->
+            solidProvider.setColor(floatingMenuView.context, newColor)
+            previewBackgroundUri = SolidColorBackgroundProvider.ID
+            backgroundsAdapter?.selectedId = SolidColorBackgroundProvider.ID
+            updateProviderCapabilities(SolidColorBackgroundProvider.ID)
+            onPreviewSolidColor?.invoke(newColor)
+            backgroundsAdapter?.notifyDataSetChanged()
+        }
+    }
+
+    private fun openPluginSettings(pluginId: String) {
+        val plugin = findExternalPlugin(pluginId) ?: return
+        if (plugin.settingsActivity.isNullOrEmpty()) return
+        try {
+            val intent = plugin.getSettingsIntent()
+            if (intent != null) {
+                getHostActivity()?.isLaunchingExternalActivity = true
+                floatingMenuView.context.startActivity(intent)
+            }
+        } catch (e: Exception) {
+            Logger.e("BackgroundSheetManager") { "Failed to launch plugin settings: ${e.message}" }
+        }
+    }
+
+    private fun showPluginInfoDialog(pluginId: String) {
+        val plugin = findExternalPlugin(pluginId) ?: return
+        val context = UiMonetThemeManager.wrapContext(floatingMenuView.context)
+        val builder = MaterialAlertDialogBuilder(context)
+            .setTitle(plugin.displayName)
+            .setMessage(plugin.description)
+            .setPositiveButton(context.getString(android.R.string.ok)) { d, _ -> d.dismiss() }
+        if (!plugin.settingsActivity.isNullOrEmpty()) {
+            builder.setNeutralButton(R.string.settings_title) { d, _ ->
+                openPluginSettings(pluginId)
+                d.dismiss()
+            }
+        }
+        val dialog = builder.show()
+        UiMonetThemeManager.styleAlertDialog(dialog)
+    }
+
+    private fun confirmDeleteBackground(id: String) {
+        val context = UiMonetThemeManager.wrapContext(floatingMenuView.context)
+        val dialog = MaterialAlertDialogBuilder(context)
+            .setTitle(context.getString(R.string.delete_background_title))
+            .setMessage(context.getString(R.string.delete_background_msg))
+            .setPositiveButton(context.getString(R.string.delete)) { d, _ ->
+                backgroundManager.removeSavedUri(id)
+                if (previewBackgroundUri == id || backgroundManager.getSavedBackgroundUri() == id) {
+                    isApplying = true
+                    previewBackgroundUri = null
+                    onClearBackground()
+                    hide()
+                }
+                updateAdapterItems()
+                d.dismiss()
+            }
+            .setNegativeButton(context.getString(R.string.cancel)) { d, _ -> d.dismiss() }
+            .show()
+        UiMonetThemeManager.styleAlertDialog(dialog)
+    }
+
+    private fun findExternalPlugin(providerId: String): ExternalBackgroundPlugin? {
+        val bpm = BackgroundProviderManager.getInstance(floatingMenuView.context)
+        return bpm.getExternalProviders().firstOrNull {
+            it.id == providerId || it.id.endsWith("/$providerId") || providerId.endsWith("/${it.id}")
+        }
     }
 
     private fun triggerFilterUpdate() {
@@ -315,9 +345,12 @@ class BackgroundSheetManager(
 
     private fun setupListeners() {
         bgBlurSeek.addOnChangeListener { _, value, fromUser ->
-            if (fromUser && !isUpdatingBackgroundUi) {
-                debounceBlur {
-                    onPreviewBlur(value.toInt())
+            if (!isUpdatingBackgroundUi) {
+                updateBlurValueLabel(value)
+                if (fromUser) {
+                    debounceBlur {
+                        onPreviewBlur(value.toInt())
+                    }
                 }
             }
         }
@@ -339,6 +372,7 @@ class BackgroundSheetManager(
                 return@addOnButtonCheckedListener
             }
             val mode = getPreviewDimMode()
+            beginSheetTransition()
             if (mode == BackgroundManager.DIM_MODE_DYNAMIC) {
                 bgDimSeek.visibility = View.GONE
                 bgDimRangeSeek.visibility = View.VISIBLE
@@ -347,15 +381,22 @@ class BackgroundSheetManager(
                 bgDimRangeSeek.visibility = View.GONE
                 bgDimSeek.isEnabled = (mode != BackgroundManager.DIM_MODE_OFF)
             }
+            updateDimmingValueLabel()
             triggerFilterUpdate()
         }
 
         bgDimSeek.addOnChangeListener { _, _, fromUser ->
-            if (fromUser) triggerFilterUpdate()
+            if (!isUpdatingBackgroundUi) {
+                updateDimmingValueLabel()
+                if (fromUser) triggerFilterUpdate()
+            }
         }
 
         bgDimRangeSeek.addOnChangeListener { _, _, fromUser ->
-            if (fromUser) triggerFilterUpdate()
+            if (!isUpdatingBackgroundUi) {
+                updateDimmingValueLabel()
+                if (fromUser) triggerFilterUpdate()
+            }
         }
 
         bgNightShiftSwitch?.setOnCheckedChangeListener { _, _ ->
@@ -373,8 +414,11 @@ class BackgroundSheetManager(
             onPreviewMusicAlbumArt(isChecked, bgBlurSeek.value.toInt())
         }
 
-        bgIntensitySeek.addOnChangeListener { _, _, fromUser ->
-            if (fromUser) debounceFilterUpdate { applyWeatherPreview() }
+        bgIntensitySeek.addOnChangeListener { _, value, fromUser ->
+            if (!isUpdatingBackgroundUi) {
+                updateWeatherIntensityLabel(value)
+                if (fromUser) debounceFilterUpdate { applyWeatherPreview() }
+            }
         }
 
         bgWeatherToggleGroup.addOnButtonCheckedListener { _, _, isChecked ->
@@ -383,10 +427,9 @@ class BackgroundSheetManager(
 
         bgWeatherSwitch.setOnCheckedChangeListener { _, isChecked ->
             if (isUpdatingBackgroundUi) return@setOnCheckedChangeListener
+            beginSheetTransition()
             bgManualWeatherSwitch.isEnabled = isChecked
-            bgManualWeatherScroll.visibility = if (isChecked && bgManualWeatherSwitch.isChecked) View.VISIBLE else View.GONE
-            bgIntensitySeek.visibility = if (isChecked && bgManualWeatherSwitch.isChecked) View.VISIBLE else View.GONE
-            bgAutoWeatherCard.visibility = if (isChecked && !bgManualWeatherSwitch.isChecked) View.VISIBLE else View.GONE
+            updateWeatherControlsVisibility(isChecked, bgManualWeatherSwitch.isChecked)
 
             if (!isChecked) {
                 weatherView.forceWeather(DynamicBackgroundView.WeatherType.NONE, 0f, 0f, !dayTimeGetter.isDay(), dayTimeGetter.getDayFactor())
@@ -398,11 +441,28 @@ class BackgroundSheetManager(
 
         bgManualWeatherSwitch.setOnCheckedChangeListener { _, isChecked ->
             if (isUpdatingBackgroundUi) return@setOnCheckedChangeListener
-            bgManualWeatherScroll.visibility = if (isChecked) View.VISIBLE else View.GONE
-            bgIntensitySeek.visibility = if (isChecked) View.VISIBLE else View.GONE
-            bgAutoWeatherCard.visibility = if (!isChecked && bgWeatherSwitch.isChecked) View.VISIBLE else View.GONE
+            beginSheetTransition()
+            updateWeatherControlsVisibility(bgWeatherSwitch.isChecked, isChecked)
             updateAutoWeatherCard()
             applyWeatherPreview()
+        }
+
+        bgEditColorBtn?.setOnClickListener {
+            showSolidColorPicker()
+        }
+
+        bgPluginSettingsBtn?.setOnClickListener {
+            val activeId = previewBackgroundUri ?: backgroundsAdapter?.selectedId
+            if (activeId != null && activeId.startsWith("external:")) {
+                openPluginSettings(activeId)
+            }
+        }
+
+        bgDeleteBtn?.setOnClickListener {
+            val activeId = previewBackgroundUri ?: backgroundsAdapter?.selectedId
+            if (activeId != null && isUserImageId(activeId)) {
+                confirmDeleteBackground(activeId)
+            }
         }
 
         bgCropBtn?.setOnClickListener {
@@ -433,17 +493,95 @@ class BackgroundSheetManager(
     }
 
     private fun setupNavigation() {
-        bottomNavGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-
-            val transition = AutoTransition().apply {
-                duration = 250L
-                interpolator = com.nxd1frnt.clockdesk2.utils.MotionUtils.EMPHASIZED
+        val navButtons = listOfNotNull(navStyleBtn, navWeatherBtn, navEffectsBtn)
+        navButtons.forEach { btn ->
+            btn.setOnClickListener {
+                selectTab(btn.id, animate = true)
             }
-            TransitionManager.beginDelayedTransition(contentContainer, transition)
-            tabStyle.visibility = if (checkedId == R.id.nav_style) View.VISIBLE else View.GONE
-            tabWeather.visibility = if (checkedId == R.id.nav_weather) View.VISIBLE else View.GONE
-            tabEffects.visibility = if (checkedId == R.id.nav_effects) View.VISIBLE else View.GONE
+        }
+        selectTab(currentTabId, animate = false)
+    }
+
+    private fun tabIndexFor(tabId: Int): Int = when (tabId) {
+        R.id.nav_style -> 0
+        R.id.nav_weather -> 1
+        R.id.nav_effects -> 2
+        else -> 0
+    }
+
+    private fun tabViewFor(tabId: Int): View = when (tabId) {
+        R.id.nav_style -> tabStyle
+        R.id.nav_weather -> tabWeather
+        R.id.nav_effects -> tabEffects
+        else -> tabStyle
+    }
+
+    private fun navButtonFor(tabId: Int) = when (tabId) {
+        R.id.nav_style -> navStyleBtn
+        R.id.nav_weather -> navWeatherBtn
+        R.id.nav_effects -> navEffectsBtn
+        else -> navStyleBtn
+    }
+
+    private fun beginSheetTransition(durationMs: Long = 220L) {
+        if (!isShowing || !MotionUtils.areAnimatorsEnabled()) return
+        val targetRoot: ViewGroup = settingsMainCard ?: contentContainer
+        val transition = TransitionSet().apply {
+            ordering = TransitionSet.ORDERING_TOGETHER
+            addTransition(ChangeBounds())
+            addTransition(Fade())
+            duration = durationMs
+            interpolator = MotionUtils.EMPHASIZED
+        }
+        TransitionManager.beginDelayedTransition(targetRoot, transition)
+    }
+
+    private fun selectTab(tabId: Int, animate: Boolean) {
+        if (animate && tabId == currentTabId) return
+        val oldIndex = tabIndexFor(currentTabId)
+        val newIndex = tabIndexFor(tabId)
+        currentTabId = tabId
+
+        navStyleBtn?.isChecked = (tabId == R.id.nav_style)
+        navWeatherBtn?.isChecked = (tabId == R.id.nav_weather)
+        navEffectsBtn?.isChecked = (tabId == R.id.nav_effects)
+
+        val shouldAnimate = animate && MotionUtils.areAnimatorsEnabled()
+        if (shouldAnimate) {
+            beginSheetTransition(240L)
+        }
+
+        tabStyle.visibility = if (tabId == R.id.nav_style) View.VISIBLE else View.GONE
+        tabWeather.visibility = if (tabId == R.id.nav_weather) View.VISIBLE else View.GONE
+        tabEffects.visibility = if (tabId == R.id.nav_effects) View.VISIBLE else View.GONE
+
+        if (shouldAnimate) {
+            val incomingTab = tabViewFor(tabId)
+            val direction = if (newIndex >= oldIndex) 1f else -1f
+            val slidePx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, 18f, floatingMenuView.resources.displayMetrics
+            )
+            incomingTab.animate().cancel()
+            incomingTab.translationX = direction * slidePx
+            incomingTab.alpha = 0f
+            incomingTab.animate()
+                .translationX(0f)
+                .alpha(1f)
+                .setDuration(240L)
+                .setInterpolator(MotionUtils.EMPHASIZED_DECELERATE)
+                .start()
+
+            navButtonFor(tabId)?.let { pill ->
+                pill.animate().cancel()
+                pill.scaleX = 0.94f
+                pill.scaleY = 0.94f
+                pill.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(240L)
+                    .setInterpolator(MotionUtils.EXPRESSIVE_SPRING)
+                    .start()
+            }
         }
     }
 
@@ -473,15 +611,27 @@ class BackgroundSheetManager(
         initialOffsetX = backgroundManager.getBgOffsetX()
         initialOffsetY = backgroundManager.getBgOffsetY()
         loadCurrentSettings()
+        selectTab(currentTabId, animate = false)
         scaleDownMainLayout()
         hideBackgroundTab()
         hideDock()
 
         floatingMenuView.visibility = View.VISIBLE
         floatingMenuView.alpha = 1f
+        ViewCompat.requestApplyInsets(floatingMenuView)
 
         val settingsCard = floatingMenuView.findViewById<View>(R.id.settings_main_card)
         val navCard = floatingMenuView.findViewById<View>(R.id.bottom_nav_card)
+
+        if (!MotionUtils.areAnimatorsEnabled()) {
+            bgApplyBtn?.apply { alpha = 1f; translationY = 0f }
+            bgCancelBtn?.apply { alpha = 1f; translationY = 0f }
+            settingsCard?.apply { alpha = 1f; translationY = 0f; scaleX = 1f; scaleY = 1f }
+            navCard?.apply { alpha = 1f; translationY = 0f; scaleX = 1f; scaleY = 1f }
+            bgActionsRow?.apply { alpha = 1f; translationY = 0f }
+            onSheetStateChanged(false)
+            return
+        }
 
         val enterInterpolator = MotionUtils.EMPHASIZED_DECELERATE
         val springInterpolator = MotionUtils.EXPRESSIVE_SPRING
@@ -490,7 +640,7 @@ class BackgroundSheetManager(
         bgCancelBtn?.apply { alpha = 0f; translationY = -30f }
         settingsCard?.apply { alpha = 0f; translationY = 60f; scaleX = 0.94f; scaleY = 0.94f }
         navCard?.apply { alpha = 0f; translationY = 60f; scaleX = 0.94f; scaleY = 0.94f }
-        bgCropBtn?.apply { alpha = 0f; translationY = -30f }
+        bgActionsRow?.apply { alpha = 0f; translationY = 20f }
 
         bgApplyBtn?.animate()?.alpha(1f)?.translationY(0f)?.setDuration(animationDuration)?.setInterpolator(enterInterpolator)?.start()
         bgCancelBtn?.animate()?.alpha(1f)?.translationY(0f)?.setDuration(animationDuration)?.setInterpolator(enterInterpolator)?.start()
@@ -498,7 +648,7 @@ class BackgroundSheetManager(
         settingsCard?.animate()?.alpha(1f)?.translationY(0f)?.scaleX(1f)?.scaleY(1f)
             ?.setDuration(animationDuration)?.setStartDelay(40)?.setInterpolator(springInterpolator)?.start()
 
-        bgCropBtn?.animate()?.alpha(1f)?.translationY(0f)?.setDuration(animationDuration)?.setStartDelay(80)?.setInterpolator(enterInterpolator)?.start()
+        bgActionsRow?.animate()?.alpha(1f)?.translationY(0f)?.setDuration(animationDuration)?.setStartDelay(80)?.setInterpolator(enterInterpolator)?.start()
 
         navCard?.animate()?.alpha(1f)?.translationY(0f)?.scaleX(1f)?.scaleY(1f)
             ?.setDuration(animationDuration)?.setStartDelay(60)?.setInterpolator(springInterpolator)?.start()
@@ -509,6 +659,14 @@ class BackgroundSheetManager(
     fun hide() {
         val settingsCard = floatingMenuView.findViewById<View>(R.id.settings_main_card)
         val navCard = floatingMenuView.findViewById<View>(R.id.bottom_nav_card)
+
+        if (!MotionUtils.areAnimatorsEnabled()) {
+            floatingMenuView.visibility = View.GONE
+            restoreMainLayoutState()
+            restoreDock()
+            onSheetStateChanged(true)
+            return
+        }
 
         val exitInterpolator = MotionUtils.EMPHASIZED_ACCELERATE
 
@@ -524,7 +682,7 @@ class BackgroundSheetManager(
                 settingsCard?.animate()?.setStartDelay(0)?.setInterpolator(null)
                 navCard?.animate()?.setStartDelay(0)?.setInterpolator(null)
             }?.start()
-        bgCropBtn?.animate()?.alpha(0f)?.translationY(-30f)?.setDuration(220)?.setInterpolator(exitInterpolator)?.setStartDelay(0)?.start()
+        bgActionsRow?.animate()?.alpha(0f)?.translationY(20f)?.setDuration(220)?.setInterpolator(exitInterpolator)?.setStartDelay(0)?.start()
 
         restoreMainLayoutState()
         restoreDock()
@@ -590,6 +748,7 @@ class BackgroundSheetManager(
 
         val blurInt = backgroundManager.getBlurIntensity()
         bgBlurSeek.value = blurInt.toFloat()
+        updateBlurValueLabel(bgBlurSeek.value)
 
         val dimMode = backgroundManager.getDimMode()
         bgDimToggleGroup.check(when (dimMode) {
@@ -612,6 +771,7 @@ class BackgroundSheetManager(
             bgDimRangeSeek.visibility = View.GONE
             bgDimSeek.isEnabled = (dimMode != BackgroundManager.DIM_MODE_OFF)
         }
+        updateDimmingValueLabel()
 
         bgNightShiftSwitch?.isChecked = backgroundManager.isNightShiftEnabled()
         bgZoomSwitch?.isChecked = backgroundManager.getZoomEnabled()
@@ -624,11 +784,10 @@ class BackgroundSheetManager(
         bgManualWeatherSwitch.isChecked = isManual
         bgManualWeatherSwitch.isEnabled = isWeatherEnabled
 
-        bgManualWeatherScroll.visibility = if (isManual && isWeatherEnabled) View.VISIBLE else View.GONE
-        bgIntensitySeek.visibility = if (isManual && isWeatherEnabled) View.VISIBLE else View.GONE
-        bgAutoWeatherCard.visibility = if (!isManual && isWeatherEnabled) View.VISIBLE else View.GONE
+        updateWeatherControlsVisibility(isWeatherEnabled, isManual)
         updateAutoWeatherCard()
         bgIntensitySeek.value = backgroundManager.getManualWeatherIntensity().toFloat()
+        updateWeatherIntensityLabel(bgIntensitySeek.value)
 
         bgWeatherToggleGroup.check(when (backgroundManager.getManualWeatherType()) {
             DynamicBackgroundView.WeatherType.RAIN.ordinal -> R.id.btn_weather_rain
@@ -665,8 +824,11 @@ class BackgroundSheetManager(
         backgroundManager.setManualWeatherIntensity(bgIntensitySeek.value.toInt())
         backgroundManager.setDimIntensity(bgDimSeek.value.toInt())
 
-        backgroundManager.setDimMinIntensity(bgDimRangeSeek.values[0].toInt())
-        backgroundManager.setDimMaxIntensity(bgDimRangeSeek.values[1].toInt())
+        val rangeValues = bgDimRangeSeek.values
+        val minDimVal = rangeValues.getOrElse(0) { 0f }
+        val maxDimVal = rangeValues.getOrElse(1) { minDimVal }
+        backgroundManager.setDimMinIntensity(minDimVal.toInt())
+        backgroundManager.setDimMaxIntensity(maxDimVal.toInt())
         backgroundManager.setManualWeatherType(when (bgWeatherToggleGroup.checkedButtonId) {
             R.id.btn_weather_clear -> DynamicBackgroundView.WeatherType.CLEAR.ordinal
             R.id.btn_weather_cloudy -> DynamicBackgroundView.WeatherType.CLOUDY.ordinal
@@ -696,7 +858,7 @@ class BackgroundSheetManager(
 
     private fun getPreviewDimMin(): Int {
         return if (getPreviewDimMode() == BackgroundManager.DIM_MODE_DYNAMIC) {
-            bgDimRangeSeek.values[0].toInt()
+            bgDimRangeSeek.values.getOrElse(0) { 0f }.toInt()
         } else {
             0
         }
@@ -704,7 +866,8 @@ class BackgroundSheetManager(
 
     private fun getPreviewDimMax(): Int {
         return if (getPreviewDimMode() == BackgroundManager.DIM_MODE_DYNAMIC) {
-            bgDimRangeSeek.values[1].toInt()
+            val values = bgDimRangeSeek.values
+            values.getOrElse(1) { values.getOrElse(0) { 0f } }.toInt()
         } else {
             bgDimSeek.value.toInt()
         }
@@ -757,28 +920,59 @@ class BackgroundSheetManager(
         val temp = weatherGetter.temperature
 
         if (code == null) {
-            bgAutoWeatherIcon.text = "🌡️"
+            bgAutoWeatherIcon.setImageResource(R.drawable.ic_weather_unknown)
             bgAutoWeatherDetail.text = floatingMenuView.context.getString(R.string.weather_auto_no_data)
             bgAutoWeatherTemp.text = ""
             return
         }
 
-        val (emoji, label) = when (code) {
-            0    -> "☀️"  to floatingMenuView.context.getString(R.string.weather_clear)
-            1    -> "🌤️" to floatingMenuView.context.getString(R.string.weather_clear)
-            2    -> "⛅"  to floatingMenuView.context.getString(R.string.weather_cloudy)
-            3    -> "☁️"  to floatingMenuView.context.getString(R.string.weather_cloudy)
-            45, 48 -> "🌫️" to floatingMenuView.context.getString(R.string.weather_fog)
-            51, 53, 55, 56, 57 -> "🌦️" to floatingMenuView.context.getString(R.string.weather_rain)
-            61, 63, 65, 80, 81, 82 -> "🌧️" to floatingMenuView.context.getString(R.string.weather_rain)
-            71, 73, 75, 77, 85, 86 -> "❄️" to floatingMenuView.context.getString(R.string.weather_snow)
-            95, 96, 99 -> "⛈️" to floatingMenuView.context.getString(R.string.weather_storm)
-            else -> "🌡️" to "WMO $code"
+        val (iconRes, label) = when (code) {
+            0, 1 -> R.drawable.ic_clear_day to floatingMenuView.context.getString(R.string.weather_clear)
+            2, 3 -> R.drawable.ic_cloudy to floatingMenuView.context.getString(R.string.weather_cloudy)
+            45, 48 -> R.drawable.ic_fog to floatingMenuView.context.getString(R.string.weather_fog)
+            51, 53, 55, 56, 57, 61, 63, 65, 80, 81, 82 -> R.drawable.ic_rain to floatingMenuView.context.getString(R.string.weather_rain)
+            71, 73, 75, 77, 85, 86 -> R.drawable.ic_snow to floatingMenuView.context.getString(R.string.weather_snow)
+            95, 96, 99 -> R.drawable.ic_thunderstorm to floatingMenuView.context.getString(R.string.weather_storm)
+            else -> R.drawable.ic_weather_unknown to "WMO $code"
         }
 
-        bgAutoWeatherIcon.text = emoji
+        bgAutoWeatherIcon.setImageResource(iconRes)
         bgAutoWeatherDetail.text = label
         bgAutoWeatherTemp.text = if (temp != null) "%.0f°C".format(temp) else ""
+    }
+
+    private fun updateWeatherControlsVisibility(weatherEnabled: Boolean, manualEnabled: Boolean) {
+        manualWeatherContainer?.visibility = if (weatherEnabled && manualEnabled) View.VISIBLE else View.GONE
+        bgManualWeatherScroll.visibility = if (weatherEnabled && manualEnabled) View.VISIBLE else View.GONE
+        bgIntensitySeek.visibility = if (weatherEnabled && manualEnabled) View.VISIBLE else View.GONE
+        bgAutoWeatherCard.visibility = if (weatherEnabled && !manualEnabled) View.VISIBLE else View.GONE
+    }
+
+    private fun updateBlurValueLabel(value: Float) {
+        blurValueLabel?.text = "${(value / 50f * 100f).toInt()}%"
+    }
+
+    private fun updateWeatherIntensityLabel(value: Float) {
+        weatherIntensityValueLabel?.text = "${(value / 200f * 100f).toInt()}%"
+    }
+
+    private fun updateDimmingValueLabel() {
+        val label = dimmingValueLabel ?: return
+        label.text = when (getPreviewDimMode()) {
+            BackgroundManager.DIM_MODE_OFF -> floatingMenuView.context.getString(R.string.dimming_off)
+            BackgroundManager.DIM_MODE_DYNAMIC -> {
+                val values = bgDimRangeSeek.values
+                if (values.size >= 2) {
+                    val minPct = (values[0] / 50f * 100f).toInt()
+                    val maxPct = (values[1] / 50f * 100f).toInt()
+                    "$minPct% – $maxPct%"
+                } else {
+                    val pct = ((values.firstOrNull() ?: 0f) / 50f * 100f).toInt()
+                    "$pct%"
+                }
+            }
+            else -> "${(bgDimSeek.value / 50f * 100f).toInt()}%"
+        }
     }
 
     private fun updateAdapterItems() {
@@ -793,56 +987,123 @@ class BackgroundSheetManager(
         backgroundsAdapter?.updateItems(items)
     }
 
-    private fun updateProviderCapabilities(providerId: String?) {
-        val provider = when (providerId) {
-            com.nxd1frnt.clockdesk2.background.provider.SolidColorBackgroundProvider.ID ->
-                com.nxd1frnt.clockdesk2.background.provider.BackgroundProviderManager.getInstance(floatingMenuView.context).solidColorProvider
-            "__DEFAULT_GRADIENT__",
-            com.nxd1frnt.clockdesk2.background.provider.DynamicGradientBackgroundProvider.ID ->
-                com.nxd1frnt.clockdesk2.background.provider.BackgroundProviderManager.getInstance(floatingMenuView.context).gradientProvider
-            null -> null
-            else ->
-                if (providerId.startsWith("external:")) {
-                    val bpm = com.nxd1frnt.clockdesk2.background.provider.BackgroundProviderManager.getInstance(floatingMenuView.context)
-                    bpm.getExternalProviders().firstOrNull { 
-                        it.id == providerId || it.id.endsWith("/$providerId") || providerId.endsWith("/${it.id}") 
-                    }
-                } else {
-                    com.nxd1frnt.clockdesk2.background.provider.BackgroundProviderManager.getInstance(floatingMenuView.context).imageProvider
+    private fun isUserImageId(providerId: String?): Boolean {
+        return providerId != null &&
+            providerId != "__ADD__" &&
+            providerId != "__DEFAULT_GRADIENT__" &&
+            providerId != DynamicGradientBackgroundProvider.ID &&
+            providerId != SolidColorBackgroundProvider.ID &&
+            !providerId.startsWith("external:")
+    }
+
+    private fun beginActionsRowTransition() {
+        if (!isShowing || !MotionUtils.areAnimatorsEnabled()) return
+        val rowGroup = bgActionsRow as? ViewGroup ?: return
+        val transition = TransitionSet().apply {
+            ordering = TransitionSet.ORDERING_TOGETHER
+            addTransition(ChangeBounds())
+            addTransition(Fade())
+            duration = 200L
+            interpolator = MotionUtils.EMPHASIZED
+        }
+        TransitionManager.beginDelayedTransition(rowGroup, transition)
+    }
+
+    private fun updateActionsRowVisibility() {
+        val anyVisible = (bgCropBtn?.visibility == View.VISIBLE) ||
+            (bgEditColorBtn?.visibility == View.VISIBLE) ||
+            (bgPluginSettingsBtn?.visibility == View.VISIBLE) ||
+            (bgDeleteBtn?.visibility == View.VISIBLE)
+        val row = bgActionsRow ?: return
+
+        if (!isShowing || !MotionUtils.areAnimatorsEnabled()) {
+            row.animate().cancel()
+            row.alpha = 1f
+            row.translationY = 0f
+            row.visibility = if (anyVisible) View.VISIBLE else View.GONE
+            return
+        }
+
+        val slidePx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, 12f, row.resources.displayMetrics
+        )
+        if (anyVisible) {
+            if (row.visibility != View.VISIBLE) {
+                row.animate().cancel()
+                row.visibility = View.VISIBLE
+                row.alpha = 0f
+                row.translationY = slidePx
+                row.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(220L)
+                    .setInterpolator(MotionUtils.EXPRESSIVE_SPRING)
+                    .start()
+            }
+        } else if (row.visibility == View.VISIBLE) {
+            row.animate().cancel()
+            row.animate()
+                .alpha(0f)
+                .translationY(slidePx)
+                .setDuration(150L)
+                .setInterpolator(MotionUtils.EMPHASIZED_ACCELERATE)
+                .withEndAction {
+                    row.visibility = View.GONE
+                    row.alpha = 1f
+                    row.translationY = 0f
                 }
+                .start()
+        }
+    }
+
+    private fun updateProviderCapabilities(providerId: String?) {
+        val bpm = BackgroundProviderManager.getInstance(floatingMenuView.context)
+        val externalPlugin = if (providerId != null && providerId.startsWith("external:")) {
+            findExternalPlugin(providerId)
+        } else null
+
+        val provider = when (providerId) {
+            SolidColorBackgroundProvider.ID -> bpm.solidColorProvider
+            "__DEFAULT_GRADIENT__",
+            DynamicGradientBackgroundProvider.ID -> bpm.gradientProvider
+            null -> null
+            else -> externalPlugin ?: bpm.imageProvider
         }
         val isMusic = isMusicBackgroundApplied()
         val caps = provider?.capabilities ?: if (isMusic) {
-            com.nxd1frnt.clockdesk2.background.provider.ProviderCapabilities(supportsCrop = false, supportsBlur = true)
+            ProviderCapabilities(supportsCrop = false, supportsBlur = true)
         } else {
-            com.nxd1frnt.clockdesk2.background.provider.ProviderCapabilities(supportsCrop = false, supportsBlur = false)
+            ProviderCapabilities(supportsCrop = false, supportsBlur = false)
         }
         bgBlurSeek.isEnabled = caps.supportsBlur
+        beginActionsRowTransition()
         bgCropBtn?.visibility = if (caps.supportsCrop) View.VISIBLE else View.GONE
+        bgEditColorBtn?.visibility = if (providerId == SolidColorBackgroundProvider.ID) View.VISIBLE else View.GONE
+        bgPluginSettingsBtn?.visibility = if (!externalPlugin?.settingsActivity.isNullOrEmpty()) View.VISIBLE else View.GONE
+        bgDeleteBtn?.visibility = if (isUserImageId(providerId)) View.VISIBLE else View.GONE
+        updateActionsRowVisibility()
     }
 
     fun updateCropButtonVisibility(hasCustomBackground: Boolean) {
-        val activeProviderId = previewBackgroundUri 
-            ?: com.nxd1frnt.clockdesk2.background.provider.BackgroundProviderManager.getInstance(floatingMenuView.context).getActiveProviderId()
+        val activeProviderId = previewBackgroundUri
+            ?: BackgroundProviderManager.getInstance(floatingMenuView.context).getActiveProviderId()
         val provider = when (activeProviderId) {
-            com.nxd1frnt.clockdesk2.background.provider.SolidColorBackgroundProvider.ID ->
-                com.nxd1frnt.clockdesk2.background.provider.BackgroundProviderManager.getInstance(floatingMenuView.context).solidColorProvider
+            SolidColorBackgroundProvider.ID ->
+                BackgroundProviderManager.getInstance(floatingMenuView.context).solidColorProvider
             "__DEFAULT_GRADIENT__",
-            com.nxd1frnt.clockdesk2.background.provider.DynamicGradientBackgroundProvider.ID ->
-                com.nxd1frnt.clockdesk2.background.provider.BackgroundProviderManager.getInstance(floatingMenuView.context).gradientProvider
+            DynamicGradientBackgroundProvider.ID ->
+                BackgroundProviderManager.getInstance(floatingMenuView.context).gradientProvider
             else ->
                 if (activeProviderId.startsWith("external:")) {
-                    val bpm = com.nxd1frnt.clockdesk2.background.provider.BackgroundProviderManager.getInstance(floatingMenuView.context)
-                    bpm.getExternalProviders().firstOrNull { 
-                        it.id == activeProviderId || it.id.endsWith("/$activeProviderId") || activeProviderId.endsWith("/${it.id}") 
-                    }
+                    findExternalPlugin(activeProviderId)
                 } else {
-                    com.nxd1frnt.clockdesk2.background.provider.BackgroundProviderManager.getInstance(floatingMenuView.context).imageProvider
+                    BackgroundProviderManager.getInstance(floatingMenuView.context).imageProvider
                 }
         }
-        val caps = provider?.capabilities ?: com.nxd1frnt.clockdesk2.background.provider.ProviderCapabilities(supportsCrop = hasCustomBackground)
+        val caps = provider?.capabilities ?: ProviderCapabilities(supportsCrop = hasCustomBackground)
         val finalVisible = hasCustomBackground && caps.supportsCrop
         bgCropBtn?.visibility = if (finalVisible) View.VISIBLE else View.GONE
+        updateActionsRowVisibility()
     }
 
     private fun scaleDownMainLayout() {
@@ -850,32 +1111,47 @@ class BackgroundSheetManager(
         val targetScale = 0.77f
         val translationY = -(metrics.heightPixels * 0.17f)
 
+        if (!MotionUtils.areAnimatorsEnabled()) {
+            mainLayout.scaleX = targetScale
+            mainLayout.scaleY = targetScale
+            mainLayout.translationY = translationY
+            mainLayout.translationX = 0f
+            return
+        }
+
         mainLayout.animate()
             .scaleX(targetScale)
             .scaleY(targetScale)
             .translationY(translationY)
             .translationX(0f)
             .setDuration(animationDuration)
-            .setInterpolator(com.nxd1frnt.clockdesk2.utils.MotionUtils.EMPHASIZED)
+            .setInterpolator(MotionUtils.EMPHASIZED)
             .start()
     }
 
     private fun restoreMainLayoutState() {
-        mainLayout.animate()
-            .scaleX(0.92f)
-            .scaleY(0.92f)
-            .translationY(0f)
-            .translationX(0f)
-            .setDuration(animationDuration)
-            .setInterpolator(MotionUtils.EMPHASIZED)
-            .start()
+        if (!MotionUtils.areAnimatorsEnabled()) {
+            mainLayout.scaleX = 0.92f
+            mainLayout.scaleY = 0.92f
+            mainLayout.translationY = 0f
+            mainLayout.translationX = 0f
+        } else {
+            mainLayout.animate()
+                .scaleX(0.92f)
+                .scaleY(0.92f)
+                .translationY(0f)
+                .translationX(0f)
+                .setDuration(animationDuration)
+                .setInterpolator(MotionUtils.EMPHASIZED)
+                .start()
+        }
 
         if (!isSwitchingToCrop) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
-                backgroundCustomizationTab.visibility = View.VISIBLE
+            backgroundCustomizationTab.visibility = View.VISIBLE
+            if (MotionUtils.areAnimatorsEnabled()) {
                 backgroundCustomizationTab.animate().alpha(1f).setDuration(200).start()
             } else {
-                backgroundCustomizationTab.visibility = View.VISIBLE
+                backgroundCustomizationTab.alpha = 1f
             }
         }
     }
