@@ -151,4 +151,14 @@ class ClockTextViewTest {
         view.draw(Canvas(inflateBitmap))
         inflateBitmap.recycle()
     }
+
+    @Test fun drawingAtLowViewAlphaDoesNotBakeLowAlphaIntoPaint() {
+        view.isNumberOverlapMode = true
+        view.setTextColor(android.graphics.Color.WHITE)
+        view.text = "09\n30"
+        view.alpha = 0.01f
+        draw()
+        val numberPaint = ReflectionHelpers.getField<android.graphics.Paint>(view, "numberPaint")
+        assertEquals(255, android.graphics.Color.alpha(numberPaint.color))
+    }
 }

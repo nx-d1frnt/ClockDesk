@@ -369,6 +369,11 @@ class ClockTextView @JvmOverloads constructor(
         }
     }
 
+    override fun onSetAlpha(alpha: Int): Boolean {
+        if (isAnalogMode || isNumberOverlapMode || isInflateMode) return false
+        return super.onSetAlpha(alpha)
+    }
+
     override fun onDraw(canvas: Canvas) {
         if (isNumberOverlapMode) {
             drawNumberOverlap(canvas)
@@ -394,13 +399,13 @@ class ClockTextView @JvmOverloads constructor(
 
         // 1. Dark Circular Backdrop Disc (if enabled)
         if (showBackdrop) {
-            backdropPaint.color = Color.argb((alpha * 170).toInt().coerceIn(0, 255), 24, 24, 26)
+            backdropPaint.color = Color.argb(170, 24, 24, 26)
             canvas.drawCircle(cx, cy, radius * 0.88f, backdropPaint)
         }
 
         // 2. Extra Bold Large Numbers (12, 3, 6, 9)
         numberPaint.color = color
-        numberPaint.alpha = (alpha * 255).toInt().coerceIn(0, 255)
+        numberPaint.alpha = Color.alpha(color)
         numberPaint.typeface = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD
         numberPaint.textSize = radius * 0.44f
 
@@ -433,19 +438,19 @@ class ClockTextView @JvmOverloads constructor(
 
         // 3. Hour Hand (Chunky Rounded Pill)
         hourHandPaint.color = color
-        hourHandPaint.alpha = (alpha * 255 * 0.90f).toInt().coerceIn(0, 255)
+        hourHandPaint.alpha = (Color.alpha(color) * 0.90f).toInt().coerceIn(0, 255)
         hourHandPaint.strokeWidth = radius * 0.14f
         drawHand(canvas, cx, cy, hourAngle, radius * 0.42f, hourHandPaint)
 
         // 4. Minute Hand (Sleek Rounded Pill)
         minuteHandPaint.color = color
-        minuteHandPaint.alpha = (alpha * 255).toInt().coerceIn(0, 255)
+        minuteHandPaint.alpha = Color.alpha(color)
         minuteHandPaint.strokeWidth = radius * 0.07f
         drawHand(canvas, cx, cy, minuteAngle, radius * 0.72f, minuteHandPaint)
 
         // 5. Center Pin Dot
         centerDotPaint.color = color
-        centerDotPaint.alpha = (alpha * 255).toInt().coerceIn(0, 255)
+        centerDotPaint.alpha = Color.alpha(color)
         canvas.drawCircle(cx, cy, radius * 0.05f, centerDotPaint)
     }
 
@@ -457,10 +462,8 @@ class ClockTextView @JvmOverloads constructor(
     }
 
     private fun drawNumberOverlap(canvas: Canvas) {
-        val primaryColor = ColorUtils.setAlphaComponent(
-            currentTextColor,
-            (Color.alpha(currentTextColor) * alpha).toInt().coerceIn(0, 255)
-        )
+        // View.alpha is applied by the RenderNode; multiplying it in onDraw bakes 0 alpha during entrance animations.
+        val primaryColor = currentTextColor
         val (diagonalLight, diagonalAccent) = deriveOverlapColors(primaryColor)
 
         val layerId = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
@@ -483,10 +486,7 @@ class ClockTextView @JvmOverloads constructor(
     }
 
     private fun drawInflate(canvas: Canvas) {
-        val baseColor = ColorUtils.setAlphaComponent(
-            currentTextColor,
-            (Color.alpha(currentTextColor) * alpha).toInt().coerceIn(0, 255)
-        )
+        val baseColor = currentTextColor
         val palette = deriveInflatePalette(baseColor)
 
         // InflateClockView uses OVERLAPPED_WIDTH_RATIO=0.32 (step 0.68) and OVERLAPPED_HEIGHT_RATIO=0.15 (step 0.85),
