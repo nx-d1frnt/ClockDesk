@@ -1,6 +1,7 @@
 package com.nxd1frnt.clockdesk2.ui
 
 import android.app.Activity
+import android.app.Application
 import android.content.res.Configuration
 import android.view.LayoutInflater
 import android.view.View
@@ -15,7 +16,7 @@ import org.robolectric.annotation.Config
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28])
+@Config(sdk = [28], application = Application::class)
 class AdaptiveEditDockActionsTest {
     @Test
     fun translatedActionsFitAndLabelsReturnWhenWidthIncreases() {
@@ -29,8 +30,8 @@ class AdaptiveEditDockActionsTest {
                 }
                 val context = android.view.ContextThemeWrapper(activity.createConfigurationContext(config),
                     com.google.android.material.R.style.Theme_Material3_DayNight_NoActionBar)
-                val row = LayoutInflater.from(context).inflate(R.layout.activity_main, null)
-                    .findViewById<AdaptiveEditDockActions>(R.id.edit_dock_actions)
+                val row = LayoutInflater.from(context).inflate(R.layout.view_edit_dock_actions, null)
+                    as AdaptiveEditDockActions
                 fun measure(dp: Int) {
                     row.measure(View.MeasureSpec.makeMeasureSpec(
                         (dp * context.resources.displayMetrics.density).toInt(), View.MeasureSpec.AT_MOST),

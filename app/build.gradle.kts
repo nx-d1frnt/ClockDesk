@@ -137,6 +137,9 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.maxHeapSize = "1536m"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
