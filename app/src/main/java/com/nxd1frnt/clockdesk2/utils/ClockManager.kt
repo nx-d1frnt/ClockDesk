@@ -108,6 +108,7 @@ class ClockManager(
             timeText.isAnalogMode = clockStyle.isAnalog
             timeText.isNumberOverlapMode = clockStyle.isNumberOverlap
             timeText.isInflateMode = clockStyle.isInflate
+            timeText.isSingleLineGridMode = clockStyle.isSingleLineGrid
             timeText.setTime(currentTime)
         }
 

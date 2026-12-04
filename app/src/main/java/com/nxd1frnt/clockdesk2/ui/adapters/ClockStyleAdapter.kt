@@ -66,6 +66,7 @@ class ClockStyleAdapter(
             holder.analogPreview.isAnalogMode = style.isAnalog
             holder.analogPreview.isNumberOverlapMode = style.isNumberOverlap
             holder.analogPreview.isInflateMode = style.isInflate
+            holder.analogPreview.isSingleLineGridMode = style.isSingleLineGrid
             holder.analogPreview.showBackdrop = style.hasBackdrop
             holder.analogPreview.setTextColor(textColor)
 

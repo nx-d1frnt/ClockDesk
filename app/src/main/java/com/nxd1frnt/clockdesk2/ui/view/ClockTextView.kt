@@ -185,6 +185,17 @@ class ClockTextView @JvmOverloads constructor(
             }
         }
 
+    var isSingleLineGridMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                if (isNumberOverlapMode || isInflateMode) {
+                    requestLayout()
+                    invalidate()
+                }
+            }
+        }
+
     var isTwoLineMode: Boolean = false
         set(value) {
             if (field != value) {
@@ -314,8 +325,17 @@ class ClockTextView @JvmOverloads constructor(
             val finalSize = size.coerceAtLeast(40)
             setMeasuredDimension(finalSize, finalSize)
         } else if (isNumberOverlapMode || isInflateMode) {
-            val wFactor = if (isInflateMode) 1.45f else 1.55f
-            val hFactor = if (isInflateMode) 1.75f else 1.65f
+            val wFactor = when {
+                isSingleLineGridMode && isInflateMode -> 2.85f
+                isSingleLineGridMode -> 3.05f
+                isInflateMode -> 1.45f
+                else -> 1.55f
+            }
+            val hFactor = when {
+                isSingleLineGridMode -> 1.0f
+                isInflateMode -> 1.75f
+                else -> 1.65f
+            }
             val desiredW = (textSize * wFactor + compoundPaddingLeft + compoundPaddingRight).toInt().coerceAtLeast(48)
             val desiredH = (textSize * hFactor + compoundPaddingTop + compoundPaddingBottom).toInt().coerceAtLeast(48)
             val w = resolveSpecDimension(desiredW, widthMeasureSpec).coerceAtLeast(40)
@@ -455,7 +475,8 @@ class ClockTextView @JvmOverloads constructor(
             if (i > 0) {
                 canvas.drawText(ch, drawX, drawY, overlapCutoutPaint)
             }
-            numberPaint.color = if (i == 0 || i == 3) diagonalLight else diagonalAccent
+            val useLight = if (isSingleLineGridMode) (i % 2 == 0) else (i == 0 || i == 3)
+            numberPaint.color = if (useLight) diagonalLight else diagonalAccent
             canvas.drawText(ch, drawX, drawY, numberPaint)
         }
         canvas.restoreToCount(layerId)
@@ -478,7 +499,13 @@ class ClockTextView @JvmOverloads constructor(
             strokeWidthRatio = 0.10f,
             strokePaint = inflateOutlinePaint
         ) { i, ch, drawX, drawY ->
-            val (fillColor, outlineColor) = palette[i]
+            val paletteIdx = when {
+                !isSingleLineGridMode -> i
+                i == 2 -> 0
+                i > 2 -> i - 1
+                else -> i
+            }
+            val (fillColor, outlineColor) = palette[paletteIdx]
             inflateOutlinePaint.color = outlineColor
             canvas.drawText(ch, drawX, drawY, inflateOutlinePaint)
             numberPaint.color = fillColor
@@ -515,8 +542,21 @@ class ClockTextView @JvmOverloads constructor(
         numberPaint.getTextBounds("8", 0, 1, overlapBounds)
         val refCharW = overlapBounds.width().coerceAtLeast(1).toFloat()
         val refCharH = overlapBounds.height().coerceAtLeast(1).toFloat()
-        val unitGridW = refCharW * (1f + stepXRatio) + refSize * strokeWidthRatio
-        val unitGridH = refCharH * (1f + stepYRatio) + refSize * strokeWidthRatio
+        val refColonW = if (isSingleLineGridMode) {
+            numberPaint.getTextBounds(":", 0, 1, overlapBounds)
+            overlapBounds.width().coerceAtLeast((refCharW * 0.25f).toInt()).toFloat()
+        } else 0f
+
+        val unitGridW = if (isSingleLineGridMode) {
+            refCharW + 2f * refCharW * stepXRatio + (refCharW + refColonW) * stepXRatio + refSize * strokeWidthRatio
+        } else {
+            refCharW * (1f + stepXRatio) + refSize * strokeWidthRatio
+        }
+        val unitGridH = if (isSingleLineGridMode) {
+            refCharH + refSize * strokeWidthRatio
+        } else {
+            refCharH * (1f + stepYRatio) + refSize * strokeWidthRatio
+        }
 
         val digitSize = refSize * minOf(availW / unitGridW, availH / unitGridH)
         numberPaint.textSize = digitSize
@@ -531,21 +571,45 @@ class ClockTextView @JvmOverloads constructor(
         }
 
         numberPaint.getTextBounds("8", 0, 1, overlapBounds)
-        val stepX = overlapBounds.width().toFloat() * stepXRatio
+        val cellW = overlapBounds.width().toFloat()
+        val stepX = cellW * stepXRatio
         val stepY = overlapBounds.height().toFloat() * stepYRatio
         val gridCenterX = paddingLeft + availW / 2f
         val gridCenterY = paddingTop + availH / 2f
 
-        for (i in 0 until 4) {
-            val col = i % 2
-            val row = i / 2
-            val cellCx = gridCenterX + (col - 0.5f) * stepX
-            val cellCy = gridCenterY + (row - 0.5f) * stepY
-            val ch = digits.substring(i, i + 1)
-            numberPaint.getTextBounds(ch, 0, 1, overlapBounds)
-            val drawX = cellCx - (overlapBounds.left + overlapBounds.right) / 2f
-            val drawY = cellCy - (overlapBounds.top + overlapBounds.bottom) / 2f
-            drawDigit(i, ch, drawX, drawY)
+        if (isSingleLineGridMode) {
+            numberPaint.getTextBounds(":", 0, 1, overlapBounds)
+            val colonW = overlapBounds.width().coerceAtLeast((cellW * 0.25f).toInt()).toFloat()
+            val colonStep = (cellW + colonW) * 0.5f * stepXRatio
+            val items = arrayOf(
+                digits.substring(0, 1),
+                digits.substring(1, 2),
+                ":",
+                digits.substring(2, 3),
+                digits.substring(3, 4)
+            )
+            val totalSpan = 2f * stepX + 2f * colonStep
+            var cx = gridCenterX - totalSpan / 2f
+            for (i in items.indices) {
+                val ch = items[i]
+                numberPaint.getTextBounds(ch, 0, 1, overlapBounds)
+                val drawX = cx - (overlapBounds.left + overlapBounds.right) / 2f
+                val drawY = gridCenterY - (overlapBounds.top + overlapBounds.bottom) / 2f
+                drawDigit(i, ch, drawX, drawY)
+                cx += if (i == 1 || i == 2) colonStep else stepX
+            }
+        } else {
+            for (i in 0 until 4) {
+                val col = i % 2
+                val row = i / 2
+                val cellCx = gridCenterX + (col - 0.5f) * stepX
+                val cellCy = gridCenterY + (row - 0.5f) * stepY
+                val ch = digits.substring(i, i + 1)
+                numberPaint.getTextBounds(ch, 0, 1, overlapBounds)
+                val drawX = cellCx - (overlapBounds.left + overlapBounds.right) / 2f
+                val drawY = cellCy - (overlapBounds.top + overlapBounds.bottom) / 2f
+                drawDigit(i, ch, drawX, drawY)
+            }
         }
         numberPaint.textAlign = Paint.Align.CENTER
     }

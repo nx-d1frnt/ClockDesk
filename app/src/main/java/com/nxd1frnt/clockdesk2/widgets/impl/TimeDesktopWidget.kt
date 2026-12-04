@@ -39,6 +39,7 @@ class TimeDesktopWidget(
             view.isAnalogMode = clockStyle.isAnalog
             view.isNumberOverlapMode = clockStyle.isNumberOverlap
             view.isInflateMode = clockStyle.isInflate
+            view.isSingleLineGridMode = clockStyle.isSingleLineGrid
             view.isTwoLineMode = clockStyle.isTwoLine
             view.setTime(currentTime)
         }

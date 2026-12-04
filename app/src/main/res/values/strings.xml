@@ -48,7 +48,9 @@
     <string name="clock_style_analog">Analog Dial</string>
     <string name="clock_style_analog_minimal">Analog Clean</string>
     <string name="clock_style_number_overlap">Number Overlap</string>
+    <string name="clock_style_number_overlap_single">Number Overlap (1-Line)</string>
     <string name="clock_style_inflate">Inflate</string>
+    <string name="clock_style_inflate_single">Inflate (1-Line)</string>
 
     <!-- Date Widget Styles -->
     <string name="date_style">Date Widget Style</string>

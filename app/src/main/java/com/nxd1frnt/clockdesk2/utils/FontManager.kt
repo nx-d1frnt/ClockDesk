@@ -1491,6 +1491,7 @@ class FontManager(
             timeText.isAnalogMode = clockStyle.isAnalog
             timeText.isNumberOverlapMode = clockStyle.isNumberOverlap
             timeText.isInflateMode = clockStyle.isInflate
+            timeText.isSingleLineGridMode = clockStyle.isSingleLineGrid
             timeText.isTwoLineMode = clockStyle.isTwoLine
             timeText.showBackdrop = clockStyle.hasBackdrop
         }

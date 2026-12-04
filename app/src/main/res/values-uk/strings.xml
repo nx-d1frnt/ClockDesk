@@ -44,7 +44,9 @@
     <string name="clock_style_analog">Аналоговий циферблат</string>
     <string name="clock_style_analog_minimal">Мінімалістичний аналоговий</string>
     <string name="clock_style_number_overlap">Накладання цифр</string>
+    <string name="clock_style_number_overlap_single">Накладання (1 рядок)</string>
     <string name="clock_style_inflate">Надувний</string>
+    <string name="clock_style_inflate_single">Надувний (1 рядок)</string>
 
     <!-- Date Widget Styles -->
     <string name="date_style">Стиль віджета дати</string>

@@ -127,4 +127,28 @@ class ClockTextViewTest {
         bitmap.recycle()
         assertNull(animator())
     }
+
+    @Test fun singleLineOverlapAndInflateMeasureWiderThanTall() {
+        val wrapW = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        val wrapH = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+
+        view.isSingleLineGridMode = true
+        view.isNumberOverlapMode = true
+        view.text = "09\n30"
+        view.measure(wrapW, wrapH)
+        assertTrue(view.measuredWidth > view.measuredHeight * 2)
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val overlapBitmap = Bitmap.createBitmap(view.measuredWidth, view.measuredHeight, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(overlapBitmap))
+        overlapBitmap.recycle()
+
+        view.isNumberOverlapMode = false
+        view.isInflateMode = true
+        view.measure(wrapW, wrapH)
+        assertTrue(view.measuredWidth > view.measuredHeight * 2)
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val inflateBitmap = Bitmap.createBitmap(view.measuredWidth, view.measuredHeight, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(inflateBitmap))
+        inflateBitmap.recycle()
+    }
 }
