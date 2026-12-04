@@ -422,10 +422,8 @@ object UiMonetThemeManager {
 
         // 4. Widget Gallery Side Sheet
         activity.findViewById<ViewGroup>(R.id.widget_gallery_side_sheet)?.let { sheet ->
-            sheet.setBackgroundColor(palette.surface)
-            if (sheet.childCount > 0) {
-                sheet.getChildAt(0)?.setBackgroundColor(palette.surface)
-            }
+            (sheet.background?.mutate() as? GradientDrawable)?.setColor(palette.surface)
+                ?: sheet.setBackgroundColor(palette.surface)
             applyLiveToViewHierarchy(sheet, palette)
         }
 
@@ -765,7 +763,7 @@ object UiMonetThemeManager {
             }
             // Icon Buttons
             R.id.close_gallery_button -> {
-                btn.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+                btn.backgroundTintList = ColorStateList.valueOf(palette.surfaceContainerHigh)
                 btn.iconTint = ColorStateList.valueOf(palette.onSurfaceVariant)
             }
             R.id.btn_refresh_devices -> {
@@ -966,6 +964,7 @@ object UiMonetThemeManager {
             R.id.weather_hero_temp,
             R.id.txt_overview_add_title,
             R.id.header_title,
+            R.id.gallery_section_title,
             R.id.item_status_text,
             R.id.burn_in_value_label,
             R.id.smart_pixels_value_label,
@@ -981,6 +980,11 @@ object UiMonetThemeManager {
             R.id.shade_count_badge -> {
                 tv.setTextColor(palette.onPrimaryContainer)
                 (tv.background?.mutate() as? GradientDrawable)?.setColor(palette.primaryContainer)
+            }
+
+            R.id.gallery_count_badge -> {
+                tv.setTextColor(palette.onSecondaryContainer)
+                (tv.background?.mutate() as? GradientDrawable)?.setColor(palette.secondaryContainer)
             }
 
             R.id.update_card_details,

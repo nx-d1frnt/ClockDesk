@@ -5,6 +5,12 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import com.nxd1frnt.clockdesk2.R
+
+enum class WidgetGalleryCategory(@StringRes val titleRes: Int) {
+    ESSENTIALS(R.string.widget_gallery_section_essentials),
+    MEDIA(R.string.widget_gallery_section_media)
+}
 
 enum class DesktopWidgetType(val typeId: String) {
     TIME("widget_time"),
@@ -66,6 +72,8 @@ interface DesktopWidgetDefinition {
     val descriptionRes: Int
     @get:DrawableRes
     val iconRes: Int
+    val category: WidgetGalleryCategory
+        get() = WidgetGalleryCategory.ESSENTIALS
     val allowMultipleInstances: Boolean
     val supportedFeatures: Set<WidgetFeature>
 

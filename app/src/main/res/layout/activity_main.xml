@@ -268,7 +268,7 @@
             android:layout_height="match_parent"
             android:layout_gravity="end"
             android:orientation="vertical"
-            android:background="?attr/colorSurface"
+            android:background="@drawable/bg_widget_gallery_side_sheet"
             android:elevation="16dp"
             app:behavior_draggable="true"
             app:layout_behavior="com.google.android.material.sidesheet.SideSheetBehavior">

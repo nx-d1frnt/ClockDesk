@@ -6,9 +6,12 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.text.LineBreaker
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.Layout
 import android.util.DisplayMetrics
 import android.util.TypedValue
 import android.view.Gravity
@@ -91,6 +94,23 @@ class LyricsDesktopWidget(
         override fun onViewDetachedFromWindow(v: View) { stopSyncTicker() }
     }
 
+    private val scrollListener = object : RecyclerView.OnScrollListener() {
+        override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
+            if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                isUserScrollingCard = true
+            }
+        }
+    }
+
+    private fun resetTextViewAnimations() {
+        listOfNotNull(singleLineText, prevText, currentText, nextText).forEach { tv ->
+            tv.animate().setListener(null).cancel()
+            tv.translationY = 0f
+            tv.scaleX = 1f
+            tv.scaleY = 1f
+        }
+    }
+
     override fun bindView(view: View) {
         super.bindView(view)
         singleLineContainer = view.findViewById(R.id.lyrics_single_line_container)
@@ -104,27 +124,24 @@ class LyricsDesktopWidget(
         plainScroll = view.findViewById(R.id.lyrics_plain_scroll)
         plainText = view.findViewById(R.id.lyrics_plain_text)
 
+        resetTextViewAnimations()
         (view as? EditModeInterceptFrameLayout)?.interceptTouches = host.isEditMode
         recyclerView?.apply {
             layoutManager = LinearLayoutManager(view.context)
             adapter = lyricsAdapter
             itemAnimator = null
-            addOnScrollListener(object : RecyclerView.OnScrollListener() {
-                override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
-                    if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
-                        isUserScrollingCard = true
-                    }
-                }
-            })
+            removeOnScrollListener(scrollListener)
+            addOnScrollListener(scrollListener)
         }
 
         view.addOnAttachStateChangeListener(attachListener)
         powerStateManager.registerObserver(this)
         isPowerSaving = powerStateManager.isPowerSaveEnabled()
 
-        host.fontManager?.onLyricsAppearanceChanged = { typeface, textColor, _, sizeSp, alpha, _ ->
-            lyricsAdapter.updateAppearance(typeface, textColor, sizeSp, alpha)
+        host.fontManager?.onLyricsAppearanceChanged = { typeface, variationSettings, textColor, _, sizeSp, alpha, _ ->
+            lyricsAdapter.updateAppearance(typeface, variationSettings, textColor, sizeSp, alpha, recyclerView)
         }
+        host.fontManager?.refreshLyricsLayout()
 
         val currentStyle = host.fontManager?.getLyricsStyle() ?: LyricsStyle.FOCUS_THREE_LINE
         applyStyleVisibility(currentStyle)
@@ -147,7 +164,9 @@ class LyricsDesktopWidget(
             renderPreviewLines()
         } else {
             updateWidgetVisibility()
+            updateActiveLineFromPosition(animate = false)
             renderCurrentLyrics(animate = false)
+            resumeSyncTicker()
         }
     }
 
@@ -168,6 +187,9 @@ class LyricsDesktopWidget(
 
     override fun onDestroy() {
         rootView?.removeOnAttachStateChangeListener(attachListener)
+        recyclerView?.stopScroll()
+        recyclerView?.removeOnScrollListener(scrollListener)
+        resetTextViewAnimations()
         powerStateManager.unregisterObserver(this)
         stopSyncTicker()
         pausedFadeOutRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -252,19 +274,25 @@ class LyricsDesktopWidget(
 
             if (lyricsRepo.isEnabled() && track.title.isNotBlank() && track.artist.isNotBlank()) {
                 lyricsRepo.getLyrics(track) { fetched ->
-                    mainHandler.post {
-                        if (currentTrackKey != newKey) return@post
-                        currentLyrics = fetched
-                        activeLineIndex = -1
-                        if (fetched != null && fetched.isSynced) {
-                            lyricsAdapter.submitLines(fetched.syncedLines)
-                        } else {
-                            lyricsAdapter.submitLines(emptyList())
+                    val applyFetched = {
+                        if (currentTrackKey == newKey) {
+                            currentLyrics = fetched
+                            activeLineIndex = -1
+                            if (fetched != null && fetched.isSynced) {
+                                lyricsAdapter.submitLines(fetched.syncedLines)
+                            } else {
+                                lyricsAdapter.submitLines(emptyList())
+                            }
+                            plainText?.text = fetched?.plainLyrics ?: ""
+                            updateActiveLineFromPosition(animate = false)
+                            updateWidgetVisibility()
+                            resumeSyncTicker()
                         }
-                        plainText?.text = fetched?.plainLyrics ?: ""
-                        updateActiveLineFromPosition(animate = false)
-                        updateWidgetVisibility()
-                        resumeSyncTicker()
+                    }
+                    if (Looper.myLooper() == Looper.getMainLooper()) {
+                        applyFetched()
+                    } else {
+                        mainHandler.post(applyFetched)
                     }
                 }
             }
@@ -343,6 +371,9 @@ class LyricsDesktopWidget(
                 LyricsStyle.SCROLLING_CARD -> {
                     recyclerView?.visibility = View.VISIBLE
                     plainScroll?.visibility = View.GONE
+                    if (!lyricsAdapter.hasLines(lines)) {
+                        lyricsAdapter.submitLines(lines)
+                    }
                     lyricsAdapter.setActiveIndex(idx)
                     if (idx in lines.indices && !isUserScrollingCard) {
                         scrollToActiveLine(idx, animate)
@@ -359,6 +390,14 @@ class LyricsDesktopWidget(
     private fun scrollToActiveLine(index: Int, animate: Boolean) {
         val rv = recyclerView ?: return
         val lm = rv.layoutManager as? LinearLayoutManager ?: return
+        if (rv.height == 0) {
+            rv.post {
+                if (activeLineIndex == index && !isUserScrollingCard) {
+                    scrollToActiveLine(index, animate = false)
+                }
+            }
+            return
+        }
         if (!animate || !shouldAnimate()) {
             lm.scrollToPositionWithOffset(index, rv.height / 3)
             return
@@ -400,16 +439,18 @@ class LyricsDesktopWidget(
         val targetAlpha = if (tv === prevText || tv === nextText) baseAlpha * 0.45f else baseAlpha
         val isPrimary = tv === singleLineText || tv === currentText
 
-        if (tv.text?.toString() == newText) return
         if (!animate || !shouldAnimate()) {
-            tv.animate().cancel()
+            tv.animate().setListener(null).cancel()
             tv.alpha = targetAlpha
             tv.translationY = 0f
             tv.scaleX = 1f
             tv.scaleY = 1f
-            tv.text = newText
+            if (tv.text?.toString() != newText) {
+                tv.text = newText
+            }
             return
         }
+        if (tv.text?.toString() == newText) return
 
         val outOffsetPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, -8f, tv.resources.displayMetrics)
         val inOffsetPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 10f, tv.resources.displayMetrics)
@@ -573,11 +614,15 @@ class LyricsDesktopWidget(
         private var lines: List<LyricLine> = emptyList()
         private var activeIndex: Int = -1
         private var customTypeface: Typeface? = null
+        private var fontVariationSettings: String? = null
         private var textColor: Int? = null
         private var baseSizeSp: Float = 18f
 
+        fun hasLines(target: List<LyricLine>): Boolean = lines === target
+
         fun submitLines(newLines: List<LyricLine>) {
             lines = newLines
+            activeIndex = -1
             notifyDataSetChanged()
         }
 
@@ -589,11 +634,23 @@ class LyricsDesktopWidget(
             if (index in lines.indices) notifyItemChanged(index, PAYLOAD_ACTIVE_STATE)
         }
 
-        fun updateAppearance(typeface: Typeface?, color: Int, sizeSp: Float, alpha: Float) {
+        fun updateAppearance(
+            typeface: Typeface?,
+            variationSettings: String?,
+            color: Int,
+            sizeSp: Float,
+            alpha: Float,
+            recyclerView: RecyclerView? = null
+        ) {
             customTypeface = typeface
+            fontVariationSettings = variationSettings
             textColor = color
             baseSizeSp = (sizeSp * 0.85f).coerceAtLeast(13f)
-            notifyDataSetChanged()
+            if (recyclerView?.isComputingLayout == true) {
+                recyclerView.post { notifyDataSetChanged() }
+            } else {
+                notifyDataSetChanged()
+            }
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): LineViewHolder {
@@ -604,7 +661,7 @@ class LyricsDesktopWidget(
 
         override fun onBindViewHolder(holder: LineViewHolder, position: Int, payloads: MutableList<Any>) {
             if (payloads.contains(PAYLOAD_ACTIVE_STATE)) {
-                applyActiveState(holder.textView, position == activeIndex, animate = shouldAnimateProvider())
+                applyActiveState(holder, position == activeIndex, animate = shouldAnimateProvider())
                 return
             }
             onBindViewHolder(holder, position)
@@ -619,6 +676,17 @@ class LyricsDesktopWidget(
             val resolvedColor = textColor ?: resolveAttrColor(tv.context, com.google.android.material.R.attr.colorOnSurface)
             tv.setTextColor(resolvedColor)
             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, baseSizeSp)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                try {
+                    if (tv.breakStrategy != LineBreaker.BREAK_STRATEGY_SIMPLE) {
+                        tv.breakStrategy = LineBreaker.BREAK_STRATEGY_SIMPLE
+                    }
+                    if (tv.hyphenationFrequency != Layout.HYPHENATION_FREQUENCY_NONE) {
+                        tv.hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
+                    }
+                } catch (_: Exception) {
+                }
+            }
 
             val gravityMode = gravityModeProvider()
             tv.gravity = when (gravityMode) {
@@ -634,13 +702,49 @@ class LyricsDesktopWidget(
                 }
             }
 
-            applyActiveState(tv, isActive, animate = false)
+            applyActiveState(holder, isActive, animate = false)
         }
 
-        private fun applyActiveState(tv: TextView, isActive: Boolean, animate: Boolean) {
-            val resolvedColor = textColor ?: resolveAttrColor(tv.context, com.google.android.material.R.attr.colorOnSurface)
+        private fun applyTypography(holder: LineViewHolder, isActive: Boolean) {
+            val tv = holder.textView
             val baseTf = customTypeface ?: Typeface.DEFAULT
-            tv.setTypeface(baseTf, if (isActive) Typeface.BOLD else Typeface.NORMAL)
+            val useVariations = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !fontVariationSettings.isNullOrBlank()
+            val desiredVariation = if (useVariations) fontVariationSettings else null
+            val desiredBold = if (useVariations) false else isActive
+
+            if (holder.appliedBaseTypeface === baseTf &&
+                holder.appliedVariationSettings == desiredVariation &&
+                holder.appliedBold == desiredBold
+            ) {
+                return
+            }
+
+            holder.appliedBaseTypeface = baseTf
+            holder.appliedVariationSettings = desiredVariation
+            holder.appliedBold = desiredBold
+
+            if (useVariations) {
+                tv.typeface = baseTf
+                try {
+                    tv.fontVariationSettings = null
+                    tv.fontVariationSettings = desiredVariation
+                } catch (_: Throwable) {
+                }
+            } else {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    try {
+                        tv.fontVariationSettings = null
+                    } catch (_: Throwable) {
+                    }
+                }
+                tv.setTypeface(baseTf, if (isActive) Typeface.BOLD else Typeface.NORMAL)
+            }
+        }
+
+        private fun applyActiveState(holder: LineViewHolder, isActive: Boolean, animate: Boolean) {
+            val tv = holder.textView
+            val resolvedColor = textColor ?: resolveAttrColor(tv.context, com.google.android.material.R.attr.colorOnSurface)
+            applyTypography(holder, isActive)
 
             val targetAlpha = if (isActive) 1.0f else 0.50f
             val targetScale = if (isActive) 1.05f else 1.0f
@@ -693,6 +797,10 @@ class LyricsDesktopWidget(
             }
         }
 
-        class LineViewHolder(val textView: TextView) : RecyclerView.ViewHolder(textView)
+        class LineViewHolder(val textView: TextView) : RecyclerView.ViewHolder(textView) {
+            var appliedBaseTypeface: Typeface? = null
+            var appliedVariationSettings: String? = null
+            var appliedBold: Boolean? = null
+        }
     }
 }

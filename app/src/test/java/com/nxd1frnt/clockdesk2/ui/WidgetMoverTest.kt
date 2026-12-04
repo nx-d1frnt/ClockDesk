@@ -431,6 +431,54 @@ class WidgetMoverTest {
         }
     }
 
+    @Test fun freeModeLyricsDeskSwitchDoesNotClampAgainstPreviousDeskHeight() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val desk1Prefs = activity.getSharedPreferences("WidgetPositions_lyrics_desk1", Context.MODE_PRIVATE)
+            desk1Prefs.edit().clear()
+                .putBoolean("is_layout_initialized", true)
+                .putInt("widget_mover_layout_version", 2)
+                .putBoolean("lyrics_layout_individual_free_mode", true)
+                .putBoolean("lyrics_layout_has_user_saved_pos", true)
+                .putFloat("lyrics_layout_x", 100f)
+                .putFloat("lyrics_layout_y", 200f)
+                .apply()
+
+            val desk2Prefs = activity.getSharedPreferences("WidgetPositions_lyrics_desk2", Context.MODE_PRIVATE)
+            desk2Prefs.edit().clear()
+                .putBoolean("is_layout_initialized", true)
+                .putInt("widget_mover_layout_version", 2)
+                .putBoolean("lyrics_layout_individual_free_mode", true)
+                .putBoolean("lyrics_layout_has_user_saved_pos", true)
+                .putFloat("lyrics_layout_x", 100f)
+                .putFloat("lyrics_layout_y", 850f)
+                .apply()
+
+            val desktop = ConstraintLayout(activity)
+            val lyricsView = FrameLayout(activity).apply { id = R.id.lyrics_layout }
+            desktop.addView(lyricsView, ConstraintLayout.LayoutParams(300, 220))
+            activity.setContentView(desktop)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val mover = WidgetMover(activity, listOf(lyricsView), desktop, "WidgetPositions_lyrics_desk1")
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(200f, lyricsView.translationY, 0.5f)
+
+            // Switch to Desk 2 where lyrics_layout shrinks to 60px tall and sits at y = 850f.
+            // Without waiting for layout, the stale 220px height from Desk 1 would clamp y to 780f.
+            mover.setPositionPreferences("WidgetPositions_lyrics_desk2")
+            lyricsView.layoutParams = ConstraintLayout.LayoutParams(300, 60)
+            lyricsView.requestLayout()
+            mover.setViews(listOf(lyricsView))
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(850f, lyricsView.translationY, 0.5f)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
     private fun withFixture(oversized: Boolean = false, block: (Fixture) -> Unit) {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         try {

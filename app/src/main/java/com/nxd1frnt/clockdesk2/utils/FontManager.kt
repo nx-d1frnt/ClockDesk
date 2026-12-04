@@ -79,7 +79,7 @@ class FontManager(
 
     var appearancePreferences: SharedPreferences = context.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
     var lyricsLayout: ViewGroup? = null
-    var onLyricsAppearanceChanged: ((typeface: Typeface?, textColor: Int, cardBgColor: Int, sizeSp: Float, alpha: Float, maxWidthDp: Int) -> Unit)? = null
+    var onLyricsAppearanceChanged: ((typeface: Typeface?, variationSettings: String?, textColor: Int, cardBgColor: Int, sizeSp: Float, alpha: Float, maxWidthDp: Int) -> Unit)? = null
 
     private val keyPrefixMap = mapOf(
         R.id.time_text to "time",
@@ -1035,7 +1035,10 @@ class FontManager(
                     if (!colorOnly) it.alpha = 0.92f
                 }
 
-                onLyricsAppearanceChanged?.invoke(typeface, finalColor, cardBgColor, settings.size, settings.alpha, maxWidthPx)
+                val variationSettings = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && settings.variationAxes.isNotEmpty()) {
+                    settings.variationAxes.entries.joinToString(", ") { "'${it.key}' ${it.value}" }
+                } else null
+                onLyricsAppearanceChanged?.invoke(typeface, variationSettings, finalColor, cardBgColor, settings.size, settings.alpha, maxWidthPx)
             }
         }
     }
@@ -1580,6 +1583,12 @@ class FontManager(
         lyricsStyle = style
         applyToView(R.id.lyrics_layout)
         saveSettings()
+    }
+
+    fun refreshLyricsLayout() {
+        if (settingsMap.containsKey(R.id.lyrics_layout)) {
+            applyToView(R.id.lyrics_layout)
+        }
     }
 
     fun setNightShiftEnabledForView(view: View, enabled: Boolean) {

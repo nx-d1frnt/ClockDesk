@@ -210,6 +210,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     // State Variables
     private var musicManager: MusicPluginManager? = null
     private var currentMusicState: PluginState = PluginState.Idle
+    private var currentMusicStateUpdatedAtMs: Long = 0L
     private val musicStateUpdates = ForegroundStateDispatcher<PluginState> { applyMusicStateUpdate(it) }
     private var lastTrackInfo: String? = null
     private var wasMusicBackgroundApplied = false
@@ -803,14 +804,15 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             )
             fontManager.loadFont()
             setupMediaWidgetCallbacks()
+            val liveMusicState = currentMusicStateWithLivePosition()
             desktopWidgetManager.getController<MediaDesktopWidget>()?.apply {
                 updateMediaStyle(fontManager.getMediaStyle())
-                handleMusicStateUpdate(currentMusicState)
+                handleMusicStateUpdate(liveMusicState)
             }
             fontManager.refreshMediaLayout()
             desktopWidgetManager.getController<LyricsDesktopWidget>()?.apply {
                 updateLyricsStyle(fontManager.getLyricsStyle())
-                handleMusicStateUpdate(currentMusicState)
+                handleMusicStateUpdate(liveMusicState)
             }
             clockManager.refreshForDeskSwitch(reschedule = isResumed)
             val currentActiveViews = desktopWidgetManager.getViews()
@@ -1173,6 +1175,9 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 widgetManager = desktopWidgetManager,
                 onWidgetAdded = { type ->
                     onWidgetAdded(type)
+                },
+                onWidgetRemoved = { type ->
+                    onWidgetRemoved(type)
                 },
                 onSheetStateChanged = { isHidden ->
                     handleSheetStateChanged(isHidden)
@@ -2092,7 +2097,19 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     private fun handleMusicStateUpdate(state: PluginState) {
         if (isDestroyed || isFinishing) return
         currentMusicState = state
+        currentMusicStateUpdatedAtMs = android.os.SystemClock.elapsedRealtime()
         musicStateUpdates.submit(state)
+    }
+
+    private fun currentMusicStateWithLivePosition(): PluginState {
+        val state = currentMusicState
+        if (state is PluginState.Playing && state.track.positionMs != null && currentMusicStateUpdatedAtMs > 0L) {
+            val elapsed = (android.os.SystemClock.elapsedRealtime() - currentMusicStateUpdatedAtMs).coerceAtLeast(0L)
+            val rawPos = state.track.positionMs + elapsed
+            val livePos = state.track.durationMs?.takeIf { it > 0L }?.let { rawPos.coerceAtMost(it) } ?: rawPos
+            return state.copy(track = state.track.copy(positionMs = livePos))
+        }
+        return state
     }
 
     private fun applyMusicStateUpdate(state: PluginState) {
@@ -3421,15 +3438,17 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         }
     }
 
+    private fun widgetViewForType(type: DesktopWidgetType): View = when (type) {
+        DesktopWidgetType.TIME -> timeText
+        DesktopWidgetType.DATE -> dateText
+        DesktopWidgetType.MEDIA -> lastfmLayout
+        DesktopWidgetType.LYRICS -> lyricsLayout
+        DesktopWidgetType.SMART_CHIPS -> chipContainer
+        DesktopWidgetType.WEATHER -> weatherLayout
+    }
+
     private fun onWidgetAdded(type: DesktopWidgetType) {
-        val view = when (type) {
-            DesktopWidgetType.TIME -> timeText
-            DesktopWidgetType.DATE -> dateText
-            DesktopWidgetType.MEDIA -> lastfmLayout
-            DesktopWidgetType.LYRICS -> lyricsLayout
-            DesktopWidgetType.SMART_CHIPS -> chipContainer
-            DesktopWidgetType.WEATHER -> weatherLayout
-        }
+        val view = widgetViewForType(type)
         view.visibility = View.VISIBLE
         if (isEditMode) {
             view.setBackgroundResource(R.drawable.editable_border)
@@ -3447,6 +3466,26 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         widgetMover.setViews(activeViews.filter { it !== smartChipScrollView && it !== chipContainer })
         burnInProtectionManager.updateViews(activeViews)
         fontManager.loadFont()
+        updateEmptyDeskPromptVisibility()
+    }
+
+    private fun onWidgetRemoved(type: DesktopWidgetType) {
+        if (::widgetResizeOverlay.isInitialized) {
+            widgetResizeOverlay.clearTarget()
+            widgetResizeOverlay.setDragGuideState(WidgetMover.DragGuideState())
+        }
+        if (::widgetActionToolbar.isInitialized) {
+            widgetActionToolbar.animate().cancel()
+            widgetActionToolbar.visibility = View.GONE
+        }
+        selectedActionToolbarTarget = null
+        val view = widgetViewForType(type)
+        view.animate().cancel()
+        view.clearAnimation()
+        view.visibility = View.GONE
+        view.alpha = 0f
+        widgetMover.removeView(view)
+        burnInProtectionManager.updateViews(desktopWidgetManager.getViews())
         updateEmptyDeskPromptVisibility()
     }
 

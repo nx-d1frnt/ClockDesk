@@ -13,10 +13,10 @@ object DesktopWidgetRegistry {
     init {
         register(ClockWidgetDefinition)
         register(DateWidgetDefinition)
+        register(WeatherWidgetDefinition)
+        register(SmartChipsWidgetDefinition)
         register(MediaWidgetDefinition)
         register(LyricsWidgetDefinition)
-        register(SmartChipsWidgetDefinition)
-        register(WeatherWidgetDefinition)
     }
 
     fun register(definition: DesktopWidgetDefinition) {
@@ -89,6 +89,7 @@ object MediaWidgetDefinition : DesktopWidgetDefinition {
     override val titleRes = R.string.widget_media_title
     override val descriptionRes = R.string.widget_media_desc
     override val iconRes = R.drawable.music_note
+    override val category = WidgetGalleryCategory.MEDIA
     override val allowMultipleInstances = false
     override val supportedFeatures = setOf(
         WidgetFeature.FONT_FAMILY,
@@ -163,6 +164,7 @@ object LyricsWidgetDefinition : DesktopWidgetDefinition {
     override val titleRes = R.string.widget_lyrics_title
     override val descriptionRes = R.string.widget_lyrics_desc
     override val iconRes = R.drawable.music_note
+    override val category = WidgetGalleryCategory.MEDIA
     override val allowMultipleInstances = false
     override val supportedFeatures = setOf(
         WidgetFeature.FONT_FAMILY,

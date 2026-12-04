@@ -548,7 +548,15 @@
     <string name="widget_weather_title">Погода</string>
     <string name="widget_weather_desc">Поточна температура та значок погоди</string>
     <string name="widget_gallery_title">Галерея віджетів</string>
-    <string name="widget_gallery_subtitle">Оберіть віджет для додавання на стіл</string>
+    <string name="widget_gallery_subtitle">Натисніть на віджет, щоб додати або прибрати його зі столу</string>
+    <string name="widget_gallery_section_essentials">Основні</string>
+    <string name="widget_gallery_section_media">Медіа</string>
+    <string name="widget_gallery_active_count">%1$d/%2$d</string>
+    <string name="widget_gallery_active_count_cd">%1$d з %2$d віджетів на столі</string>
+    <string name="widget_gallery_state_added">На столі</string>
+    <string name="widget_gallery_state_available">Не на столі</string>
+    <string name="widget_gallery_add_cd">Додати %1$s</string>
+    <string name="widget_gallery_remove_cd">Прибрати %1$s</string>
     <string name="widget_already_added">Вже додано на стіл</string>
     <string name="empty_desk_prompt">Ваш стіл порожній. Натисніть +, щоб додати віджет.</string>
     <string name="confirm_reset_layout_title">Скинути макет?</string>

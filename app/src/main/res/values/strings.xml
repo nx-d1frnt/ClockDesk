@@ -565,7 +565,15 @@
     <string name="widget_weather_title">Weather</string>
     <string name="widget_weather_desc">Live temperature and condition icon</string>
     <string name="widget_gallery_title">Widget Gallery</string>
-    <string name="widget_gallery_subtitle">Choose a widget to add to your desk</string>
+    <string name="widget_gallery_subtitle">Tap a widget to add or remove it from your desk</string>
+    <string name="widget_gallery_section_essentials">Essentials</string>
+    <string name="widget_gallery_section_media">Media</string>
+    <string name="widget_gallery_active_count">%1$d/%2$d</string>
+    <string name="widget_gallery_active_count_cd">%1$d of %2$d widgets on desk</string>
+    <string name="widget_gallery_state_added">Added to desk</string>
+    <string name="widget_gallery_state_available">Not on desk</string>
+    <string name="widget_gallery_add_cd">Add %1$s</string>
+    <string name="widget_gallery_remove_cd">Remove %1$s</string>
     <string name="widget_already_added">Already added to desk</string>
     <string name="empty_desk_prompt">Your desk is empty. Tap + to add a widget.</string>
     <string name="confirm_reset_layout_title">Reset Layout?</string>

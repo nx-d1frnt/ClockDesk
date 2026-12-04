@@ -602,7 +602,14 @@ class WidgetMover(
                 val idName = getResourceName(view.id)
                 val savedX = prefs.getFloat("${idName}_x", 0f)
                 val savedY = prefs.getFloat("${idName}_y", 0f)
-                sanitizeAndApplyPosition(view, savedX, savedY)
+                if (isInitialRestore && pendingLayoutSanitizeListener != null && (parentView.isLayoutRequested || view.isLayoutRequested)) {
+                    val shiftX = burnInProtectionManager?.currentShiftX ?: 0f
+                    val shiftY = burnInProtectionManager?.currentShiftY ?: 0f
+                    view.translationX = savedX + shiftX
+                    view.translationY = savedY + shiftY
+                } else {
+                    sanitizeAndApplyPosition(view, savedX, savedY)
+                }
             }
 
             if (isInitialRestore) {
