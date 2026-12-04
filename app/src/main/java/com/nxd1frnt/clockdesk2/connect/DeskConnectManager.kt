@@ -799,8 +799,8 @@ class DeskConnectManager private constructor(private val context: Context) {
                     val nowPlaying = if (body.has("nowPlaying")) body.optString("nowPlaying").trim() else null
                     val album = if (body.has("album")) body.optString("album").trim() else null
                     val isPlaying = if (body.has("isPlaying")) body.optBoolean("isPlaying") else null
-                    val pos = if (body.has("pos")) body.optLong("pos") else null
-                    val len = if (body.has("length")) body.optLong("length") else null
+                    val pos = if (body.has("pos") && !body.isNull("pos")) body.optLong("pos", -1L).takeIf { it >= 0L } else null
+                    val len = if (body.has("length") && !body.isNull("length")) body.optLong("length", -1L).takeIf { it > 0L } else null
                     val albumArtUrl = if (body.has("albumArtUrl")) body.optString("albumArtUrl").takeIf { it.isNotEmpty() } else null
 
                     var trackTitle = rawTitle

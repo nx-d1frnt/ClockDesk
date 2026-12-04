@@ -126,6 +126,7 @@ class MediaDesktopWidget(
     private var currentDurationMs: Long = 0L
     private var positionSampleMs = 0L
     private var positionSampleAt = 0L
+    private var currentPlaybackSpeed: Float = 1f
     private var hostResumed = true
     private var isPowerSaving = false
     private val powerStateManager = PowerStateManager.getInstance(host.hostContext)
@@ -367,11 +368,13 @@ class MediaDesktopWidget(
                 is PluginState.Playing -> {
                     currentTrack = state.track
                     isPlayingState = true
+                    syncPositionFromTrack(state.track, isPlaying = true)
                     populateTrackData(state.track, isPlaying = true)
                 }
                 is PluginState.Paused -> {
                     currentTrack = state.track
                     isPlayingState = false
+                    syncPositionFromTrack(state.track, isPlaying = false)
                     populateTrackData(state.track, isPlaying = false)
                 }
                 else -> {
@@ -400,13 +403,14 @@ class MediaDesktopWidget(
                 lastTrackInfo = trackInfoText
                 currentTrack = track
                 isPlayingState = true
+                syncPositionFromTrack(track, isPlaying = true)
 
                 populateTrackData(track, isPlaying = true)
 
                 if (isTextDifferent || layout.visibility != View.VISIBLE || layout.alpha < 1f) {
                     performTrackTransition(trackInfoText)
                 }
-                startProgressTracker(track)
+                resumeProgressTracker()
             }
 
             is PluginState.Paused -> {
@@ -416,6 +420,7 @@ class MediaDesktopWidget(
                 lastTrackInfo = trackInfoText
                 currentTrack = track
                 isPlayingState = false
+                syncPositionFromTrack(track, isPlaying = false)
 
                 if (isPausedTimedOut) {
                     // Rule: Do not show paused players again after timeout
@@ -525,10 +530,7 @@ class MediaDesktopWidget(
             }
         }
 
-        currentDurationMs = track.durationMs ?: 0L
-        currentPositionMs = track.positionMs ?: 0L
-        positionSampleMs = currentPositionMs
-        positionSampleAt = SystemClock.elapsedRealtime()
+        currentPositionMs = computeCurrentPositionMs()
         updateProgressBarUI()
     }
 
@@ -609,11 +611,22 @@ class MediaDesktopWidget(
         artworkSourceIcon?.setColorFilter(colors.accent, PorterDuff.Mode.SRC_IN)
     }
 
-    private fun startProgressTracker(track: MusicTrack) {
+    private fun computeCurrentPositionMs(nowElapsedMs: Long = SystemClock.elapsedRealtime()): Long {
+        val raw = if (isPlayingState && currentPlaybackSpeed > 0f) {
+            val elapsed = (nowElapsedMs - positionSampleAt).coerceAtLeast(0L)
+            positionSampleMs + (elapsed * currentPlaybackSpeed.toDouble()).toLong()
+        } else {
+            positionSampleMs
+        }
+        return if (currentDurationMs > 0L) raw.coerceIn(0L, currentDurationMs) else raw.coerceAtLeast(0L)
+    }
+
+    private fun syncPositionFromTrack(track: MusicTrack, isPlaying: Boolean) {
         currentDurationMs = track.durationMs ?: 0L
         positionSampleMs = track.positionMs ?: 0L
-        positionSampleAt = SystemClock.elapsedRealtime()
-        resumeProgressTracker()
+        positionSampleAt = track.positionUpdatedAtMs ?: SystemClock.elapsedRealtime()
+        currentPlaybackSpeed = if (isPlaying) track.playbackSpeed.coerceAtLeast(0f) else 0f
+        currentPositionMs = computeCurrentPositionMs()
     }
 
     private fun resumeProgressTracker() {
@@ -631,10 +644,11 @@ class MediaDesktopWidget(
                     progressBars().forEach { it.isPlaying = false }
                     return
                 }
-                currentPositionMs = (positionSampleMs + SystemClock.elapsedRealtime() - positionSampleAt)
-                    .coerceIn(0L, currentDurationMs)
+                currentPositionMs = computeCurrentPositionMs()
                 updateProgressBarUI()
-                if (currentPositionMs < currentDurationMs) mainHandler.postDelayed(this, interval)
+                if (currentPlaybackSpeed > 0f && currentPositionMs < currentDurationMs) {
+                    mainHandler.postDelayed(this, interval)
+                }
             }
         }
         mainHandler.post(progressTrackerRunnable!!)

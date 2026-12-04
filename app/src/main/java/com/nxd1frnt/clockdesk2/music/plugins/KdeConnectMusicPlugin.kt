@@ -3,6 +3,7 @@ package com.nxd1frnt.clockdesk2.music.plugins
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.SystemClock
 import com.nxd1frnt.clockdesk2.connect.DeskConnectArtCache
 import com.nxd1frnt.clockdesk2.connect.DeskConnectManager
 import com.nxd1frnt.clockdesk2.connect.model.DeskConnectDevice
@@ -34,9 +35,21 @@ class KdeConnectMusicPlugin(private val context: Context) : IMusicPlugin {
         var artworkBitmap: Bitmap? = null,
         var rawAlbumArtUrl: String? = null,
         var positionMs: Long? = null,
+        var positionUpdatedAtMs: Long? = null,
         var lengthMs: Long? = null,
         var lastUpdated: Long = System.currentTimeMillis()
-    )
+    ) {
+        fun estimatedPositionMs(nowElapsedMs: Long = SystemClock.elapsedRealtime()): Long? {
+            val base = positionMs ?: return null
+            val raw = if (isPlaying && positionUpdatedAtMs != null) {
+                base + (nowElapsedMs - positionUpdatedAtMs!!).coerceAtLeast(0L)
+            } else {
+                base
+            }
+            val dur = lengthMs?.takeIf { it > 0L }
+            return if (dur != null) raw.coerceIn(0L, dur) else raw.coerceAtLeast(0L)
+        }
+    }
 
     private val activePlayers = ConcurrentHashMap<String, PlayerInfo>()
     private val knownPlayerLists = ConcurrentHashMap<String, Set<String>>()
@@ -210,16 +223,21 @@ class KdeConnectMusicPlugin(private val context: Context) : IMusicPlugin {
             val isHttpArt = !artworkUrl.isNullOrEmpty() &&
                     (artworkUrl.startsWith("http://") || artworkUrl.startsWith("https://"))
 
+            val nowElapsed = SystemClock.elapsedRealtime()
             val existing = activePlayers[key]
             if (existing != null) {
-                var trackChanged = false
+                val hadMetadata = existing.title.isNotEmpty() || existing.artist.isNotEmpty()
+                val wasPlaying = existing.isPlaying
+                var titleChanged = false
+                var artistChanged = false
+                var artChanged = false
                 if (!title.isNullOrEmpty() && existing.title != title) {
                     existing.title = title
-                    trackChanged = true
+                    titleChanged = true
                 }
                 if (!artist.isNullOrEmpty() && existing.artist != artist) {
                     existing.artist = artist
-                    trackChanged = true
+                    artistChanged = true
                 }
                 if (!album.isNullOrEmpty()) {
                     existing.album = album
@@ -227,9 +245,11 @@ class KdeConnectMusicPlugin(private val context: Context) : IMusicPlugin {
 
                 if (!artworkUrl.isNullOrEmpty() && existing.rawAlbumArtUrl != artworkUrl) {
                     existing.rawAlbumArtUrl = artworkUrl
-                    trackChanged = true
+                    artChanged = true
                 }
 
+                val isNewTrack = hadMetadata && (titleChanged || artistChanged)
+                val trackChanged = titleChanged || artistChanged || artChanged
                 if (trackChanged) {
                     Logger.d("KdeConnectMusicPlugin") { "Track changed on $key -> '${existing.artist} - ${existing.title}'" }
                     val cached = artCache.get(existing.rawAlbumArtUrl)
@@ -237,14 +257,34 @@ class KdeConnectMusicPlugin(private val context: Context) : IMusicPlugin {
                     existing.artworkUrl = if (isHttpArt) artworkUrl else null
                 }
 
-                if (isPlaying != null) {
-                    existing.isPlaying = isPlaying
-                }
-                if (positionMs != null) {
-                    existing.positionMs = positionMs
-                }
                 if (lengthMs != null) {
                     existing.lengthMs = lengthMs
+                }
+                when {
+                    positionMs != null -> {
+                        existing.positionMs = positionMs.coerceAtLeast(0L)
+                        existing.positionUpdatedAtMs = nowElapsed
+                    }
+                    isNewTrack -> {
+                        if (existing.positionMs != null) {
+                            existing.positionMs = 0L
+                            existing.positionUpdatedAtMs = nowElapsed
+                        }
+                    }
+                    isPlaying != null && isPlaying != wasPlaying -> {
+                        if (!isPlaying) {
+                            // Playing -> Paused without explicit pos: freeze extrapolated position
+                            existing.positionMs = existing.estimatedPositionMs(nowElapsed)
+                            existing.positionUpdatedAtMs = nowElapsed
+                        } else if (existing.positionMs != null) {
+                            // Paused -> Playing without explicit pos: resume from frozen position
+                            existing.positionUpdatedAtMs = nowElapsed
+                        }
+                    }
+                    // Otherwise keep existing.positionMs and existing.positionUpdatedAtMs untouched
+                }
+                if (isPlaying != null) {
+                    existing.isPlaying = isPlaying
                 }
                 existing.lastUpdated = System.currentTimeMillis()
 
@@ -284,7 +324,8 @@ class KdeConnectMusicPlugin(private val context: Context) : IMusicPlugin {
                     artworkUrl = if (isHttpArt) artworkUrl else null,
                     artworkBitmap = initialBitmap,
                     rawAlbumArtUrl = artworkUrl,
-                    positionMs = positionMs,
+                    positionMs = positionMs?.coerceAtLeast(0L),
+                    positionUpdatedAtMs = if (positionMs != null) nowElapsed else null,
                     lengthMs = lengthMs,
                     lastUpdated = System.currentTimeMillis()
                 )
@@ -420,7 +461,8 @@ class KdeConnectMusicPlugin(private val context: Context) : IMusicPlugin {
             sourcePackageName = info.playerName,
             sourceIconResId = iconRes,
             durationMs = info.lengthMs,
-            positionMs = info.positionMs
+            positionMs = info.positionMs,
+            positionUpdatedAtMs = info.positionUpdatedAtMs
         )
         if (info.isPlaying) {
             callback?.invoke(PluginState.Playing(track))

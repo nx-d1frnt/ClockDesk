@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import androidx.fragment.app.Fragment
 import com.nxd1frnt.clockdesk2.R
@@ -249,8 +250,21 @@ class SystemSessionPlugin(private val context: Context) : IMusicPlugin {
                 }
             }
 
+            val state = playbackState?.state ?: PlaybackState.STATE_NONE
             val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 }
             val position = playbackState?.position?.takeIf { it >= 0 }
+            val nowElapsed = SystemClock.elapsedRealtime()
+            val positionUpdatedAt = if (position != null) {
+                val ts = playbackState?.lastPositionUpdateTime ?: 0L
+                // Guard against 0 (unset) or buggy players passing System.currentTimeMillis()
+                if (ts in 1L..(nowElapsed + 5_000L)) ts else nowElapsed
+            } else {
+                null
+            }
+            val playbackSpeed = when (state) {
+                PlaybackState.STATE_PLAYING -> playbackState?.playbackSpeed?.takeIf { it > 0f } ?: 1f
+                else -> 0f // Paused or Buffering: do not advance progress
+            }
 
             val track = MusicTrack(
                 title = title,
@@ -261,7 +275,9 @@ class SystemSessionPlugin(private val context: Context) : IMusicPlugin {
                 sourcePackageName = controller.packageName,
                 sourceIconBitmap = displayIcon,
                 durationMs = duration,
-                positionMs = position
+                positionMs = position,
+                positionUpdatedAtMs = positionUpdatedAt,
+                playbackSpeed = playbackSpeed
             )
 
             if (isPlaying) {

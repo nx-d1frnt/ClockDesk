@@ -210,7 +210,6 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     // State Variables
     private var musicManager: MusicPluginManager? = null
     private var currentMusicState: PluginState = PluginState.Idle
-    private var currentMusicStateUpdatedAtMs: Long = 0L
     private val musicStateUpdates = ForegroundStateDispatcher<PluginState> { applyMusicStateUpdate(it) }
     private var lastTrackInfo: String? = null
     private var wasMusicBackgroundApplied = false
@@ -804,7 +803,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             )
             fontManager.loadFont()
             setupMediaWidgetCallbacks()
-            val liveMusicState = currentMusicStateWithLivePosition()
+            val liveMusicState = currentMusicState
             desktopWidgetManager.getController<MediaDesktopWidget>()?.apply {
                 updateMediaStyle(fontManager.getMediaStyle())
                 handleMusicStateUpdate(liveMusicState)
@@ -2096,20 +2095,13 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
 
     private fun handleMusicStateUpdate(state: PluginState) {
         if (isDestroyed || isFinishing) return
-        currentMusicState = state
-        currentMusicStateUpdatedAtMs = android.os.SystemClock.elapsedRealtime()
-        musicStateUpdates.submit(state)
-    }
-
-    private fun currentMusicStateWithLivePosition(): PluginState {
-        val state = currentMusicState
-        if (state is PluginState.Playing && state.track.positionMs != null && currentMusicStateUpdatedAtMs > 0L) {
-            val elapsed = (android.os.SystemClock.elapsedRealtime() - currentMusicStateUpdatedAtMs).coerceAtLeast(0L)
-            val rawPos = state.track.positionMs + elapsed
-            val livePos = state.track.durationMs?.takeIf { it > 0L }?.let { rawPos.coerceAtMost(it) } ?: rawPos
-            return state.copy(track = state.track.copy(positionMs = livePos))
+        val anchored = if (state is PluginState.Playing && state.track.positionMs != null && state.track.positionUpdatedAtMs == null) {
+            state.copy(track = state.track.copy(positionUpdatedAtMs = android.os.SystemClock.elapsedRealtime()))
+        } else {
+            state
         }
-        return state
+        currentMusicState = anchored
+        musicStateUpdates.submit(anchored)
     }
 
     private fun applyMusicStateUpdate(state: PluginState) {

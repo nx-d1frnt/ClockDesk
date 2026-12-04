@@ -413,4 +413,89 @@ class MediaDesktopWidgetTest {
         )
     }
 
+    @Test fun stalePositionSampleWithOlderTimestampDoesNotJumpProgressBackwards() {
+        val bar = widget.expandedProgressBar!!
+        val startElapsed = android.os.SystemClock.elapsedRealtime()
+        widget.handleMusicStateUpdate(
+            PluginState.Playing(
+                MusicTrack(
+                    "Track",
+                    "Artist",
+                    durationMs = 100_000L,
+                    positionMs = 10_000L,
+                    positionUpdatedAtMs = startElapsed
+                )
+            )
+        )
+        widget.updateMediaStyle(MediaStyle.EXPANDED_PLAYER)
+        idle(0)
+        idle(10_500L)
+        val progressAfter10s = bar.progress
+        assertTrue(progressAfter10s >= 200)
+
+        // Re-emit the same stale sample (with its original positionUpdatedAtMs) after >10s
+        widget.handleMusicStateUpdate(
+            PluginState.Playing(
+                MusicTrack(
+                    "Track",
+                    "Artist",
+                    durationMs = 100_000L,
+                    positionMs = 10_000L,
+                    positionUpdatedAtMs = startElapsed
+                )
+            )
+        )
+        widget.updateMediaStyle(MediaStyle.EXPANDED_PLAYER)
+        val expectedProgress = ((10_000L + (android.os.SystemClock.elapsedRealtime() - startElapsed)) / 100.0).toInt()
+        assertTrue(bar.progress >= progressAfter10s)
+        assertEquals(expectedProgress, bar.progress)
+
+        // Switching media style mid-playback must not reset progress
+        val progressBeforeStyleSwitch = bar.progress
+        widget.updateMediaStyle(MediaStyle.ARTWORK_PLAYER)
+        val artworkBar = widget.rootView!!.findViewById<SquigglyProgressBar>(R.id.artwork_progress_bar)
+        assertEquals(progressBeforeStyleSwitch, artworkBar.progress)
+    }
+
+    @Test fun playbackSpeedControlsProgressAdvancementRate() {
+        val bar = widget.expandedProgressBar!!
+        val startElapsed = android.os.SystemClock.elapsedRealtime()
+        widget.handleMusicStateUpdate(
+            PluginState.Playing(
+                MusicTrack(
+                    "Track",
+                    "Artist",
+                    durationMs = 100_000L,
+                    positionMs = 10_000L,
+                    positionUpdatedAtMs = startElapsed,
+                    playbackSpeed = 2f
+                )
+            )
+        )
+        widget.updateMediaStyle(MediaStyle.EXPANDED_PLAYER)
+        idle(0)
+        assertEquals(100, bar.progress)
+        idle(5_100L)
+        assertEquals(200, bar.progress)
+
+        // Buffering (playbackSpeed = 0f) holds position steady
+        widget.handleMusicStateUpdate(
+            PluginState.Playing(
+                MusicTrack(
+                    "Track",
+                    "Artist",
+                    durationMs = 100_000L,
+                    positionMs = 20_000L,
+                    positionUpdatedAtMs = android.os.SystemClock.elapsedRealtime(),
+                    playbackSpeed = 0f
+                )
+            )
+        )
+        widget.updateMediaStyle(MediaStyle.EXPANDED_PLAYER)
+        idle(0)
+        assertEquals(200, bar.progress)
+        idle(5_100L)
+        assertEquals(200, bar.progress)
+    }
+
 }

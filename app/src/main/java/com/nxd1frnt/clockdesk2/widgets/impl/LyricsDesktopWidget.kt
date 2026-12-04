@@ -81,6 +81,7 @@ class LyricsDesktopWidget(
     private var hasValidPosition: Boolean = false
     private var positionSampleMs: Long = 0L
     private var positionSampleAt: Long = 0L
+    private var playbackSpeed: Float = 1f
     private var activeLineIndex: Int = -1
     private var isUserScrollingCard: Boolean = false
     private var hostResumed: Boolean = true
@@ -262,8 +263,9 @@ class LyricsDesktopWidget(
         hasValidPosition = track.positionMs != null && track.durationMs != null && track.durationMs > 0L
         if (track.positionMs != null) {
             positionSampleMs = track.positionMs
-            positionSampleAt = SystemClock.elapsedRealtime()
+            positionSampleAt = track.positionUpdatedAtMs ?: SystemClock.elapsedRealtime()
         }
+        playbackSpeed = if (isPlayingState) track.playbackSpeed.coerceAtLeast(0f) else 0f
 
         if (trackChanged) {
             currentTrackKey = newKey
@@ -304,8 +306,14 @@ class LyricsDesktopWidget(
 
     private fun currentEstimatedPositionMs(): Long {
         if (!hasValidPosition) return 0L
-        val elapsed = if (isPlayingState) (SystemClock.elapsedRealtime() - positionSampleAt).coerceAtLeast(0L) else 0L
-        return positionSampleMs + elapsed
+        val rawPos = if (isPlayingState && playbackSpeed > 0f) {
+            val elapsed = (SystemClock.elapsedRealtime() - positionSampleAt).coerceAtLeast(0L)
+            positionSampleMs + (elapsed * playbackSpeed.toDouble()).toLong()
+        } else {
+            positionSampleMs
+        }
+        val durationMs = currentTrack?.durationMs?.takeIf { it > 0L }
+        return if (durationMs != null) rawPos.coerceIn(0L, durationMs) else rawPos.coerceAtLeast(0L)
     }
 
     private fun updateActiveLineFromPosition(animate: Boolean) {

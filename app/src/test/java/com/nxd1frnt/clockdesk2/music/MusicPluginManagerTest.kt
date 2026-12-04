@@ -65,4 +65,45 @@ class MusicPluginManagerTest {
             manager.destroy()
         }
     }
+
+    @Test fun secondaryPluginUpdatesPreservePrimaryPositionUpdatedAtMs() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("music_test_pos", Context.MODE_PRIVATE)
+        prefs.edit().clear().putString("music_provider_order", "primary,secondary").commit()
+        val primary = Plugin("primary", true)
+        val secondary = Plugin("secondary", false)
+        var output: PluginState = PluginState.Idle
+        val manager = MusicPluginManager(context, prefs, listOf(primary, secondary)) { output = it }
+        try {
+            primary.emit(
+                PluginState.Playing(
+                    MusicTrack(
+                        "Track",
+                        "Artist",
+                        durationMs = 120_000L,
+                        positionMs = 15_000L,
+                        positionUpdatedAtMs = 42_000L,
+                        playbackSpeed = 1.25f
+                    )
+                )
+            )
+            // Secondary plugin (e.g. Last.fm poll) updates with artwork for the same track
+            secondary.emit(
+                PluginState.Playing(
+                    MusicTrack(
+                        "Track",
+                        "Artist",
+                        artworkUrl = "https://example.test/art.jpg"
+                    )
+                )
+            )
+            val playing = output as PluginState.Playing
+            assertEquals(15_000L, playing.track.positionMs)
+            assertEquals(42_000L, playing.track.positionUpdatedAtMs)
+            assertEquals(1.25f, playing.track.playbackSpeed, 0f)
+            assertEquals("https://example.test/art.jpg", playing.track.artworkUrl)
+        } finally {
+            manager.destroy()
+        }
+    }
 }

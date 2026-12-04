@@ -292,5 +292,17 @@ class LyricsDesktopWidgetTest {
         assertEquals(0.5f, rv.getChildAt(1).alpha, 0.01f)
         assertEquals(1.0f, rv.getChildAt(2).alpha, 0.01f)
         assertSame(typefaceBeforeAdvance, (rv.getChildAt(1) as TextView).typeface)
+
+        // Re-emitting the track with its older positionUpdatedAtMs must keep Line Three active.
+        widget.handleMusicStateUpdate(
+            PluginState.Playing(
+                track.copy(
+                    positionMs = 1_500L,
+                    positionUpdatedAtMs = android.os.SystemClock.elapsedRealtime() - 1_000L
+                )
+            )
+        )
+        assertEquals(0.5f, rv.getChildAt(1).alpha, 0.01f)
+        assertEquals(1.0f, rv.getChildAt(2).alpha, 0.01f)
     }
 }

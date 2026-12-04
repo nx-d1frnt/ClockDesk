@@ -13,8 +13,25 @@ data class MusicTrack(
     val sourceIconUri: String? = null,
     val sourceIconResId: Int? = null,
     val durationMs: Long? = null,
-    val positionMs: Long? = null
-)
+    val positionMs: Long? = null,
+    val positionUpdatedAtMs: Long? = null,
+    val playbackSpeed: Float = 1f
+) {
+    fun currentPositionMs(
+        isPlaying: Boolean,
+        nowElapsedMs: Long = android.os.SystemClock.elapsedRealtime()
+    ): Long? {
+        val basePos = positionMs ?: return null
+        val rawPos = if (isPlaying && positionUpdatedAtMs != null && playbackSpeed > 0f) {
+            val elapsed = (nowElapsedMs - positionUpdatedAtMs).coerceAtLeast(0L)
+            basePos + (elapsed * playbackSpeed.toDouble()).toLong()
+        } else {
+            basePos
+        }
+        val dur = durationMs?.takeIf { it > 0L }
+        return if (dur != null) rawPos.coerceIn(0L, dur) else rawPos.coerceAtLeast(0L)
+    }
+}
 
 sealed class PluginState {
     open val canControl: Boolean get() = false
