@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.OvershootInterpolator
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -1461,6 +1462,12 @@ class WidgetMover(
                         rv.post { rv.adapter?.notifyDataSetChanged() }
                     } else {
                         rv.adapter?.notifyDataSetChanged()
+                    }
+                }
+                view.findViewById<View>(R.id.lyrics_card_instrumental)?.let { indicator ->
+                    (indicator.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                        lp.gravity = hGravity or Gravity.BOTTOM
+                        indicator.layoutParams = lp
                     }
                 }
                 view.requestLayout()

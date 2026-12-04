@@ -12,6 +12,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.lyrics.LyricLine
 import com.nxd1frnt.clockdesk2.lyrics.LyricsData
@@ -255,10 +256,10 @@ class LyricsDesktopWidgetTest {
         val rv = lyricsRoot.findViewById<RecyclerView>(R.id.lyrics_recycler_view)
         assertEquals(4, rv.adapter!!.itemCount)
 
-        // Enter edit mode (overwrites adapter with 3 preview lines), then exit edit mode.
+        // Enter edit mode (keeps active live synced lines instead of default preview), then exit edit mode.
         editModeFlag = true
         widget.setEditMode(true)
-        assertEquals(3, rv.adapter!!.itemCount)
+        assertEquals(4, rv.adapter!!.itemCount)
 
         editModeFlag = false
         widget.setEditMode(false)
@@ -304,5 +305,235 @@ class LyricsDesktopWidgetTest {
         )
         assertEquals(0.5f, rv.getChildAt(1).alpha, 0.01f)
         assertEquals(1.0f, rv.getChildAt(2).alpha, 0.01f)
+    }
+
+    @Test
+    fun trackChangeDuringIntroClearsPreviousLyricsAndShowsInstrumentalCircle() {
+        val parent = FrameLayout(activity)
+        activity.setContentView(parent)
+        val lyricsRoot = LyricsWidgetDefinition.createView(activity, parent) as ViewGroup
+        parent.addView(lyricsRoot, FrameLayout.LayoutParams(600, 400))
+
+        val trackA = MusicTrack("Song A", "Artist A", durationMs = 120_000L, positionMs = 5_000L)
+        val trackB = MusicTrack("Song B", "Artist B", durationMs = 120_000L, positionMs = 2_000L)
+        val cache = LyricsCache(activity)
+        cache.put(
+            cache.buildKey(trackA),
+            LyricsData(
+                syncedLines = listOf(
+                    LyricLine(0L, "Old Track Line 1"),
+                    LyricLine(3_000L, "Old Track Line 2")
+                ),
+                plainLyrics = null,
+                providerId = "test"
+            )
+        )
+        cache.put(
+            cache.buildKey(trackB),
+            LyricsData(
+                syncedLines = listOf(
+                    LyricLine(10_000L, "New Track First Line"),
+                    LyricLine(15_000L, "New Track Second Line")
+                ),
+                plainLyrics = null,
+                providerId = "test"
+            )
+        )
+        LyricsRepository.getInstance(activity)
+
+        val prefs = activity.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
+        val host = object : DesktopWidgetHost {
+            override val hostContext = activity
+            override val isEditMode = false
+            override val fontManager: FontManager? = null
+            override fun getPreferences() = prefs
+            override fun getRestTranslationX(view: View) = 0f
+            override fun onMusicArtworkChanged(artworkSource: Any?) {}
+            override fun onWidgetClicked(widget: DesktopWidgetController) {}
+        }
+
+        widget = LyricsDesktopWidget(WidgetInstance("lyrics_switch", DesktopWidgetType.LYRICS), LyricsWidgetDefinition, host)
+        widget.bindView(lyricsRoot)
+        widget.handleMusicStateUpdate(PluginState.Playing(trackA))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val prevText = lyricsRoot.findViewById<TextView>(R.id.lyrics_prev_text)
+        val currentText = lyricsRoot.findViewById<TextView>(R.id.lyrics_current_text)
+        val nextText = lyricsRoot.findViewById<TextView>(R.id.lyrics_next_text)
+        val focusIndicator = lyricsRoot.findViewById<CircularProgressIndicator>(R.id.lyrics_focus_instrumental)
+
+        assertEquals("Old Track Line 2", currentText.text.toString())
+        assertEquals(View.GONE, focusIndicator.visibility)
+
+        // Switch to Track B during its intro (2s out of 10s).
+        widget.handleMusicStateUpdate(PluginState.Playing(trackB))
+        assertEquals("", prevText.text.toString())
+        assertEquals("", currentText.text.toString())
+        assertEquals(View.GONE, currentText.visibility)
+        assertEquals(View.VISIBLE, focusIndicator.visibility)
+        assertTrue("Expected intro progress near 200, was ${focusIndicator.progress}", focusIndicator.progress in 200..250)
+        assertEquals("New Track First Line", nextText.text.toString())
+
+        // Advance past 10s so the first lyric line starts.
+        widget.handleMusicStateUpdate(PluginState.Playing(trackB.copy(positionMs = 10_500L)))
+        assertEquals(View.GONE, focusIndicator.visibility)
+        assertEquals(View.VISIBLE, currentText.visibility)
+        assertEquals("New Track First Line", currentText.text.toString())
+    }
+
+    @Test
+    fun instrumentalProgressWorksAcrossAllStylesAndLongGaps() {
+        val parent = FrameLayout(activity)
+        activity.setContentView(parent)
+        val lyricsRoot = LyricsWidgetDefinition.createView(activity, parent) as ViewGroup
+        parent.addView(lyricsRoot, FrameLayout.LayoutParams(600, 400))
+
+        val track = MusicTrack("Gap Song", "Gap Artist", durationMs = 120_000L, positionMs = 2_000L)
+        val cache = LyricsCache(activity)
+        cache.put(
+            cache.buildKey(track),
+            LyricsData(
+                syncedLines = listOf(
+                    LyricLine(0L, "Opening line"),
+                    LyricLine(12_000L, "After long gap"),
+                    LyricLine(15_000L, ""),
+                    LyricLine(25_000L, "Final line")
+                ),
+                plainLyrics = null,
+                providerId = "test"
+            )
+        )
+        LyricsRepository.getInstance(activity)
+
+        val prefs = activity.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
+        val fontManager = FontManager(
+            activity,
+            TextView(activity),
+            TextView(activity),
+            FrameLayout(activity),
+            TextView(activity),
+            ImageView(activity),
+            TextView(activity),
+            ImageView(activity),
+            ConstraintLayout(activity),
+            false
+        ).apply {
+            appearancePreferences = prefs
+            lyricsLayout = lyricsRoot
+        }
+
+        val host = object : DesktopWidgetHost {
+            override val hostContext = activity
+            override val isEditMode = false
+            override val fontManager = fontManager
+            override fun getPreferences() = prefs
+            override fun getRestTranslationX(view: View) = 0f
+            override fun onMusicArtworkChanged(artworkSource: Any?) {}
+            override fun onWidgetClicked(widget: DesktopWidgetController) {}
+        }
+
+        widget = LyricsDesktopWidget(WidgetInstance("lyrics_all_styles", DesktopWidgetType.LYRICS), LyricsWidgetDefinition, host)
+        widget.bindView(lyricsRoot)
+
+        // Long gap (0 -> 12s): held for 4s, then instrumental 4s..12s. At 8s progress = 500.
+        fontManager.setLyricsStyle(LyricsStyle.SINGLE_LINE)
+        widget.updateLyricsStyle(LyricsStyle.SINGLE_LINE)
+        widget.handleMusicStateUpdate(PluginState.Playing(track.copy(positionMs = 2_000L)))
+        val singleIndicator = lyricsRoot.findViewById<CircularProgressIndicator>(R.id.lyrics_single_instrumental)
+        assertEquals(View.GONE, singleIndicator.visibility)
+
+        widget.handleMusicStateUpdate(PluginState.Playing(track.copy(positionMs = 8_000L)))
+        assertEquals(View.VISIBLE, singleIndicator.visibility)
+        assertTrue("Expected long-gap progress near 500, was ${singleIndicator.progress}", singleIndicator.progress in 500..560)
+
+        // Focus style during explicit blank line (15s..25s), at 20s progress = 500.
+        fontManager.setLyricsStyle(LyricsStyle.FOCUS_THREE_LINE)
+        widget.updateLyricsStyle(LyricsStyle.FOCUS_THREE_LINE)
+        widget.handleMusicStateUpdate(PluginState.Playing(track.copy(positionMs = 20_000L)))
+        val focusIndicator = lyricsRoot.findViewById<CircularProgressIndicator>(R.id.lyrics_focus_instrumental)
+        assertEquals(View.VISIBLE, focusIndicator.visibility)
+        assertTrue("Expected blank-line progress near 500, was ${focusIndicator.progress}", focusIndicator.progress in 500..560)
+        assertEquals("After long gap", lyricsRoot.findViewById<TextView>(R.id.lyrics_prev_text).text.toString())
+        assertEquals("Final line", lyricsRoot.findViewById<TextView>(R.id.lyrics_next_text).text.toString())
+
+        // Scrolling card style during explicit blank line.
+        fontManager.setLyricsStyle(LyricsStyle.SCROLLING_CARD)
+        widget.updateLyricsStyle(LyricsStyle.SCROLLING_CARD)
+        val cardIndicator = lyricsRoot.findViewById<CircularProgressIndicator>(R.id.lyrics_card_instrumental)
+        assertEquals(View.VISIBLE, cardIndicator.visibility)
+        assertTrue("Expected card progress near 500, was ${cardIndicator.progress}", cardIndicator.progress in 500..560)
+    }
+
+    @Test
+    fun editModeShowsLiveStatePersistedLastPlayedAndFallback() {
+        val parent = FrameLayout(activity)
+        activity.setContentView(parent)
+        val lyricsRoot = LyricsWidgetDefinition.createView(activity, parent) as ViewGroup
+        parent.addView(lyricsRoot, FrameLayout.LayoutParams(600, 400))
+
+        val prefs = activity.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
+        var editModeFlag = true
+        val host = object : DesktopWidgetHost {
+            override val hostContext = activity
+            override val isEditMode get() = editModeFlag
+            override val fontManager: FontManager? = null
+            override fun getPreferences() = prefs
+            override fun getRestTranslationX(view: View) = 0f
+            override fun onMusicArtworkChanged(artworkSource: Any?) {}
+            override fun onWidgetClicked(widget: DesktopWidgetController) {}
+        }
+
+        // 1. Fresh state with no lyrics ever played shows default preview text.
+        widget = LyricsDesktopWidget(WidgetInstance("lyrics_edit_1", DesktopWidgetType.LYRICS), LyricsWidgetDefinition, host)
+        widget.bindView(lyricsRoot)
+        widget.setEditMode(true)
+
+        val currentText = lyricsRoot.findViewById<TextView>(R.id.lyrics_current_text)
+        val focusIndicator = lyricsRoot.findViewById<CircularProgressIndicator>(R.id.lyrics_focus_instrumental)
+        assertEquals(activity.getString(R.string.lyrics_preview_line_current), currentText.text.toString())
+        assertEquals(View.GONE, focusIndicator.visibility)
+
+        // 2. While playing in an instrumental, entering edit mode shows the exact live instrumental circle.
+        val track = MusicTrack("Persisted Song", "Persisted Artist", durationMs = 120_000L, positionMs = 3_000L)
+        val cache = LyricsCache(activity)
+        cache.put(
+            cache.buildKey(track),
+            LyricsData(
+                syncedLines = listOf(
+                    LyricLine(10_000L, "Persisted Line 1"),
+                    LyricLine(14_000L, "Persisted Line 2"),
+                    LyricLine(18_000L, "Persisted Line 3")
+                ),
+                plainLyrics = null,
+                providerId = "test"
+            )
+        )
+        editModeFlag = false
+        widget.setEditMode(false)
+        widget.handleMusicStateUpdate(PluginState.Playing(track))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        editModeFlag = true
+        widget.setEditMode(true)
+        assertEquals(View.VISIBLE, focusIndicator.visibility)
+        assertTrue("Expected live edit-mode progress near 300, was ${focusIndicator.progress}", focusIndicator.progress in 300..450)
+
+        // Advance to line 1 ("Persisted Line 2"), go idle, destroy & recreate widget to simulate restart.
+        editModeFlag = false
+        widget.setEditMode(false)
+        widget.handleMusicStateUpdate(PluginState.Playing(track.copy(positionMs = 15_000L)))
+        assertEquals("Persisted Line 2", currentText.text.toString())
+        widget.handleMusicStateUpdate(PluginState.Idle)
+        widget.onDestroy()
+
+        // 3. New widget instance in edit mode loads persisted last played lyrics instead of default text.
+        editModeFlag = true
+        widget = LyricsDesktopWidget(WidgetInstance("lyrics_edit_2", DesktopWidgetType.LYRICS), LyricsWidgetDefinition, host)
+        widget.bindView(lyricsRoot)
+        widget.setEditMode(true)
+        assertEquals(View.GONE, focusIndicator.visibility)
+        assertEquals("Persisted Line 2", currentText.text.toString())
+        assertEquals("Persisted Line 1", lyricsRoot.findViewById<TextView>(R.id.lyrics_prev_text).text.toString())
+        assertEquals("Persisted Line 3", lyricsRoot.findViewById<TextView>(R.id.lyrics_next_text).text.toString())
     }
 }

@@ -27,7 +27,9 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.nxd1frnt.clockdesk2.R
+import com.nxd1frnt.clockdesk2.lyrics.InstrumentalSegment
 import com.nxd1frnt.clockdesk2.lyrics.LrcParser
 import com.nxd1frnt.clockdesk2.lyrics.LyricLine
 import com.nxd1frnt.clockdesk2.lyrics.LyricsData
@@ -54,16 +56,19 @@ class LyricsDesktopWidget(
 
     private var singleLineContainer: LinearLayout? = null
     private var singleLineText: TextView? = null
+    private var singleInstrumental: CircularProgressIndicator? = null
 
     private var focusContainer: LinearLayout? = null
     private var prevText: TextView? = null
     private var currentText: TextView? = null
+    private var focusInstrumental: CircularProgressIndicator? = null
     private var nextText: TextView? = null
 
     private var cardContainer: MaterialCardView? = null
     private var recyclerView: RecyclerView? = null
     private var plainScroll: ScrollView? = null
     private var plainText: TextView? = null
+    private var cardInstrumental: CircularProgressIndicator? = null
 
     private val lyricsAdapter = LyricsLineAdapter(
         gravityModeProvider = { (recyclerView?.getTag(R.id.lyrics_recycler_view) as? Int) ?: GRAVITY_CENTER },
@@ -83,6 +88,12 @@ class LyricsDesktopWidget(
     private var positionSampleAt: Long = 0L
     private var playbackSpeed: Float = 1f
     private var activeLineIndex: Int = -1
+    private var activeInstrumental: InstrumentalSegment? = null
+    private var lastPlayedLyrics: LyricsData? = null
+    private var lastPlayedLineIndex: Int = -1
+    private var currentTextColor: Int? = null
+    private var currentAlpha: Float = 1.0f
+    private val defaultWaveAmplitudes = mutableMapOf<Int, Int>()
     private var isUserScrollingCard: Boolean = false
     private var hostResumed: Boolean = true
     private var isPowerSaving: Boolean = false
@@ -116,14 +127,23 @@ class LyricsDesktopWidget(
         super.bindView(view)
         singleLineContainer = view.findViewById(R.id.lyrics_single_line_container)
         singleLineText = view.findViewById(R.id.lyrics_single_text)
+        singleInstrumental = view.findViewById(R.id.lyrics_single_instrumental)
         focusContainer = view.findViewById(R.id.lyrics_focus_container)
         prevText = view.findViewById(R.id.lyrics_prev_text)
         currentText = view.findViewById(R.id.lyrics_current_text)
+        focusInstrumental = view.findViewById(R.id.lyrics_focus_instrumental)
         nextText = view.findViewById(R.id.lyrics_next_text)
         cardContainer = view.findViewById(R.id.lyrics_card_container)
         recyclerView = view.findViewById(R.id.lyrics_recycler_view)
         plainScroll = view.findViewById(R.id.lyrics_plain_scroll)
         plainText = view.findViewById(R.id.lyrics_plain_text)
+        cardInstrumental = view.findViewById(R.id.lyrics_card_instrumental)
+
+        listOfNotNull(singleInstrumental, focusInstrumental, cardInstrumental).forEach { indicator ->
+            if (!defaultWaveAmplitudes.containsKey(indicator.id)) {
+                defaultWaveAmplitudes[indicator.id] = indicator.waveAmplitude
+            }
+        }
 
         resetTextViewAnimations()
         (view as? EditModeInterceptFrameLayout)?.interceptTouches = host.isEditMode
@@ -140,13 +160,19 @@ class LyricsDesktopWidget(
         isPowerSaving = powerStateManager.isPowerSaveEnabled()
 
         host.fontManager?.onLyricsAppearanceChanged = { typeface, variationSettings, textColor, _, sizeSp, alpha, _ ->
+            currentTextColor = textColor
+            currentAlpha = alpha
             lyricsAdapter.updateAppearance(typeface, variationSettings, textColor, sizeSp, alpha, recyclerView)
+            updateVisibleInstrumentalAppearance()
         }
         host.fontManager?.refreshLyricsLayout()
 
         val currentStyle = host.fontManager?.getLyricsStyle() ?: LyricsStyle.FOCUS_THREE_LINE
         applyStyleVisibility(currentStyle)
         updateWidgetVisibility(animate = false)
+        if (host.isEditMode) {
+            renderEditModePreview()
+        }
     }
 
     override fun setEditMode(isEditMode: Boolean) {
@@ -160,13 +186,18 @@ class LyricsDesktopWidget(
             layout.alpha = 1f
             layout.translationX = host.getRestTranslationX(layout)
             layout.translationY = host.getRestTranslationY(layout)
+            lyricsRepo.updateLastPlayedLineIndex(lastPlayedLineIndex)
             val currentStyle = host.fontManager?.getLyricsStyle() ?: LyricsStyle.FOCUS_THREE_LINE
             applyStyleVisibility(currentStyle)
-            renderPreviewLines()
+            refreshPositionState()
+            renderEditModePreview()
         } else {
             updateWidgetVisibility()
-            updateActiveLineFromPosition(animate = false)
-            renderCurrentLyrics(animate = false)
+            if (currentLyrics?.isSynced == true && hasValidPosition) {
+                updateActiveLineFromPosition(animate = false, forceRender = true)
+            } else {
+                renderCurrentLyrics(animate = false)
+            }
             resumeSyncTicker()
         }
     }
@@ -183,10 +214,12 @@ class LyricsDesktopWidget(
 
     override fun onPowerSaveModeChanged(isEnabled: Boolean) {
         isPowerSaving = isEnabled
+        updateVisibleInstrumentalAppearance()
         resumeSyncTicker()
     }
 
     override fun onDestroy() {
+        lyricsRepo.updateLastPlayedLineIndex(lastPlayedLineIndex)
         rootView?.removeOnAttachStateChangeListener(attachListener)
         recyclerView?.stopScroll()
         recyclerView?.removeOnScrollListener(scrollListener)
@@ -195,6 +228,10 @@ class LyricsDesktopWidget(
         stopSyncTicker()
         pausedFadeOutRunnable?.let { mainHandler.removeCallbacks(it) }
         pausedFadeOutRunnable = null
+        singleInstrumental = null
+        focusInstrumental = null
+        cardInstrumental = null
+        defaultWaveAmplitudes.clear()
         if (host.fontManager?.onLyricsAppearanceChanged != null) {
             host.fontManager?.onLyricsAppearanceChanged = null
         }
@@ -205,7 +242,7 @@ class LyricsDesktopWidget(
         applyStyleVisibility(style)
         updateWidgetVisibility()
         if (host.isEditMode) {
-            renderPreviewLines()
+            renderEditModePreview()
         } else {
             renderCurrentLyrics(animate = false)
         }
@@ -225,11 +262,14 @@ class LyricsDesktopWidget(
                 isPausedTimedOut = false
                 isPlayingState = true
                 updateTrackAndPosition(state.track)
+                updateVisibleInstrumentalAppearance()
                 resumeSyncTicker()
             }
             is PluginState.Paused -> {
                 isPlayingState = false
                 updateTrackAndPosition(state.track)
+                updateVisibleInstrumentalAppearance()
+                lyricsRepo.updateLastPlayedLineIndex(lastPlayedLineIndex)
                 stopSyncTicker()
                 if (!isPausedTimedOut && pausedFadeOutRunnable == null) {
                     val runnable = Runnable {
@@ -242,6 +282,7 @@ class LyricsDesktopWidget(
                 }
             }
             is PluginState.Idle, is PluginState.Disabled -> {
+                lyricsRepo.updateLastPlayedLineIndex(lastPlayedLineIndex)
                 pausedFadeOutRunnable?.let { mainHandler.removeCallbacks(it) }
                 pausedFadeOutRunnable = null
                 isPlayingState = false
@@ -250,8 +291,13 @@ class LyricsDesktopWidget(
                 currentTrackKey = null
                 currentLyrics = null
                 activeLineIndex = -1
+                activeInstrumental = null
+                clearDisplayedLyrics()
                 stopSyncTicker()
                 updateWidgetVisibility()
+                if (host.isEditMode) {
+                    renderEditModePreview()
+                }
             }
         }
     }
@@ -271,7 +317,9 @@ class LyricsDesktopWidget(
             currentTrackKey = newKey
             currentLyrics = null
             activeLineIndex = -1
+            activeInstrumental = null
             isUserScrollingCard = false
+            clearDisplayedLyrics()
             updateWidgetVisibility()
 
             if (lyricsRepo.isEnabled() && track.title.isNotBlank() && track.artist.isNotBlank()) {
@@ -280,13 +328,24 @@ class LyricsDesktopWidget(
                         if (currentTrackKey == newKey) {
                             currentLyrics = fetched
                             activeLineIndex = -1
+                            activeInstrumental = null
+                            if (fetched != null && fetched.hasAnyLyrics) {
+                                lastPlayedLyrics = fetched
+                                lastPlayedLineIndex = -1
+                                lyricsRepo.saveLastPlayedLyrics(newKey, fetched, -1)
+                            }
                             if (fetched != null && fetched.isSynced) {
                                 lyricsAdapter.submitLines(fetched.syncedLines)
                             } else {
                                 lyricsAdapter.submitLines(emptyList())
                             }
                             plainText?.text = fetched?.plainLyrics ?: ""
-                            updateActiveLineFromPosition(animate = false)
+                            updateActiveLineFromPosition(animate = false, forceRender = true)
+                            if (fetched != null && !fetched.isSynced && host.isEditMode) {
+                                renderEditModePreview()
+                            } else if (fetched == null && host.isEditMode) {
+                                renderEditModePreview()
+                            }
                             updateWidgetVisibility()
                             resumeSyncTicker()
                         }
@@ -297,6 +356,8 @@ class LyricsDesktopWidget(
                         mainHandler.post(applyFetched)
                     }
                 }
+            } else if (host.isEditMode) {
+                renderEditModePreview()
             }
         } else {
             updateActiveLineFromPosition(animate = false)
@@ -316,28 +377,184 @@ class LyricsDesktopWidget(
         return if (durationMs != null) rawPos.coerceIn(0L, durationMs) else rawPos.coerceAtLeast(0L)
     }
 
-    private fun updateActiveLineFromPosition(animate: Boolean) {
+    private fun refreshPositionState() {
         val lyrics = currentLyrics ?: return
         if (!lyrics.isSynced || !hasValidPosition) return
-
-        val newIndex = LrcParser.findActiveLineIndex(lyrics.syncedLines, currentEstimatedPositionMs())
-        if (newIndex != activeLineIndex) {
-            activeLineIndex = newIndex
-            isUserScrollingCard = false
-            renderCurrentLyrics(animate = animate)
+        val posMs = currentEstimatedPositionMs()
+        activeLineIndex = LrcParser.findActiveLineIndex(lyrics.syncedLines, posMs)
+        activeInstrumental = LrcParser.findInstrumentalSegment(lyrics.syncedLines, posMs, currentTrack?.durationMs)
+        if (activeLineIndex >= 0) {
+            lastPlayedLineIndex = activeLineIndex
         }
     }
 
-    private fun renderPreviewLines() {
+    private fun updateActiveLineFromPosition(animate: Boolean, forceRender: Boolean = false) {
+        val lyrics = currentLyrics ?: return
+        if (!lyrics.isSynced || !hasValidPosition) return
+
+        val posMs = currentEstimatedPositionMs()
+        val newIndex = LrcParser.findActiveLineIndex(lyrics.syncedLines, posMs)
+        val newInstrumental = LrcParser.findInstrumentalSegment(lyrics.syncedLines, posMs, currentTrack?.durationMs)
+        if (forceRender || newIndex != activeLineIndex || newInstrumental != activeInstrumental) {
+            val indexChanged = newIndex != activeLineIndex
+            activeLineIndex = newIndex
+            activeInstrumental = newInstrumental
+            if (newIndex >= 0) {
+                lastPlayedLineIndex = newIndex
+            }
+            if (indexChanged) {
+                isUserScrollingCard = false
+            }
+            renderCurrentLyrics(animate = animate)
+        } else if (newInstrumental != null && !host.isEditMode) {
+            updateInstrumentalProgress(newInstrumental, posMs, animate = animate)
+        }
+    }
+
+    private fun clearDisplayedLyrics() {
+        resetTextViewAnimations()
+        singleLineText?.text = ""
+        prevText?.text = ""
+        currentText?.text = ""
+        nextText?.text = ""
+        plainText?.text = ""
+        singleLineText?.visibility = View.VISIBLE
+        currentText?.visibility = View.VISIBLE
+        hideAllInstrumentalIndicators()
+        activeInstrumental = null
+        lyricsAdapter.submitLines(emptyList())
+    }
+
+    private fun hideAllInstrumentalIndicators() {
+        singleInstrumental?.visibility = View.GONE
+        focusInstrumental?.visibility = View.GONE
+        cardInstrumental?.visibility = View.GONE
+    }
+
+    private fun updateVisibleInstrumentalAppearance() {
+        listOfNotNull(singleInstrumental, focusInstrumental, cardInstrumental).forEach { indicator ->
+            applyInstrumentalAppearance(indicator, isPlayingState)
+        }
+    }
+
+    private fun applyInstrumentalAppearance(indicator: CircularProgressIndicator, isActivePlaying: Boolean) {
+        val color = currentTextColor ?: resolveAttrColor(indicator.context, com.google.android.material.R.attr.colorOnSurface)
+        indicator.setIndicatorColor(color)
+        indicator.trackColor = ColorUtils.setAlphaComponent(color, 56)
+        indicator.alpha = currentAlpha
+        val defaultAmp = defaultWaveAmplitudes[indicator.id] ?: indicator.waveAmplitude
+        val targetAmp = if (isActivePlaying && shouldAnimate()) defaultAmp else 0
+        if (indicator.waveAmplitude != targetAmp) {
+            indicator.waveAmplitude = targetAmp
+        }
+    }
+
+    private fun updateInstrumentalProgress(segment: InstrumentalSegment, posMs: Long, animate: Boolean) {
+        val style = host.fontManager?.getLyricsStyle() ?: LyricsStyle.FOCUS_THREE_LINE
+        val indicator = when (style) {
+            LyricsStyle.SINGLE_LINE -> singleInstrumental
+            LyricsStyle.FOCUS_THREE_LINE -> focusInstrumental
+            LyricsStyle.SCROLLING_CARD -> cardInstrumental
+        } ?: return
+        val progress = (segment.progressFraction(posMs) * INSTRUMENTAL_PROGRESS_MAX).toInt()
+        applyInstrumentalAppearance(indicator, isPlayingState)
+        if (indicator.visibility == View.VISIBLE) {
+            indicator.setProgressCompat(progress, animate && shouldAnimate())
+        }
+    }
+
+    private fun renderEditModePreview() {
+        val style = host.fontManager?.getLyricsStyle() ?: LyricsStyle.FOCUS_THREE_LINE
+        val live = currentLyrics?.takeIf { it.hasAnyLyrics }
+        if (live != null) {
+            if (live.isSynced && hasValidPosition) {
+                renderSyncedLyrics(
+                    lyrics = live,
+                    style = style,
+                    idx = activeLineIndex,
+                    instrumental = activeInstrumental,
+                    posMs = currentEstimatedPositionMs(),
+                    animate = false
+                )
+            } else if (live.isSynced) {
+                val idx = pickPreviewLineIndex(live.syncedLines, activeLineIndex)
+                renderSyncedLyrics(live, style, idx, null, 0L, animate = false)
+            } else if (!live.plainLyrics.isNullOrBlank()) {
+                renderPlainLyricsPreview(live.plainLyrics, style)
+            }
+            return
+        }
+
+        if (lastPlayedLyrics == null) {
+            lyricsRepo.getLastPlayedLyrics()?.let { (data, savedIdx) ->
+                lastPlayedLyrics = data
+                lastPlayedLineIndex = savedIdx
+            }
+        }
+        val lastPlayed = lastPlayedLyrics?.takeIf { it.hasAnyLyrics }
+        if (lastPlayed != null) {
+            if (lastPlayed.isSynced) {
+                val idx = pickPreviewLineIndex(lastPlayed.syncedLines, lastPlayedLineIndex)
+                renderSyncedLyrics(lastPlayed, style, idx, null, 0L, animate = false)
+            } else if (!lastPlayed.plainLyrics.isNullOrBlank()) {
+                renderPlainLyricsPreview(lastPlayed.plainLyrics, style)
+            }
+            return
+        }
+
+        renderDefaultPreviewLines()
+    }
+
+    private fun pickPreviewLineIndex(lines: List<LyricLine>, preferredIndex: Int): Int {
+        if (preferredIndex in lines.indices && lines[preferredIndex].text.isNotBlank()) {
+            return preferredIndex
+        }
+        val nonBlankIndices = lines.indices.filter { lines[it].text.isNotBlank() }
+        return when {
+            nonBlankIndices.size >= 2 -> nonBlankIndices[1]
+            nonBlankIndices.size == 1 -> nonBlankIndices[0]
+            lines.isNotEmpty() -> 0
+            else -> -1
+        }
+    }
+
+    private fun renderPlainLyricsPreview(plain: String, style: LyricsStyle) {
+        hideAllInstrumentalIndicators()
+        singleLineText?.visibility = View.VISIBLE
+        currentText?.visibility = View.VISIBLE
+
+        val nonBlank = plain.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        val center = if (nonBlank.size >= 2) 1 else 0
+        val prev = nonBlank.getOrNull(center - 1) ?: ""
+        val curr = nonBlank.getOrNull(center) ?: ""
+        val next = nonBlank.getOrNull(center + 1) ?: ""
+
+        animateTextChange(singleLineText, curr, animate = false)
+        animateTextChange(prevText, prev, animate = false)
+        animateTextChange(currentText, curr, animate = false)
+        animateTextChange(nextText, next, animate = false)
+
+        if (style == LyricsStyle.SCROLLING_CARD) {
+            recyclerView?.visibility = View.GONE
+            plainScroll?.visibility = View.VISIBLE
+            plainText?.text = plain
+        }
+    }
+
+    private fun renderDefaultPreviewLines() {
+        hideAllInstrumentalIndicators()
+        singleLineText?.visibility = View.VISIBLE
+        currentText?.visibility = View.VISIBLE
+
         val ctx = host.hostContext
         val prev = ctx.getString(R.string.lyrics_preview_line_prev)
         val curr = ctx.getString(R.string.lyrics_preview_line_current)
         val next = ctx.getString(R.string.lyrics_preview_line_next)
 
-        singleLineText?.text = curr
-        prevText?.text = prev
-        currentText?.text = curr
-        nextText?.text = next
+        animateTextChange(singleLineText, curr, animate = false)
+        animateTextChange(prevText, prev, animate = false)
+        animateTextChange(currentText, curr, animate = false)
+        animateTextChange(nextText, next, animate = false)
 
         recyclerView?.visibility = View.VISIBLE
         plainScroll?.visibility = View.GONE
@@ -352,46 +569,132 @@ class LyricsDesktopWidget(
 
     private fun renderCurrentLyrics(animate: Boolean) {
         if (host.isEditMode) {
-            renderPreviewLines()
+            renderEditModePreview()
             return
         }
         val lyrics = currentLyrics ?: return
         val style = host.fontManager?.getLyricsStyle() ?: LyricsStyle.FOCUS_THREE_LINE
 
         if (lyrics.isSynced && hasValidPosition) {
-            val lines = lyrics.syncedLines
-            val idx = activeLineIndex
-            val currLine = if (idx in lines.indices) lines[idx].text else ""
-            val prevLine = if (idx - 1 in lines.indices) lines[idx - 1].text else ""
-            val nextLine = if (idx + 1 in lines.indices) lines[idx + 1].text else ""
+            renderSyncedLyrics(
+                lyrics = lyrics,
+                style = style,
+                idx = activeLineIndex,
+                instrumental = activeInstrumental,
+                posMs = currentEstimatedPositionMs(),
+                animate = animate
+            )
+        } else if (style == LyricsStyle.SCROLLING_CARD && !lyrics.plainLyrics.isNullOrBlank()) {
+            hideAllInstrumentalIndicators()
+            recyclerView?.visibility = View.GONE
+            plainScroll?.visibility = View.VISIBLE
+            plainText?.text = lyrics.plainLyrics
+        }
+    }
+
+    private fun renderSyncedLyrics(
+        lyrics: LyricsData,
+        style: LyricsStyle,
+        idx: Int,
+        instrumental: InstrumentalSegment?,
+        posMs: Long,
+        animate: Boolean
+    ) {
+        val lines = lyrics.syncedLines
+        if (instrumental != null) {
+            val progress = (instrumental.progressFraction(posMs) * INSTRUMENTAL_PROGRESS_MAX).toInt()
+            val prevLine = if (instrumental.prevLineIndex in lines.indices) lines[instrumental.prevLineIndex].text else ""
+            val nextLine = if (instrumental.nextLineIndex in lines.indices) lines[instrumental.nextLineIndex].text else ""
 
             when (style) {
                 LyricsStyle.SINGLE_LINE -> {
-                    val display = currLine.ifBlank { "♪" }
-                    animateTextChange(singleLineText, display, animate)
+                    singleLineText?.animate()?.setListener(null)?.cancel()
+                    singleLineText?.text = ""
+                    singleLineText?.visibility = View.GONE
+                    focusInstrumental?.visibility = View.GONE
+                    cardInstrumental?.visibility = View.GONE
+                    singleInstrumental?.let { indicator ->
+                        indicator.visibility = View.VISIBLE
+                        applyInstrumentalAppearance(indicator, isPlayingState)
+                        indicator.setProgressCompat(progress, animate && shouldAnimate())
+                    }
                 }
                 LyricsStyle.FOCUS_THREE_LINE -> {
-                    val display = currLine.ifBlank { "♪" }
+                    currentText?.animate()?.setListener(null)?.cancel()
+                    currentText?.text = ""
+                    currentText?.visibility = View.GONE
+                    singleInstrumental?.visibility = View.GONE
+                    cardInstrumental?.visibility = View.GONE
+                    focusInstrumental?.let { indicator ->
+                        indicator.visibility = View.VISIBLE
+                        applyInstrumentalAppearance(indicator, isPlayingState)
+                        indicator.setProgressCompat(progress, animate && shouldAnimate())
+                    }
                     animateTextChange(prevText, prevLine, animate)
-                    animateTextChange(currentText, display, animate)
                     animateTextChange(nextText, nextLine, animate)
                 }
                 LyricsStyle.SCROLLING_CARD -> {
+                    singleInstrumental?.visibility = View.GONE
+                    focusInstrumental?.visibility = View.GONE
                     recyclerView?.visibility = View.VISIBLE
                     plainScroll?.visibility = View.GONE
                     if (!lyricsAdapter.hasLines(lines)) {
                         lyricsAdapter.submitLines(lines)
                     }
-                    lyricsAdapter.setActiveIndex(idx)
-                    if (idx in lines.indices && !isUserScrollingCard) {
-                        scrollToActiveLine(idx, animate)
+                    lyricsAdapter.setActiveIndex(if (idx in lines.indices) idx else -1)
+                    if (!isUserScrollingCard) {
+                        if (idx in lines.indices) {
+                            scrollToActiveLine(idx, animate)
+                        } else if (lines.isNotEmpty()) {
+                            scrollToActiveLine(0, animate = false)
+                        }
+                    }
+                    cardInstrumental?.let { indicator ->
+                        indicator.visibility = View.VISIBLE
+                        applyInstrumentalAppearance(indicator, isPlayingState)
+                        indicator.setProgressCompat(progress, animate && shouldAnimate())
                     }
                 }
             }
-        } else if (style == LyricsStyle.SCROLLING_CARD && !lyrics.plainLyrics.isNullOrBlank()) {
-            recyclerView?.visibility = View.GONE
-            plainScroll?.visibility = View.VISIBLE
-            plainText?.text = lyrics.plainLyrics
+            return
+        }
+
+        hideAllInstrumentalIndicators()
+        val currLine = if (idx in lines.indices) lines[idx].text.ifBlank { "♪" } else ""
+        val prevLine = if (idx - 1 in lines.indices) lines[idx - 1].text else ""
+        val nextLine = if (idx + 1 in lines.indices) lines[idx + 1].text else ""
+
+        when (style) {
+            LyricsStyle.SINGLE_LINE -> {
+                singleLineText?.visibility = View.VISIBLE
+                animateTextChange(singleLineText, currLine, animate)
+            }
+            LyricsStyle.FOCUS_THREE_LINE -> {
+                currentText?.visibility = View.VISIBLE
+                animateTextChange(prevText, prevLine, animate)
+                animateTextChange(currentText, currLine, animate)
+                animateTextChange(nextText, nextLine, animate)
+            }
+            LyricsStyle.SCROLLING_CARD -> {
+                recyclerView?.visibility = View.VISIBLE
+                plainScroll?.visibility = View.GONE
+                if (!lyricsAdapter.hasLines(lines)) {
+                    lyricsAdapter.submitLines(lines)
+                }
+                lyricsAdapter.setActiveIndex(idx)
+                if (idx in lines.indices && !isUserScrollingCard) {
+                    scrollToActiveLine(idx, animate)
+                }
+            }
+        }
+    }
+
+    private fun resolveAttrColor(context: Context, attr: Int): Int {
+        val tv = TypedValue()
+        return if (context.theme.resolveAttribute(attr, tv, true)) {
+            if (tv.resourceId != 0) ContextCompat.getColor(context, tv.resourceId) else tv.data
+        } else {
+            ContextCompat.getColor(context, android.R.color.white)
         }
     }
 
@@ -609,6 +912,7 @@ class LyricsDesktopWidget(
         private const val PAUSE_TIMEOUT_MS = 30_000L
         private const val SYNC_TICK_MS = 200L
         private const val POWER_SAVE_TICK_MS = 1_000L
+        private const val INSTRUMENTAL_PROGRESS_MAX = 1000
         private const val GRAVITY_START = 0
         private const val GRAVITY_CENTER = 1
         private const val GRAVITY_END = 2

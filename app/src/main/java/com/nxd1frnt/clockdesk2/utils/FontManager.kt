@@ -21,9 +21,11 @@ import androidx.constraintlayout.widget.ConstraintLayout
 import android.content.res.ColorStateList
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.ColorUtils
 import android.util.TypedValue
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.utilities.Scheme
+import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.daytimegetter.DayTimeGetter
 import com.nxd1frnt.clockdesk2.ui.adapters.FontItem
@@ -1033,6 +1035,17 @@ class FontManager(
                 container.findViewById<TextView>(R.id.lyrics_plain_text)?.let {
                     applyStyleToTextView(it, settings.copy(size = settings.size * 0.88f), typeface, finalColor, colorOnly)
                     if (!colorOnly) it.alpha = 0.92f
+                }
+                listOf(
+                    R.id.lyrics_single_instrumental,
+                    R.id.lyrics_focus_instrumental,
+                    R.id.lyrics_card_instrumental
+                ).forEach { indicatorId ->
+                    container.findViewById<CircularProgressIndicator>(indicatorId)?.let { indicator ->
+                        indicator.setIndicatorColor(finalColor)
+                        indicator.trackColor = ColorUtils.setAlphaComponent(finalColor, 56)
+                        if (!colorOnly) indicator.alpha = settings.alpha
+                    }
                 }
 
                 val variationSettings = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && settings.variationAxes.isNotEmpty()) {

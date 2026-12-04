@@ -38,9 +38,35 @@ class LyricsRepository(
 
     fun clearCache() {
         cache.clear()
+        prefs.edit()
+            .remove(PREF_LAST_PLAYED_KEY)
+            .remove(PREF_LAST_PLAYED_INDEX)
+            .apply()
     }
 
     fun getCacheSizeBytes(): Long = cache.getDiskCacheSizeBytes()
+
+    fun saveLastPlayedLyrics(trackKey: String, data: LyricsData, activeLineIndex: Int = -1) {
+        if (!data.hasAnyLyrics || trackKey.isBlank()) return
+        cache.put(trackKey, data)
+        prefs.edit()
+            .putString(PREF_LAST_PLAYED_KEY, trackKey)
+            .putInt(PREF_LAST_PLAYED_INDEX, activeLineIndex)
+            .apply()
+    }
+
+    fun updateLastPlayedLineIndex(activeLineIndex: Int) {
+        if (activeLineIndex >= 0 && !prefs.getString(PREF_LAST_PLAYED_KEY, null).isNullOrBlank()) {
+            prefs.edit().putInt(PREF_LAST_PLAYED_INDEX, activeLineIndex).apply()
+        }
+    }
+
+    fun getLastPlayedLyrics(): Pair<LyricsData, Int>? {
+        val key = prefs.getString(PREF_LAST_PLAYED_KEY, null)?.takeIf { it.isNotBlank() } ?: return null
+        val data = cache.get(key)?.takeIf { it.hasAnyLyrics } ?: return null
+        val index = prefs.getInt(PREF_LAST_PLAYED_INDEX, -1)
+        return data to index
+    }
 
     fun getLyrics(track: MusicTrack, onResult: (LyricsData?) -> Unit) {
         if (!isEnabled()) {
@@ -115,6 +141,8 @@ class LyricsRepository(
         private const val TAG = "LyricsRepository"
         const val PREF_LYRICS_ENABLED = "lyrics_enabled"
         const val PREF_PROVIDER_ORDER = "lyrics_provider_order"
+        const val PREF_LAST_PLAYED_KEY = "lyrics_last_played_key"
+        const val PREF_LAST_PLAYED_INDEX = "lyrics_last_played_index"
         const val DEFAULT_PROVIDER_ORDER = "${LrclibProvider.ID},${NetEaseLyricsProvider.ID},${LyricsOvhProvider.ID}"
 
         @Volatile

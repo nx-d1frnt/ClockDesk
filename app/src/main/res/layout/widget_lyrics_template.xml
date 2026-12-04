@@ -28,6 +28,21 @@
             android:text="@string/lyrics_preview_line_current"
             android:textColor="?attr/colorOnSurface"
             android:textSize="22sp" />
+
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/lyrics_single_instrumental"
+            style="@style/Widget.Material3Expressive.CircularProgressIndicator.Wavy"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:indeterminate="false"
+            android:max="1000"
+            android:progress="0"
+            android:visibility="gone"
+            app:indicatorSize="36dp"
+            app:trackCornerRadius="2dp"
+            app:trackThickness="4dp"
+            app:waveAmplitude="2dp"
+            app:wavelength="16dp" />
     </LinearLayout>
 
     <!-- 2. FOCUS (3-LINE) STYLE -->
@@ -65,6 +80,22 @@
             android:textColor="?attr/colorOnSurface"
             android:textSize="22sp"
             android:textStyle="bold" />
+
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/lyrics_focus_instrumental"
+            style="@style/Widget.Material3Expressive.CircularProgressIndicator.Wavy"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginVertical="4dp"
+            android:indeterminate="false"
+            android:max="1000"
+            android:progress="0"
+            android:visibility="gone"
+            app:indicatorSize="36dp"
+            app:trackCornerRadius="2dp"
+            app:trackThickness="4dp"
+            app:waveAmplitude="2dp"
+            app:wavelength="16dp" />
 
         <TextView
             android:id="@+id/lyrics_next_text"
@@ -122,6 +153,23 @@
                     android:textColor="?attr/colorOnSurface"
                     android:textSize="18sp" />
             </ScrollView>
+
+            <com.google.android.material.progressindicator.CircularProgressIndicator
+                android:id="@+id/lyrics_card_instrumental"
+                style="@style/Widget.Material3Expressive.CircularProgressIndicator.Wavy"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="4dp"
+                android:indeterminate="false"
+                android:max="1000"
+                android:progress="0"
+                android:visibility="gone"
+                app:indicatorSize="32dp"
+                app:trackCornerRadius="2dp"
+                app:trackThickness="3.5dp"
+                app:waveAmplitude="2dp"
+                app:wavelength="14dp" />
         </FrameLayout>
     </com.google.android.material.card.MaterialCardView>
 </com.nxd1frnt.clockdesk2.ui.view.EditModeInterceptFrameLayout>
