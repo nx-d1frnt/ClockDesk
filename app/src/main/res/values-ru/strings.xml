@@ -43,6 +43,8 @@
     <string name="clock_style_two_line_outline">Контурный двухстрочный</string>
     <string name="clock_style_analog">Аналоговый циферблат</string>
     <string name="clock_style_analog_minimal">Минималистичный аналоговый</string>
+    <string name="clock_style_number_overlap">Наложение цифр</string>
+    <string name="clock_style_inflate">Надувной</string>
 
     <!-- Date Widget Styles -->
     <string name="date_style">Стиль виджета даты</string>

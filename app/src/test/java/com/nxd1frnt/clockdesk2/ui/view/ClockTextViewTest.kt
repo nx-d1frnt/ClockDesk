@@ -95,4 +95,36 @@ class ClockTextViewTest {
         assertNull(animator())
         assertNull(ReflectionHelpers.getField<String?>(view, "outgoingText"))
     }
+
+    @Test fun numberOverlapModeMeasuresAndDrawsWithoutDigitAnimation() {
+        view.isNumberOverlapMode = true
+        view.text = "09\n30"
+        val wrapW = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        val wrapH = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        view.measure(wrapW, wrapH)
+        assertTrue(view.measuredWidth > 40)
+        assertTrue(view.measuredHeight > 40)
+
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val bitmap = Bitmap.createBitmap(view.measuredWidth, view.measuredHeight, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        bitmap.recycle()
+        assertNull(animator())
+    }
+
+    @Test fun inflateModeMeasuresAndDrawsWithoutDigitAnimation() {
+        view.isInflateMode = true
+        view.text = "09\n30"
+        val wrapW = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        val wrapH = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        view.measure(wrapW, wrapH)
+        assertTrue(view.measuredWidth > 40)
+        assertTrue(view.measuredHeight > 40)
+
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val bitmap = Bitmap.createBitmap(view.measuredWidth, view.measuredHeight, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        bitmap.recycle()
+        assertNull(animator())
+    }
 }

@@ -59,20 +59,34 @@ class ClockStyleAdapter(
             palette.onSurface
         }
 
-        if (style.isAnalog) {
+        if (style.isAnalog || style.isNumberOverlap || style.isInflate) {
             holder.twoLineContainer.visibility = View.GONE
             holder.singleLinePreview.visibility = View.GONE
             holder.analogPreview.visibility = View.VISIBLE
-            holder.analogPreview.isAnalogMode = true
+            holder.analogPreview.isAnalogMode = style.isAnalog
+            holder.analogPreview.isNumberOverlapMode = style.isNumberOverlap
+            holder.analogPreview.isInflateMode = style.isInflate
             holder.analogPreview.showBackdrop = style.hasBackdrop
             holder.analogPreview.setTextColor(textColor)
 
-            val cal = Calendar.getInstance().apply {
-                set(Calendar.HOUR_OF_DAY, 10)
-                set(Calendar.MINUTE, 10)
-                set(Calendar.SECOND, 0)
+            if (style.isNumberOverlap || style.isInflate) {
+                val fontRes = if (style.isInflate) R.font.inflate_vf else R.font.googlesansflex
+                holder.analogPreview.typeface = try {
+                    ResourcesCompat.getFont(context, fontRes) ?: Typeface.DEFAULT_BOLD
+                } catch (e: Exception) {
+                    Typeface.DEFAULT_BOLD
+                }
+                holder.analogPreview.customFontVariationSettings = if (style.isInflate) "'wght' 1000" else "'wght' 900, 'wdth' 108"
+                holder.analogPreview.text = "${style.previewTop}${style.previewBottom.orEmpty()}"
+            } else {
+                holder.analogPreview.customFontVariationSettings = null
+                val cal = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 10)
+                    set(Calendar.MINUTE, 10)
+                    set(Calendar.SECOND, 0)
+                }
+                holder.analogPreview.setTime(cal.time)
             }
-            holder.analogPreview.setTime(cal.time)
         } else if (style.isTwoLine) {
             holder.analogPreview.visibility = View.GONE
             holder.singleLinePreview.visibility = View.GONE

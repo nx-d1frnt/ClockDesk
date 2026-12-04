@@ -1489,6 +1489,8 @@ class FontManager(
     fun applyClockStyleToTimeView() {
         if (timeText is com.nxd1frnt.clockdesk2.ui.view.ClockTextView) {
             timeText.isAnalogMode = clockStyle.isAnalog
+            timeText.isNumberOverlapMode = clockStyle.isNumberOverlap
+            timeText.isInflateMode = clockStyle.isInflate
             timeText.isTwoLineMode = clockStyle.isTwoLine
             timeText.showBackdrop = clockStyle.hasBackdrop
         }
@@ -1502,7 +1504,7 @@ class FontManager(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 timeText.letterSpacing = -0.02f
             }
-        } else if (clockStyle.isAnalog) {
+        } else if (clockStyle.isAnalog || clockStyle.isNumberOverlap || clockStyle.isInflate) {
             timeText.isSingleLine = false
             timeText.setHorizontallyScrolling(false)
             timeText.maxLines = 1

@@ -8,11 +8,17 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.os.Build
 import android.util.AttributeSet
 import android.view.animation.AccelerateDecelerateInterpolator
 import androidx.appcompat.widget.AppCompatTextView
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.ColorUtils
+import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.utils.ClockDigitAnimation
 import com.nxd1frnt.clockdesk2.utils.MotionUtils
 import java.util.Calendar
@@ -60,7 +66,7 @@ class ClockTextView @JvmOverloads constructor(
         val systemAnimations = Settings.Global.getFloat(
             context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f
         ) > 0f
-        if (!digitAnimationsEnabled || isAnalogMode || !isShown ||
+        if (!digitAnimationsEnabled || isAnalogMode || isNumberOverlapMode || isInflateMode || !isShown ||
             powerManager?.isPowerSaveMode == true || !systemAnimations || old == null ||
             old.length != next.length || old.indices.any { old[it] != next[it] &&
                 (!old[it].isDigit() || !next[it].isDigit()) }) return
@@ -161,6 +167,24 @@ class ClockTextView @JvmOverloads constructor(
             }
         }
 
+    var isNumberOverlapMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+                invalidate()
+            }
+        }
+
+    var isInflateMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+                invalidate()
+            }
+        }
+
     var isTwoLineMode: Boolean = false
         set(value) {
             if (field != value) {
@@ -186,11 +210,35 @@ class ClockTextView @JvmOverloads constructor(
         set(value) {
             if (field != value) {
                 field = value
-                if (isAnalogMode) {
+                if (isAnalogMode || isNumberOverlapMode || isInflateMode) {
                     invalidate()
                 }
             }
         }
+
+    private val overlapCutoutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+    }
+
+    private val inflateOutlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+    }
+
+    private val inflateTypeface: Typeface? by lazy {
+        try {
+            ResourcesCompat.getFont(context, R.font.inflate_vf)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private val overlapBounds = Rect()
+    private val overlapHsl = FloatArray(3)
 
     private var calendar: Calendar = Calendar.getInstance()
 
@@ -218,8 +266,17 @@ class ClockTextView @JvmOverloads constructor(
 
     fun setTime(date: Date) {
         calendar.time = date
-        if (isAnalogMode) {
+        if (isAnalogMode || isNumberOverlapMode || isInflateMode) {
             invalidate()
+        }
+    }
+
+    private fun resolveSpecDimension(desired: Int, measureSpec: Int): Int {
+        val size = MeasureSpec.getSize(measureSpec)
+        return when (MeasureSpec.getMode(measureSpec)) {
+            MeasureSpec.EXACTLY -> size
+            MeasureSpec.AT_MOST -> minOf(desired, size)
+            else -> desired
         }
     }
 
@@ -256,6 +313,14 @@ class ClockTextView @JvmOverloads constructor(
 
             val finalSize = size.coerceAtLeast(40)
             setMeasuredDimension(finalSize, finalSize)
+        } else if (isNumberOverlapMode || isInflateMode) {
+            val wFactor = if (isInflateMode) 1.45f else 1.55f
+            val hFactor = if (isInflateMode) 1.75f else 1.65f
+            val desiredW = (textSize * wFactor + compoundPaddingLeft + compoundPaddingRight).toInt().coerceAtLeast(48)
+            val desiredH = (textSize * hFactor + compoundPaddingTop + compoundPaddingBottom).toInt().coerceAtLeast(48)
+            val w = resolveSpecDimension(desiredW, widthMeasureSpec).coerceAtLeast(40)
+            val h = resolveSpecDimension(desiredH, heightMeasureSpec).coerceAtLeast(40)
+            setMeasuredDimension(w, h)
         } else if (isTwoLineMode) {
             val rawText = text?.toString() ?: ""
             val parts = rawText.split('\n')
@@ -285,6 +350,14 @@ class ClockTextView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (isNumberOverlapMode) {
+            drawNumberOverlap(canvas)
+            return
+        }
+        if (isInflateMode) {
+            drawInflate(canvas)
+            return
+        }
         if (!isAnalogMode) {
             if (!drawAnimatedDigits(canvas)) super.onDraw(canvas)
             return
@@ -361,5 +434,175 @@ class ClockTextView @JvmOverloads constructor(
         canvas.rotate(angleDegrees, cx, cy)
         canvas.drawLine(cx, cy, cx, cy - length, paint)
         canvas.restore()
+    }
+
+    private fun drawNumberOverlap(canvas: Canvas) {
+        val primaryColor = ColorUtils.setAlphaComponent(
+            currentTextColor,
+            (Color.alpha(currentTextColor) * alpha).toInt().coerceIn(0, 255)
+        )
+        val (diagonalLight, diagonalAccent) = deriveOverlapColors(primaryColor)
+
+        val layerId = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+        drawOverlappedDigitGrid(
+            typefaceToUse = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD,
+            variationToUse = customFontVariationSettings ?: fontVariationSettings,
+            stepXRatio = 0.78f,
+            stepYRatio = 0.78f,
+            strokeWidthRatio = 0.085f,
+            strokePaint = overlapCutoutPaint
+        ) { i, ch, drawX, drawY ->
+            if (i > 0) {
+                canvas.drawText(ch, drawX, drawY, overlapCutoutPaint)
+            }
+            numberPaint.color = if (i == 0 || i == 3) diagonalLight else diagonalAccent
+            canvas.drawText(ch, drawX, drawY, numberPaint)
+        }
+        canvas.restoreToCount(layerId)
+    }
+
+    private fun drawInflate(canvas: Canvas) {
+        val baseColor = ColorUtils.setAlphaComponent(
+            currentTextColor,
+            (Color.alpha(currentTextColor) * alpha).toInt().coerceIn(0, 255)
+        )
+        val palette = deriveInflatePalette(baseColor)
+
+        // InflateClockView uses OVERLAPPED_WIDTH_RATIO=0.32 (step 0.68) and OVERLAPPED_HEIGHT_RATIO=0.15 (step 0.85),
+        // with OUTER_OUTLINE_TEXT stroke drawn behind each digit's fill.
+        drawOverlappedDigitGrid(
+            typefaceToUse = inflateTypeface ?: paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD,
+            variationToUse = "'wght' 1000",
+            stepXRatio = 0.68f,
+            stepYRatio = 0.85f,
+            strokeWidthRatio = 0.10f,
+            strokePaint = inflateOutlinePaint
+        ) { i, ch, drawX, drawY ->
+            val (fillColor, outlineColor) = palette[i]
+            inflateOutlinePaint.color = outlineColor
+            canvas.drawText(ch, drawX, drawY, inflateOutlinePaint)
+            numberPaint.color = fillColor
+            canvas.drawText(ch, drawX, drawY, numberPaint)
+        }
+    }
+
+    private inline fun drawOverlappedDigitGrid(
+        typefaceToUse: Typeface,
+        variationToUse: String?,
+        stepXRatio: Float,
+        stepYRatio: Float,
+        strokeWidthRatio: Float,
+        strokePaint: Paint,
+        drawDigit: (index: Int, ch: String, drawX: Float, drawY: Float) -> Unit
+    ) {
+        val availW = (width - paddingLeft - paddingRight).toFloat()
+        val availH = (height - paddingTop - paddingBottom).toFloat()
+        if (availW <= 0f || availH <= 0f) return
+
+        val digits = text?.toString()?.filter { it.isDigit() }?.take(4)?.padStart(4, '0')
+            ?: String.format("%02d%02d", calendar.get(Calendar.HOUR_OF_DAY), calendar.get(Calendar.MINUTE))
+
+        numberPaint.typeface = typefaceToUse
+        numberPaint.textAlign = Paint.Align.LEFT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                numberPaint.fontVariationSettings = if (!variationToUse.isNullOrEmpty()) variationToUse else null
+            } catch (_: Throwable) {}
+        }
+
+        val refSize = 100f
+        numberPaint.textSize = refSize
+        numberPaint.getTextBounds("8", 0, 1, overlapBounds)
+        val refCharW = overlapBounds.width().coerceAtLeast(1).toFloat()
+        val refCharH = overlapBounds.height().coerceAtLeast(1).toFloat()
+        val unitGridW = refCharW * (1f + stepXRatio) + refSize * strokeWidthRatio
+        val unitGridH = refCharH * (1f + stepYRatio) + refSize * strokeWidthRatio
+
+        val digitSize = refSize * minOf(availW / unitGridW, availH / unitGridH)
+        numberPaint.textSize = digitSize
+        strokePaint.typeface = numberPaint.typeface
+        strokePaint.textAlign = Paint.Align.LEFT
+        strokePaint.textSize = digitSize
+        strokePaint.strokeWidth = digitSize * strokeWidthRatio
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                strokePaint.fontVariationSettings = numberPaint.fontVariationSettings
+            } catch (_: Throwable) {}
+        }
+
+        numberPaint.getTextBounds("8", 0, 1, overlapBounds)
+        val stepX = overlapBounds.width().toFloat() * stepXRatio
+        val stepY = overlapBounds.height().toFloat() * stepYRatio
+        val gridCenterX = paddingLeft + availW / 2f
+        val gridCenterY = paddingTop + availH / 2f
+
+        for (i in 0 until 4) {
+            val col = i % 2
+            val row = i / 2
+            val cellCx = gridCenterX + (col - 0.5f) * stepX
+            val cellCy = gridCenterY + (row - 0.5f) * stepY
+            val ch = digits.substring(i, i + 1)
+            numberPaint.getTextBounds(ch, 0, 1, overlapBounds)
+            val drawX = cellCx - (overlapBounds.left + overlapBounds.right) / 2f
+            val drawY = cellCy - (overlapBounds.top + overlapBounds.bottom) / 2f
+            drawDigit(i, ch, drawX, drawY)
+        }
+        numberPaint.textAlign = Paint.Align.CENTER
+    }
+
+    private fun deriveInflatePalette(baseColor: Int): Array<Pair<Int, Int>> {
+        val alphaInt = Color.alpha(baseColor)
+        ColorUtils.colorToHSL(baseColor, overlapHsl)
+        val hue = overlapHsl[0]
+        val sat = overlapHsl[1]
+
+        fun tone(hueShift: Float, s: Float, l: Float): Int {
+            if (sat <= 0.08f) {
+                val g = (l * 255f).toInt().coerceIn(0, 255)
+                return Color.argb(alphaInt, g, g, g)
+            }
+            val tmp = floatArrayOf((hue + hueShift + 360f) % 360f, s.coerceIn(0f, 1f), l.coerceIn(0f, 1f))
+            return ColorUtils.setAlphaComponent(ColorUtils.HSLToColor(tmp), alphaInt)
+        }
+
+        // Matches DIGITAL_CLOCK_INFLATE.json's alternating deep/light fill & outline contrast.
+        return arrayOf(
+            tone(0f, maxOf(sat, 0.55f), 0.48f) to tone(15f, maxOf(sat * 0.6f, 0.35f), 0.90f),
+            tone(0f, maxOf(sat * 0.7f, 0.45f), 0.90f) to tone(0f, maxOf(sat, 0.55f), 0.36f),
+            tone(45f, maxOf(sat * 0.85f, 0.55f), 0.82f) to tone(0f, maxOf(sat, 0.55f), 0.28f),
+            tone(18f, maxOf(sat * 0.65f, 0.40f), 0.54f) to tone(0f, maxOf(sat * 0.5f, 0.30f), 0.94f)
+        )
+    }
+
+    private fun deriveOverlapColors(baseColor: Int): Pair<Int, Int> {
+        val alphaInt = Color.alpha(baseColor)
+        ColorUtils.colorToHSL(baseColor, overlapHsl)
+        val sat = overlapHsl[1]
+        val light = overlapHsl[2]
+
+        if (sat <= 0.08f) {
+            // Achromatic (white/gray/black): keep same neutral tone with subtle tonal contrast.
+            val contrast = if (light > 0.5f) {
+                ColorUtils.setAlphaComponent(baseColor, (alphaInt * 0.72f).toInt().coerceIn(0, 255))
+            } else {
+                ColorUtils.setAlphaComponent(ColorUtils.blendARGB(baseColor, Color.WHITE, 0.35f), alphaInt)
+            }
+            return baseColor to contrast
+        }
+
+        // Chromatic: match Pixel NumberOverlap's same-hue contrast (near-white tint vs richer pastel accent).
+        val lightTint = if (light > 0.88f) {
+            baseColor
+        } else {
+            ColorUtils.setAlphaComponent(ColorUtils.blendARGB(baseColor, Color.WHITE, 0.72f), alphaInt)
+        }
+        val accent = if (light > 0.88f) {
+            overlapHsl[1] = sat.coerceAtLeast(0.55f)
+            overlapHsl[2] = 0.78f
+            ColorUtils.setAlphaComponent(ColorUtils.HSLToColor(overlapHsl), alphaInt)
+        } else {
+            baseColor
+        }
+        return lightTint to accent
     }
 }

@@ -37,12 +37,15 @@ class TimeDesktopWidget(
             )
             view.digitAnimationsEnabled = fontManager.appearancePreferences.getBoolean("clock_digit_animations", false)
             view.isAnalogMode = clockStyle.isAnalog
+            view.isNumberOverlapMode = clockStyle.isNumberOverlap
+            view.isInflateMode = clockStyle.isInflate
+            view.isTwoLineMode = clockStyle.isTwoLine
             view.setTime(currentTime)
         }
 
         if (clockStyle.isAnalog) {
             view.text = " "
-        } else if (clockStyle.isTwoLine) {
+        } else if (clockStyle.isTwoLine || clockStyle.isNumberOverlap || clockStyle.isInflate) {
             val hourPattern = if (timePattern.contains("h")) "hh" else "HH"
             val minutePattern = "mm"
             val hourStr = SimpleDateFormat(hourPattern, Locale.getDefault()).format(currentTime)

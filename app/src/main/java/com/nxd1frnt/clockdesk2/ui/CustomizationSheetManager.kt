@@ -1168,8 +1168,9 @@ class CustomizationSheetManager(
     }
 
     private fun updateClockAnimationsVisibility(style: ClockStyle) {
-        bsClockAnimationsSwitch.visibility = if (style.isAnalog) View.GONE else View.VISIBLE
-        bsClockAnimationStyleGroup.visibility = if (!style.isAnalog && bsClockAnimationsSwitch.isChecked) {
+        val customDrawn = style.isAnalog || style.isNumberOverlap || style.isInflate
+        bsClockAnimationsSwitch.visibility = if (customDrawn) View.GONE else View.VISIBLE
+        bsClockAnimationStyleGroup.visibility = if (!customDrawn && bsClockAnimationsSwitch.isChecked) {
             View.VISIBLE
         } else View.GONE
     }

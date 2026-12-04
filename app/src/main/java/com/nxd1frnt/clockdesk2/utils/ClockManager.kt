@@ -106,12 +106,14 @@ class ClockManager(
             )
             timeText.digitAnimationsEnabled = fontManager.appearancePreferences.getBoolean("clock_digit_animations", false)
             timeText.isAnalogMode = clockStyle.isAnalog
+            timeText.isNumberOverlapMode = clockStyle.isNumberOverlap
+            timeText.isInflateMode = clockStyle.isInflate
             timeText.setTime(currentTime)
         }
 
         if (clockStyle.isAnalog) {
             timeText.text = " "
-        } else if (clockStyle.isTwoLine) {
+        } else if (clockStyle.isTwoLine || clockStyle.isNumberOverlap || clockStyle.isInflate) {
             val hourPattern = if (timePattern.contains("h")) "hh" else "HH"
             val minPattern = "mm"
             val hourStr = getFormatter(hourPattern).format(currentTime)
