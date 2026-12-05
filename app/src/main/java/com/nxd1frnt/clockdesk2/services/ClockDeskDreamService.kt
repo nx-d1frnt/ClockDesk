@@ -361,7 +361,9 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
                     cloudCover = clouds,
                     visibility = vis,
                     windUnit = windUnit,
-                    precipUnit = precipUnit
+                    precipUnit = precipUnit,
+                    dayFactor = dayTimeGetter.getDayFactor(),
+                    sunProgress = dayTimeGetter.getSunProgress()
                 )
             }
 
@@ -545,11 +547,12 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
         val isEnabled = backgroundManager.isWeatherEffectsEnabled()
         val targetTime = simulatedTime ?: Calendar.getInstance().time
         val dayFactor = dayTimeGetter.getDayFactor(targetTime)
+        val sunProgress = dayTimeGetter.getSunProgress(targetTime)
         val isNight = dayFactor < 0.1f
         lastIsNight = isNight
 
         if (!isEnabled) {
-            dynamicBackgroundView.forceWeather(DynamicBackgroundView.WeatherType.NONE, 0f, 0f, isNight, dayFactor)
+            dynamicBackgroundView.forceWeather(DynamicBackgroundView.WeatherType.NONE, 0f, 0f, isNight, dayFactor, sunProgress)
             updateBackgroundFilters()
             return
         }
@@ -558,7 +561,7 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
             val typeOrdinal = backgroundManager.getManualWeatherType()
             val type = DynamicBackgroundView.WeatherType.values().getOrElse(typeOrdinal) { DynamicBackgroundView.WeatherType.CLEAR }
             val intensity = backgroundManager.getManualWeatherIntensity() / 100f
-            dynamicBackgroundView.forceWeather(type, intensity, intensity * 1.5f, isNight, dayFactor)
+            dynamicBackgroundView.forceWeather(type, intensity, intensity * 1.5f, isNight, dayFactor, sunProgress)
         } else {
             val code = weatherGetter.weatherCode ?: 0
             val wind = weatherGetter.windSpeed ?: 0.0
@@ -572,7 +575,8 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
                 code, wind, isNight,
                 precip, clouds, vis,
                 windUnit, precipUnit,
-                dayFactor
+                dayFactor,
+                sunProgress
             )
         }
         updateBackgroundFilters()

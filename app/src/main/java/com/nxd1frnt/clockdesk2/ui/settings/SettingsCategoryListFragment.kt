@@ -46,10 +46,25 @@ class SettingsCategoryListFragment : Fragment() {
         recyclerView.adapter = adapter
     }
 
+    override fun onResume() {
+        super.onResume()
+        refreshCategories()
+    }
+
+    fun refreshCategories() {
+        if (!::adapter.isInitialized || context == null) return
+        adapter.updateItems(SettingsCategoryProvider.getCategories(requireContext()))
+    }
+
     private class CategoryAdapter(
-        private val items: List<SettingsCategory>,
+        private var items: List<SettingsCategory>,
         private val onClick: (SettingsCategory) -> Unit
     ) : RecyclerView.Adapter<CategoryAdapter.ViewHolder>() {
+
+        fun updateItems(newItems: List<SettingsCategory>) {
+            items = newItems
+            notifyDataSetChanged()
+        }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
             val view = LayoutInflater.from(parent.context)

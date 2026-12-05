@@ -834,3 +834,16 @@ class UpdatesSettingsFragment : BaseM3SettingsFragment() {
         }
     }
 }
+
+class DeveloperOptionsFragment : BaseM3SettingsFragment() {
+    override fun buildSettings(): List<SettingsItem> = settings {
+        category(getString(R.string.developer_options_title)) {
+            switch(
+                key = "dev_weather_time_simulator",
+                title = getString(R.string.dev_weather_time_simulator_title),
+                summary = getString(R.string.dev_weather_time_simulator_summary),
+                defaultValue = false
+            )
+        }
+    }
+}

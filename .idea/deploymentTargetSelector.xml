@@ -13,12 +13,12 @@
         </DropdownSelection>
         <DialogSelection />
       </SelectionState>
-      <SelectionState runConfigName="app">
+      <SelectionState runConfigName="ClockDesk">
         <option name="selectionMode" value="DROPDOWN" />
-        <DropdownSelection timestamp="2026-12-04T14:44:32.137501960Z">
+        <DropdownSelection timestamp="2026-12-05T05:20:48.542569488Z">
           <Target type="DEFAULT_BOOT">
             <handle>
-              <DeviceId pluginId="PhysicalDevice" identifier="serial=afa6d59" />
+              <DeviceId pluginId="PhysicalDevice" identifier="serial=b08b37d4" />
             </handle>
           </Target>
         </DropdownSelection>

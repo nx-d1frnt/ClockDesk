@@ -124,10 +124,23 @@ class SettingsActivity : AppCompatActivity() {
             is UpdatesSettingsFragment -> getString(R.string.updates_settings_title)
             is ChangelogHistoryFragment -> getString(R.string.changelog_history_title)
             is AboutFragment -> getString(R.string.about_title)
+            is DeveloperOptionsFragment -> getString(R.string.developer_options_title)
             is com.nxd1frnt.clockdesk2.connect.ui.DeskConnectSettingsFragment -> getString(R.string.deskconnect_settings_title)
             else -> getString(R.string.settings_title)
         }
         collapsingToolbar.title = newTitle
+    }
+
+    fun refreshCategories() {
+        if (isTablet) {
+            val categories = SettingsCategoryProvider.getCategories(this)
+            tabletAdapter?.updateItems(categories)
+        } else {
+            val listFragment = supportFragmentManager.findFragmentById(R.id.settings_container)
+            if (listFragment is SettingsCategoryListFragment) {
+                listFragment.refreshCategories()
+            }
+        }
     }
 
     private fun setupTabletNavigation(savedInstanceState: Bundle?) {
@@ -172,10 +185,15 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private class TabletCategoryAdapter(
-        private val items: List<SettingsCategory>,
+        private var items: List<SettingsCategory>,
         private var selectedId: String,
         private val onSelected: (SettingsCategory) -> Unit
     ) : RecyclerView.Adapter<TabletCategoryAdapter.ViewHolder>() {
+
+        fun updateItems(newItems: List<SettingsCategory>) {
+            items = newItems
+            notifyDataSetChanged()
+        }
 
         fun setSelectedId(newId: String) {
             if (selectedId != newId) {

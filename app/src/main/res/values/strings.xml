@@ -1082,4 +1082,40 @@
     <string name="edit_color">Edit color</string>
     <string name="add_background_desc">Add custom background image</string>
     <string name="background_selected_desc">Selected</string>
+
+    <!-- Developer Options -->
+    <string name="developer_options_title">Developer Options</string>
+    <string name="developer_options_subtitle">Experimental testing &amp; simulation tools</string>
+    <string name="dev_weather_time_simulator_title">Weather &amp; Time Simulator</string>
+    <string name="dev_weather_time_simulator_summary">Replace the Edit Mode Demo button with an interactive 24-hour weather and time-of-day simulator</string>
+    <string name="dev_options_steps_remaining">%1$d taps away from unlocking Developer Options</string>
+    <string name="dev_options_unlocked">Developer Options unlocked!</string>
+    <string name="dev_options_already_unlocked">Developer Options already unlocked</string>
+
+    <!-- Weather & Time Simulator -->
+    <string name="sim_title">Weather &amp; Time Sim</string>
+    <string name="sim_play">Play</string>
+    <string name="sim_pause">Pause</string>
+    <string name="sim_close">Close</string>
+    <string name="sim_collapse">Minimize</string>
+    <string name="sim_expand">Expand</string>
+    <string name="sim_intensity">Intensity: %1$d%%</string>
+    <string name="sim_wind">Wind: %1$.1f</string>
+    <string name="sim_flash_lightning">Flash Lightning</string>
+    <string name="sim_shooting_star">Shooting Star</string>
+    <string name="sim_preset_dawn">Dawn</string>
+    <string name="sim_preset_sunrise">Sunrise</string>
+    <string name="sim_preset_noon">Noon</string>
+    <string name="sim_preset_golden">Golden</string>
+    <string name="sim_preset_sunset">Sunset</string>
+    <string name="sim_preset_night">Night</string>
+    <string name="sim_weather_none">None</string>
+    <string name="sim_weather_clear">Clear</string>
+    <string name="sim_weather_partly_cloudy">Partly Cloudy</string>
+    <string name="sim_weather_cloudy">Cloudy</string>
+    <string name="sim_weather_fog">Fog</string>
+    <string name="sim_weather_drizzle">Drizzle</string>
+    <string name="sim_weather_rain">Rain</string>
+    <string name="sim_weather_snow">Snow</string>
+    <string name="sim_weather_storm">Storm</string>
 </resources>

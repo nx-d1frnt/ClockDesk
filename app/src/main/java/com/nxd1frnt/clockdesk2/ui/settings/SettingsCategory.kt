@@ -2,6 +2,7 @@ package com.nxd1frnt.clockdesk2.ui.settings
 
 import android.content.Context
 import androidx.fragment.app.Fragment
+import com.nxd1frnt.clockdesk2.BuildConfig
 import com.nxd1frnt.clockdesk2.R
 
 data class SettingsCategory(
@@ -119,6 +120,20 @@ object SettingsCategoryProvider {
                 fragmentClass = AboutFragment::class.java,
                 groupId = 3
             )
-        )
+        ).let { base ->
+            val prefs = context.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
+            if (BuildConfig.DEBUG || prefs.getBoolean("developer_options_unlocked", false)) {
+                base + SettingsCategory(
+                    id = "developer",
+                    title = context.getString(R.string.developer_options_title),
+                    subtitle = context.getString(R.string.developer_options_subtitle),
+                    iconResId = R.drawable.ic_speedometer,
+                    fragmentClass = DeveloperOptionsFragment::class.java,
+                    groupId = 3
+                )
+            } else {
+                base
+            }
+        }
     }
 }

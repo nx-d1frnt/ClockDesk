@@ -33,6 +33,7 @@ class ClockManager(
         if (isUpdating) startUpdates()
     }
     private var isDebugMode = false
+    private var externalSimulatedTime: Date? = null
     private val debugCycleInterval = 5L // milliseconds (25 ticks/sec for smooth performance)
     private var simulatedTime: Calendar = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, 0)
@@ -92,7 +93,23 @@ class ClockManager(
     }
 
     fun getCurrentTime(): Date {
-        return if (isDebugMode) simulatedTime.time else Calendar.getInstance().time
+        return externalSimulatedTime ?: if (isDebugMode) simulatedTime.time else Calendar.getInstance().time
+    }
+
+    fun setExternalSimulationTime(time: Date?) {
+        externalSimulatedTime = time
+        if (time != null) {
+            handler.removeCallbacks(clockUpdateRunnable)
+            updateTimeText()
+            updateDateText()
+            fontManager.applyNightShiftTransition(time, dayTimeGetter, true)
+        } else if (isUpdating) {
+            startUpdates()
+        } else {
+            updateTimeText()
+            updateDateText()
+            fontManager.applyNightShiftTransition(Calendar.getInstance().time, dayTimeGetter, true)
+        }
     }
 
     fun updateTimeText() {

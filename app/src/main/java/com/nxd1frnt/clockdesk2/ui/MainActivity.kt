@@ -140,6 +140,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     private lateinit var performanceOverlay: PerformanceOverlayView
     private lateinit var settingsButton: Button
     private lateinit var debugButton: Button
+    private var weatherTimeSimulatorOverlay: WeatherTimeSimulatorOverlay? = null
     private lateinit var backgroundCustomizationTab: FloatingActionButton
     private lateinit var mainLayout: ConstraintLayout
     private lateinit var editModeBlurLayer: ImageView
@@ -663,7 +664,9 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                     dynamicBackgroundView.updateFromOpenMeteoSmart(
                         code, wind, isNight,
                         precip, clouds, vis,
-                        windUnit, precipUnit
+                        windUnit, precipUnit,
+                        dayTimeGetter.getDayFactor(),
+                        dayTimeGetter.getSunProgress()
                     )
                 }
 
@@ -1595,6 +1598,25 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         }
 
         debugButton.setOnClickListener {
+            val useSimulator = getSharedPreferences("ClockDeskPrefs", MODE_PRIVATE)
+                .getBoolean("dev_weather_time_simulator", false)
+            if (useSimulator) {
+                val sim = ensureWeatherTimeSimulatorOverlay()
+                if (sim.isShowing) {
+                    sim.dismiss()
+                } else {
+                    if (isDemoMode) {
+                        isDemoMode = false
+                        clockManager.toggleDebugMode(false)
+                        gradientManager.toggleDebugMode(false)
+                    }
+                    stopHideUiTimer()
+                    gradientManager.toggleDebugMode(true)
+                    sim.show()
+                }
+                return@setOnClickListener
+            }
+
             isDemoMode = !isDemoMode
             clockManager.toggleDebugMode(isDemoMode)
             gradientManager.toggleDebugMode(isDemoMode)
@@ -1925,6 +1947,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         musicManager?.destroy()
         if (::deskNotificationManager.isInitialized) deskNotificationManager.destroy()
         if (::deskCallOverlay.isInitialized) deskCallOverlay.destroy()
+        weatherTimeSimulatorOverlay?.destroy()
         deskConnectDeviceListener?.let {
             com.nxd1frnt.clockdesk2.connect.DeskConnectManager.getInstance(this).deviceListeners.remove(it)
             deskConnectDeviceListener = null
@@ -2292,15 +2315,59 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         }
     }
 
+    private fun ensureWeatherTimeSimulatorOverlay(): WeatherTimeSimulatorOverlay {
+        weatherTimeSimulatorOverlay?.let { return it }
+        return WeatherTimeSimulatorOverlay(
+            context = this,
+            rootLayout = mainLayout,
+            dayTimeGetter = dayTimeGetter,
+            onSimulationUpdate = { simDate, simState ->
+                clockManager.setExternalSimulationTime(simDate)
+                gradientManager.updateSimulatedTime(simDate)
+                val dayFactor = dayTimeGetter.getDayFactor(simDate)
+                val sunProgress = dayTimeGetter.getSunProgress(simDate)
+                val isNight = dayFactor < 0.1f
+                dynamicBackgroundView.setSimulatedWeather(
+                    type = simState.type,
+                    intensity = simState.intensity,
+                    wind = simState.wind,
+                    isNight = isNight,
+                    dayFactor = dayFactor,
+                    sunProgress = sunProgress,
+                    isPartlyCloudy = simState.isPartlyCloudy,
+                    isDrizzle = simState.isDrizzle
+                )
+                updateBackgroundFilters(force = true)
+            },
+            onTriggerLightning = {
+                dynamicBackgroundView.triggerLightningFlash()
+            },
+            onTriggerShootingStar = {
+                dynamicBackgroundView.triggerShootingStar()
+            },
+            onClosed = {
+                clockManager.setExternalSimulationTime(null)
+                gradientManager.toggleDebugMode(false)
+                restoreSavedWeatherState()
+                updateBackgroundFilters(force = true)
+                if (isEditMode) {
+                    handler.removeCallbacks(editModeTimeoutRunnable)
+                    handler.postDelayed(editModeTimeoutRunnable, editModeTimeout)
+                }
+            }
+        ).also { weatherTimeSimulatorOverlay = it }
+    }
+
     private fun restoreSavedWeatherState(simulatedTime: Date? = null) {
         val isEnabled = backgroundManager.isWeatherEffectsEnabled()
         val targetTime = simulatedTime ?: Calendar.getInstance().time
         val dayFactor = dayTimeGetter.getDayFactor(targetTime)
+        val sunProgress = dayTimeGetter.getSunProgress(targetTime)
         val isNight = dayFactor < 0.1f
         lastIsNight = isNight
 
         if (!isEnabled) {
-            dynamicBackgroundView.forceWeather(DynamicBackgroundView.WeatherType.NONE, 0f, 0f, isNight, dayFactor)
+            dynamicBackgroundView.forceWeather(DynamicBackgroundView.WeatherType.NONE, 0f, 0f, isNight, dayFactor, sunProgress)
             return
         }
 
@@ -2308,7 +2375,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             val typeOrdinal = backgroundManager.getManualWeatherType()
             val type = DynamicBackgroundView.WeatherType.values().getOrElse(typeOrdinal) { DynamicBackgroundView.WeatherType.CLEAR }
             val intensity = backgroundManager.getManualWeatherIntensity() / 100f
-            dynamicBackgroundView.forceWeather(type, intensity, intensity * 1.5f, isNight, dayFactor)
+            dynamicBackgroundView.forceWeather(type, intensity, intensity * 1.5f, isNight, dayFactor, sunProgress)
         } else {
             val prefs = getSharedPreferences("ClockDeskPrefs", MODE_PRIVATE)
             val code = weatherGetter.weatherCode ?: 0
@@ -2321,7 +2388,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             dynamicBackgroundView.updateFromOpenMeteoSmart(
                 code, wind, isNight,
                 precip, clouds, vis,
-                windUnit, precipUnit, dayFactor
+                windUnit, precipUnit, dayFactor, sunProgress
             )
         }
     }

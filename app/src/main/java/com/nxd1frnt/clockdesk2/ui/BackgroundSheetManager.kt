@@ -432,7 +432,7 @@ class BackgroundSheetManager(
             updateWeatherControlsVisibility(isChecked, bgManualWeatherSwitch.isChecked)
 
             if (!isChecked) {
-                weatherView.forceWeather(DynamicBackgroundView.WeatherType.NONE, 0f, 0f, !dayTimeGetter.isDay(), dayTimeGetter.getDayFactor())
+                weatherView.forceWeather(DynamicBackgroundView.WeatherType.NONE, 0f, 0f, !dayTimeGetter.isDay(), dayTimeGetter.getDayFactor(), dayTimeGetter.getSunProgress())
                 triggerFilterUpdate()
             } else {
                 applyWeatherPreview()
@@ -876,9 +876,10 @@ class BackgroundSheetManager(
     fun applyWeatherPreview() {
         val isNight = !dayTimeGetter.isDay()
         val dayFactor = dayTimeGetter.getDayFactor()
+        val sunProgress = dayTimeGetter.getSunProgress()
 
         if (!bgWeatherSwitch.isChecked) {
-            weatherView.forceWeather(DynamicBackgroundView.WeatherType.NONE, 0f, 0f, isNight, dayFactor)
+            weatherView.forceWeather(DynamicBackgroundView.WeatherType.NONE, 0f, 0f, isNight, dayFactor, sunProgress)
             triggerFilterUpdate()
             return
         }
@@ -895,7 +896,7 @@ class BackgroundSheetManager(
             }
             val type = DynamicBackgroundView.WeatherType.values().getOrElse(typeOrdinal) { DynamicBackgroundView.WeatherType.CLEAR }
             val floatIntensity = bgIntensitySeek.value / 100f
-            weatherView.forceWeather(type, floatIntensity, floatIntensity * 1.5f, isNight, dayFactor)
+            weatherView.forceWeather(type, floatIntensity, floatIntensity * 1.5f, isNight, dayFactor, sunProgress)
         } else {
             val prefs = weatherView.context.getSharedPreferences("ClockDeskPrefs", android.content.Context.MODE_PRIVATE)
             val windUnit = prefs.getString("wind_speed_unit", "kmh") ?: "kmh"
@@ -909,7 +910,8 @@ class BackgroundSheetManager(
                 weatherGetter.visibility,
                 windUnit,
                 precipUnit,
-                dayFactor
+                dayFactor,
+                sunProgress
             )
         }
         triggerFilterUpdate()

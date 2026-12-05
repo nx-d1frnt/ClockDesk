@@ -425,10 +425,43 @@ class DynamicBackgroundView @JvmOverloads constructor(
         intensity: Float,
         wind: Float,
         isNight: Boolean,
-        dayFactor: Float = if (!isNight) 1.0f else 0.0f
+        dayFactor: Float = if (!isNight) 1.0f else 0.0f,
+        sunProgress: Float = 0.5f
     ) {
         queueEvent {
-            renderer.updateWeatherConfig(type, intensity, wind, isNight, dayFactor)
+            renderer.updateWeatherConfig(type, intensity, wind, isNight, dayFactor, sunProgress)
+        }
+    }
+
+    fun setSimulatedWeather(
+        type: WeatherType,
+        intensity: Float,
+        wind: Float,
+        isNight: Boolean,
+        dayFactor: Float,
+        sunProgress: Float,
+        isPartlyCloudy: Boolean = false,
+        isDrizzle: Boolean = false
+    ) {
+        queueEvent {
+            renderer.updateWeatherConfig(
+                type, intensity, wind, isNight, dayFactor,
+                sunProgress, isPartlyCloudy, isDrizzle
+            )
+        }
+    }
+
+    fun triggerLightningFlash() {
+        queueEvent {
+            renderer.triggerLightningFlash()
+            requestRender()
+        }
+    }
+
+    fun triggerShootingStar() {
+        queueEvent {
+            renderer.triggerShootingStar()
+            requestRender()
         }
     }
 
@@ -439,7 +472,8 @@ class DynamicBackgroundView @JvmOverloads constructor(
         wmoCode: Int, windSpeed: Double, night: Boolean,
         precipitation: Double?, cloudCover: Int?, visibility: Double?,
         windUnit: String = "kmh", precipUnit: String = "mm",
-        dayFactor: Float = if (!night) 1.0f else 0.0f
+        dayFactor: Float = if (!night) 1.0f else 0.0f,
+        sunProgress: Float = 0.5f
     ) {
         val rawWind = windSpeed.toFloat()
         val windKmh = when (windUnit) {
@@ -451,6 +485,9 @@ class DynamicBackgroundView @JvmOverloads constructor(
         val calculatedIntensity = calculateWeatherIntensity(
             wmoCode, windSpeed, precipitation, cloudCover, visibility, windUnit, precipUnit
         )
+
+        val isPartlyCloudy = (wmoCode == 2)
+        val isDrizzle = wmoCode in intArrayOf(51, 53, 55, 56, 57)
 
         val type = when (wmoCode) {
             0, 1 -> WeatherType.CLEAR   // clear sky, mainly clear
@@ -465,7 +502,10 @@ class DynamicBackgroundView @JvmOverloads constructor(
         }
 
         queueEvent {
-            renderer.updateWeatherConfig(type, calculatedIntensity, windFactor, night, dayFactor)
+            renderer.updateWeatherConfig(
+                type, calculatedIntensity, windFactor, night, dayFactor,
+                sunProgress, isPartlyCloudy, isDrizzle
+            )
         }
     }
 
@@ -642,11 +682,17 @@ class DynamicBackgroundView @JvmOverloads constructor(
 
             when (state.type) {
                 WeatherType.RAIN, WeatherType.THUNDERSTORM -> {
+                    if (state.isDrizzle) {
+                        speedY = (18f + Random.nextFloat() * 10f) * (0.8f + state.intensity * 0.2f)
+                        size = 10f + Random.nextFloat() * 12f
+                        baseAlpha = 0.08f + Random.nextFloat() * 0.12f
+                    } else {
+                        speedY = (30f + Random.nextFloat() * 15f) * (0.8f + state.intensity * 0.2f)
+                        size = 20f + Random.nextFloat() * 30f
+                        baseAlpha = 0.15f + Random.nextFloat() * 0.3f
+                    }
                     x = Random.nextFloat() * (w + windOffset * 2) - windOffset
                     y = -Random.nextFloat() * h * 0.5f
-                    speedY = (30f + Random.nextFloat() * 15f) * (0.8f + state.intensity * 0.2f)
-                    size = 20f + Random.nextFloat() * 30f
-                    baseAlpha = 0.15f + Random.nextFloat() * 0.3f
                     alpha = baseAlpha
                     r = 0.8f; g = 0.9f
                 }
@@ -686,6 +732,12 @@ class DynamicBackgroundView @JvmOverloads constructor(
                         baseAlpha = Random.nextFloat()
                         alpha = baseAlpha; angle = Random.nextFloat() * 360f
                         alphaSpeed = 0.02f + Random.nextFloat() * 0.03f
+                        val starType = Random.nextFloat()
+                        when {
+                            starType < 0.25f -> { r = 0.80f; g = 0.88f; b = 1.0f }
+                            starType < 0.50f -> { r = 1.0f; g = 0.92f; b = 0.78f }
+                            else -> { r = 0.98f; g = 0.98f; b = 1.0f }
+                        }
                     } else {
                         x = Random.nextFloat() * w; y = Random.nextFloat() * h
                         speedX = (Random.nextFloat() - 0.5f) * 0.4f
@@ -824,6 +876,9 @@ class DynamicBackgroundView @JvmOverloads constructor(
             var targetWindFactor = 0f
             var isNight = false
             var dayFactor = 0.5f
+            var sunProgress = 0.5f
+            var isPartlyCloudy = false
+            var isDrizzle = false
             var particles = Array(maxParticles) { Particle() }
         }
 
@@ -858,8 +913,20 @@ class DynamicBackgroundView @JvmOverloads constructor(
 
         private var lightningAlpha = 0f
         private var nextLightningDelaySec = 2.5f + Random.nextFloat() * 6.67f
+        private var lightningCenterX = 0.5f
+        private var lightningCenterY = 0.2f
+        private var lightningRemainingPulses = 0
+        private var lightningPulseCooldownSec = 0f
         private var weatherTimeSec = 0f
         private var fogScrollX = 0f
+        private var shootingStarActive = false
+        private var shootingStarX = 0f
+        private var shootingStarY = 0f
+        private var shootingStarVx = 0f
+        private var shootingStarVy = 0f
+        private var shootingStarAge = 0f
+        private var shootingStarDuration = 0.7f
+        private var nextShootingStarDelaySec = 10f + Random.nextFloat() * 14f
 
         private var glassRainProgram = 0
         private var rainShowerProgram = 0
@@ -877,6 +944,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
 
         private var uTimeLoc = 0; private var uResLoc = 0; private var uTexLoc = 0; private var uHasTexLoc = 0
         private var uGlassFgTexLoc = 0; private var uGlassHasFgTexLoc = 0; private var uLightningLoc = 0
+        private var uGlassLightningCenterLoc = 0
         private var uIntensityLoc = 0; private var uGlassAspectLoc = 0; private var uGlassGlobalAlphaLoc = 0
         private var glassAPos = -1
 
@@ -891,11 +959,13 @@ class DynamicBackgroundView @JvmOverloads constructor(
         private var uFogIntensityLoc = 0; private var uFogNoiseTexLoc = 0; private var uCloudsNoiseTexLoc = 0
         private var uHasFogTexLoc = 0; private var uFogGlobalAlphaLoc = 0
         private var uFogIsCloudyLoc = 0; private var uFogWindOffsetLoc = 0
+        private var uFogDayFactorLoc = 0; private var uFogOverlayOnlyLoc = 0; private var uFogStormFactorLoc = 0
         private var fogAPos = -1
 
         private var uSunTimeLoc = 0; private var uSunResLoc = 0; private var uSunTexLoc = 0
         private var uSunHasTexLoc = 0; private var uSunFgTexLoc = 0; private var uSunHasFgTexLoc = 0
         private var uSunIntensityLoc = 0; private var uSunAspectLoc = 0; private var uSunGlobalAlphaLoc = 0
+        private var uSunProgressLoc = 0; private var uSunDayFactorLoc = 0
         private var sunAPos = -1
 
         private var fogTextureId = -1
@@ -1166,6 +1236,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
             uGlassHasFgTexLoc = GLES20.glGetUniformLocation(glassRainProgram, "u_hasForegroundTex")
             uIntensityLoc = GLES20.glGetUniformLocation(glassRainProgram, "u_intensity")
             uLightningLoc = GLES20.glGetUniformLocation(glassRainProgram, "u_lightningAlpha")
+            uGlassLightningCenterLoc = GLES20.glGetUniformLocation(glassRainProgram, "u_lightningCenter")
             uGlassAspectLoc = GLES20.glGetUniformLocation(glassRainProgram, "u_screenAspectRatio")
             uGlassGlobalAlphaLoc = GLES20.glGetUniformLocation(glassRainProgram, "u_globalAlpha")
             uGlassWindFactorLoc = GLES20.glGetUniformLocation(glassRainProgram, "u_windFactor")
@@ -1214,6 +1285,9 @@ class DynamicBackgroundView @JvmOverloads constructor(
             uFogGlobalAlphaLoc = GLES20.glGetUniformLocation(fogProgram, "u_globalAlpha")
             uFogIsCloudyLoc = GLES20.glGetUniformLocation(fogProgram, "u_isCloudy")
             uFogWindOffsetLoc = GLES20.glGetUniformLocation(fogProgram, "u_windOffset")
+            uFogDayFactorLoc = GLES20.glGetUniformLocation(fogProgram, "u_dayFactor")
+            uFogOverlayOnlyLoc = GLES20.glGetUniformLocation(fogProgram, "u_overlayOnly")
+            uFogStormFactorLoc = GLES20.glGetUniformLocation(fogProgram, "u_stormFactor")
             fogAPos = GLES20.glGetAttribLocation(fogProgram, "a_Position")
 
             // --- SUN (CLEAR DAY) ---
@@ -1227,6 +1301,8 @@ class DynamicBackgroundView @JvmOverloads constructor(
             uSunIntensityLoc = GLES20.glGetUniformLocation(sunProgram, "u_intensity")
             uSunAspectLoc = GLES20.glGetUniformLocation(sunProgram, "u_screenAspectRatio")
             uSunGlobalAlphaLoc = GLES20.glGetUniformLocation(sunProgram, "u_globalAlpha")
+            uSunProgressLoc = GLES20.glGetUniformLocation(sunProgram, "u_sunProgress")
+            uSunDayFactorLoc = GLES20.glGetUniformLocation(sunProgram, "u_dayFactor")
             sunAPos = GLES20.glGetAttribLocation(sunProgram, "a_Position")
 
             // --- Upscale Screen Shader ---
@@ -1752,8 +1828,16 @@ class DynamicBackgroundView @JvmOverloads constructor(
             if (alpha <= 0.001f) return
 
             when (state.type) {
-                WeatherType.RAIN, WeatherType.THUNDERSTORM -> {
+                WeatherType.RAIN -> {
+                    val showerIntensity = if (state.isDrizzle) state.intensity * 0.35f else state.intensity
+                    val glassIntensity = if (state.isDrizzle) state.intensity * 0.55f else state.intensity
+                    drawRainShower(showerIntensity, state.windFactor, alpha, backgroundTexId, w, h)
+                    updateAndDrawParticles(state, alpha, w, h, dimensionsChanged, dt)
+                    drawGlassRain(glassIntensity, state.windFactor, alpha, backgroundTexId, w, h)
+                }
+                WeatherType.THUNDERSTORM -> {
                     drawRainShower(state.intensity, state.windFactor, alpha, backgroundTexId, w, h)
+                    drawFogLayer(state.intensity * 0.8f, alpha * 0.65f, true, backgroundTexId, w, h, state.dayFactor, overlayOnly = true, stormFactor = 1.0f)
                     updateAndDrawParticles(state, alpha, w, h, dimensionsChanged, dt)
                     drawGlassRain(state.intensity, state.windFactor, alpha, backgroundTexId, w, h)
                 }
@@ -1774,12 +1858,18 @@ class DynamicBackgroundView @JvmOverloads constructor(
                     val nightAlpha = alpha * (1.0f - state.dayFactor)
 
                     if (sunAlpha > 0.005f) {
-                        drawSunLayer(state.intensity, sunAlpha, backgroundTexId, w, h)
+                        drawSunLayer(state.intensity, sunAlpha, backgroundTexId, w, h, state.sunProgress, state.dayFactor)
                     }
                     if (nightAlpha > 0.005f) {
                         drawClearBackground(nightAlpha, backgroundTexId, w, h)
                     }
+                    if (state.isPartlyCloudy) {
+                        drawFogLayer(state.intensity * 0.45f, alpha * 0.7f, true, backgroundTexId, w, h, state.dayFactor, overlayOnly = true, stormFactor = 0f)
+                    }
                     updateAndDrawParticles(state, alpha, w, h, dimensionsChanged, dt)
+                    if (state.isNight && state.dayFactor < 0.25f) {
+                        updateAndDrawShootingStar(state, alpha, w, h, dt)
+                    }
                 }
                 else -> {}
             }
@@ -1809,6 +1899,9 @@ class DynamicBackgroundView @JvmOverloads constructor(
             GLES20.glUniform1f(uFogGlobalAlphaLoc, alpha)
             GLES20.glUniform1f(uFogIsCloudyLoc, 0f)
             GLES20.glUniform1f(uFogWindOffsetLoc, 0f)
+            GLES20.glUniform1f(uFogDayFactorLoc, 1.0f)
+            GLES20.glUniform1i(uFogOverlayOnlyLoc, 0)
+            GLES20.glUniform1f(uFogStormFactorLoc, 0f)
 
             bindBaseTextures(uFogTexLoc, uFogHasTexLoc, uFogFgTexLoc, uFogHasFgTexLoc, backgroundTexId)
             GLES20.glUniform1i(uHasFogTexLoc, 0)
@@ -1820,7 +1913,15 @@ class DynamicBackgroundView @JvmOverloads constructor(
             GLES20.glDisableVertexAttribArray(fogAPos)
         }
 
-        private fun drawSunLayer(intensityMult: Float, alpha: Float, backgroundTexId: Int, w: Int, h: Int) {
+        private fun drawSunLayer(
+            intensityMult: Float,
+            alpha: Float,
+            backgroundTexId: Int,
+            w: Int,
+            h: Int,
+            sunProgress: Float = 0.5f,
+            dayFactor: Float = 1.0f
+        ) {
             if (sunProgram == 0) return
             GLES20.glUseProgram(sunProgram)
 
@@ -1829,6 +1930,8 @@ class DynamicBackgroundView @JvmOverloads constructor(
             GLES20.glUniform1f(uSunIntensityLoc, (intensityMult * 0.8f).coerceIn(0f, 1f))
             GLES20.glUniform1f(uSunAspectLoc, w.toFloat() / h.toFloat())
             GLES20.glUniform1f(uSunGlobalAlphaLoc, alpha)
+            GLES20.glUniform1f(uSunProgressLoc, sunProgress.coerceIn(0f, 1f))
+            GLES20.glUniform1f(uSunDayFactorLoc, dayFactor.coerceIn(0f, 1f))
 
             bindBaseTextures(uSunTexLoc, uSunHasTexLoc, uSunFgTexLoc, uSunHasFgTexLoc, backgroundTexId)
 
@@ -1839,7 +1942,17 @@ class DynamicBackgroundView @JvmOverloads constructor(
             GLES20.glDisableVertexAttribArray(sunAPos)
         }
 
-        private fun drawFogLayer(intensityMult: Float, alpha: Float, isCloudy: Boolean, backgroundTexId: Int, w: Int, h: Int, dayFactor: Float = 0.5f) {
+        private fun drawFogLayer(
+            intensityMult: Float,
+            alpha: Float,
+            isCloudy: Boolean,
+            backgroundTexId: Int,
+            w: Int,
+            h: Int,
+            dayFactor: Float = 0.5f,
+            overlayOnly: Boolean = false,
+            stormFactor: Float = 0f
+        ) {
             if (fogProgram == 0) return
             GLES20.glUseProgram(fogProgram)
 
@@ -1850,8 +1963,11 @@ class DynamicBackgroundView @JvmOverloads constructor(
             GLES20.glUniform1f(uFogGlobalAlphaLoc, alpha)
             GLES20.glUniform1f(uFogIsCloudyLoc, if (isCloudy) 1.0f else 0.0f)
             GLES20.glUniform1f(uFogWindOffsetLoc, fogScrollX)
+            GLES20.glUniform1f(uFogDayFactorLoc, dayFactor.coerceIn(0f, 1f))
+            GLES20.glUniform1i(uFogOverlayOnlyLoc, if (overlayOnly) 1 else 0)
+            GLES20.glUniform1f(uFogStormFactorLoc, stormFactor.coerceIn(0f, 1f))
 
-            bindBaseTextures(uFogTexLoc, uFogHasTexLoc, uFogFgTexLoc, uFogHasFgTexLoc, backgroundTexId)
+            bindBaseTextures(uFogTexLoc, uFogHasTexLoc, uFogFgTexLoc, uFogHasFgTexLoc, if (overlayOnly) -1 else backgroundTexId)
 
             if (fogTextureId != -1 && cloudsTextureId != -1) {
                 GLES20.glUniform1i(uHasFogTexLoc, 1)
@@ -1903,6 +2019,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
             GLES20.glUniform1f(uIntensityLoc, intensityMult.coerceIn(0f, 1.6f))
             GLES20.glUniform2f(uResLoc, w.toFloat(), h.toFloat())
             GLES20.glUniform1f(uLightningLoc, lightningAlpha)
+            GLES20.glUniform2f(uGlassLightningCenterLoc, lightningCenterX, lightningCenterY)
             GLES20.glUniform1f(uGlassGlobalAlphaLoc, alpha)
             GLES20.glUniform1f(uGlassWindFactorLoc, windFactor)
 
@@ -2100,12 +2217,91 @@ class DynamicBackgroundView @JvmOverloads constructor(
         }
 
         private fun updateLightning(dt: Float) {
-            if (nextLightningDelaySec > 0f) {
+            if (lightningRemainingPulses > 0) {
+                lightningPulseCooldownSec -= dt
+                if (lightningPulseCooldownSec <= 0f) {
+                    lightningAlpha = if (lightningRemainingPulses == 1) {
+                        0.32f + Random.nextFloat() * 0.22f
+                    } else {
+                        0.16f + Random.nextFloat() * 0.14f
+                    }
+                    lightningRemainingPulses--
+                    if (lightningRemainingPulses > 0) {
+                        lightningPulseCooldownSec = 0.06f + Random.nextFloat() * 0.10f
+                    } else {
+                        nextLightningDelaySec = 3.0f + Random.nextFloat() * 6.0f
+                    }
+                }
+            } else if (nextLightningDelaySec > 0f) {
                 nextLightningDelaySec -= dt
             } else {
-                lightningAlpha = 0.15f + Random.nextFloat() * 0.20f
-                nextLightningDelaySec = 2.5f + Random.nextFloat() * 6.67f
+                lightningCenterX = 0.15f + Random.nextFloat() * 0.70f
+                lightningCenterY = 0.08f + Random.nextFloat() * 0.30f
+                lightningRemainingPulses = 1 + Random.nextInt(3)
+                lightningPulseCooldownSec = 0f
             }
+        }
+
+        fun triggerLightningFlash() {
+            lightningCenterX = 0.15f + Random.nextFloat() * 0.70f
+            lightningCenterY = 0.08f + Random.nextFloat() * 0.30f
+            lightningAlpha = 0.45f
+            lightningRemainingPulses = 2
+            lightningPulseCooldownSec = 0.08f
+        }
+
+        fun triggerShootingStar() {
+            if (lastWeatherW <= 0 || lastWeatherH <= 0) return
+            shootingStarActive = true
+            shootingStarAge = 0f
+            shootingStarDuration = 0.65f
+            val fromLeft = Random.nextBoolean()
+            shootingStarX = if (fromLeft) lastWeatherW * (0.1f + Random.nextFloat() * 0.4f) else lastWeatherW * (0.5f + Random.nextFloat() * 0.4f)
+            shootingStarY = lastWeatherH * (0.05f + Random.nextFloat() * 0.25f)
+            val speedX = (0.45f + Random.nextFloat() * 0.35f) * lastWeatherW
+            shootingStarVx = if (fromLeft) speedX else -speedX
+            shootingStarVy = (0.22f + Random.nextFloat() * 0.20f) * lastWeatherH
+        }
+
+        private fun updateAndDrawShootingStar(state: WeatherState, alpha: Float, w: Int, h: Int, dt: Float) {
+            if (w <= 0 || h <= 0) return
+            if (!shootingStarActive) {
+                nextShootingStarDelaySec -= dt
+                if (nextShootingStarDelaySec <= 0f) {
+                    shootingStarActive = true
+                    shootingStarAge = 0f
+                    shootingStarDuration = 0.55f + Random.nextFloat() * 0.35f
+                    val fromLeft = Random.nextBoolean()
+                    shootingStarX = if (fromLeft) w * (0.1f + Random.nextFloat() * 0.4f) else w * (0.5f + Random.nextFloat() * 0.4f)
+                    shootingStarY = h * (0.05f + Random.nextFloat() * 0.25f)
+                    val speedX = (0.45f + Random.nextFloat() * 0.35f) * w
+                    shootingStarVx = if (fromLeft) speedX else -speedX
+                    shootingStarVy = (0.22f + Random.nextFloat() * 0.20f) * h
+                }
+                return
+            }
+
+            shootingStarAge += dt
+            val progress = shootingStarAge / shootingStarDuration
+            if (progress >= 1f) {
+                shootingStarActive = false
+                nextShootingStarDelaySec = 10f + Random.nextFloat() * 14f
+                return
+            }
+
+            shootingStarX += shootingStarVx * dt
+            shootingStarY += shootingStarVy * dt
+
+            val fade = sin(progress * Math.PI).toFloat().coerceIn(0f, 1f)
+            val tailFactor = 0.14f
+            val tailX = shootingStarX - shootingStarVx * tailFactor
+            val tailY = shootingStarY - shootingStarVy * tailFactor
+            val headAlpha = fade * 0.85f * alpha * (1f - state.dayFactor).coerceIn(0f, 1f)
+
+            lineDataBuffer.position(0)
+            lineDataBuffer.put(shootingStarX).put(shootingStarY).put(0.95f).put(0.97f).put(1.0f).put(headAlpha)
+            lineDataBuffer.put(tailX).put(tailY).put(0.75f).put(0.85f).put(1.0f).put(0f)
+            renderLines(1, 1f, w, h)
         }
 
         private fun getActiveLimit(state: WeatherState): Int {
@@ -2113,6 +2309,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 WeatherType.FOG -> (15 + (25 * state.intensity)).toInt().coerceIn(10, 40)
                 WeatherType.CLOUDY -> (15 + (25 * state.intensity)).toInt().coerceIn(10, 40)
                 WeatherType.CLEAR -> if (state.isNight) (50 + (200 * state.intensity)).toInt().coerceIn(50, 300) else (10 + (20 * state.intensity)).toInt().coerceIn(10, 35)
+                WeatherType.RAIN -> if (state.isDrizzle) (maxParticles * state.intensity * 0.35f).toInt().coerceIn(0, maxParticles) else (maxParticles * state.intensity).toInt().coerceIn(0, maxParticles)
                 else -> (maxParticles * state.intensity).toInt().coerceIn(0, maxParticles)
             }
         }
@@ -2209,13 +2406,22 @@ class DynamicBackgroundView @JvmOverloads constructor(
             intens: Float,
             wind: Float,
             night: Boolean,
-            dayFactor: Float = if (!night) 1.0f else 0.0f
+            dayFactor: Float = if (!night) 1.0f else 0.0f,
+            sunProgress: Float = 0.5f,
+            isPartlyCloudy: Boolean = false,
+            isDrizzle: Boolean = false
         ) {
             val targetDayFactor = dayFactor.coerceIn(0f, 1f)
-            if (currentState.type == type && currentState.isNight == night && kotlin.math.abs(currentState.dayFactor - targetDayFactor) < 0.01f) {
+            val targetSunProgress = sunProgress.coerceIn(0f, 1f)
+            if (currentState.type == type &&
+                currentState.isNight == night &&
+                currentState.isPartlyCloudy == isPartlyCloudy &&
+                currentState.isDrizzle == isDrizzle
+            ) {
                 currentState.targetIntensity = intens
                 currentState.targetWindFactor = wind
                 currentState.dayFactor = targetDayFactor
+                currentState.sunProgress = targetSunProgress
                 if (currentState.type != WeatherType.NONE) {
                     renderMode = RENDERMODE_CONTINUOUSLY
                 }
@@ -2230,6 +2436,9 @@ class DynamicBackgroundView @JvmOverloads constructor(
             previousState.targetWindFactor = currentState.windFactor
             previousState.isNight = currentState.isNight
             previousState.dayFactor = currentState.dayFactor
+            previousState.sunProgress = currentState.sunProgress
+            previousState.isPartlyCloudy = currentState.isPartlyCloudy
+            previousState.isDrizzle = currentState.isDrizzle
 
             val tempParticles = previousState.particles
             previousState.particles = currentState.particles
@@ -2242,6 +2451,9 @@ class DynamicBackgroundView @JvmOverloads constructor(
             currentState.targetWindFactor = wind
             currentState.isNight = night
             currentState.dayFactor = targetDayFactor
+            currentState.sunProgress = targetSunProgress
+            currentState.isPartlyCloudy = isPartlyCloudy
+            currentState.isDrizzle = isDrizzle
 
             currentState.particles.forEach { it.active = false }
 
@@ -3015,7 +3227,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 return addFlareCircle(uvd, sunPos, distScale, size, chroAb, 0.35);
             }
 
-            vec3 addFlare(vec3 color, vec2 uv, vec2 sunPos, float intensity, float time) {
+            vec3 addFlare(vec3 color, vec2 uv, vec2 sunPos, float intensity, float time, vec3 raysTint) {
                 vec3 ret = vec3(0.0);
                 ret += vec3(0.7) * addFlareCircleSimple(uv, sunPos, -0.1, 0.1, 0.04);
                 ret += vec3(0.64) * addFlareCircleSimple(uv, sunPos, 0.05, 0.035, 0.04);
@@ -3023,7 +3235,8 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 ret += vec3(0.34) * addFlareRing(uv, sunPos, -0.35, 0.4, 0.02, 0.16);
                 ret += vec3(0.52) * addFlareDistorted(uv, sunPos, -0.4, 0.3, 0.08);
                 ret += vec3(0.57) * addFlareDistorted(uv, sunPos, 0.4, 0.15, 0.06);
-                return mix(color.rgb, vec3(1.0, 0.95, 0.88), intensity * ret);
+                vec3 flareColor = mix(raysTint, vec3(1.0, 0.96, 0.90), 0.35);
+                return mix(color.rgb, flareColor, intensity * ret);
             }
 
             float calculateRay(float angle, float time) {
@@ -3043,11 +3256,11 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 return intensity * sunGlow * (rays * 0.4 + 2.0 + 2.0 * length(uv));
             }
 
-            vec3 addGodRays(vec3 background, vec2 fragCoord, vec2 uv, vec2 sunPos, float phase, float frequency, float timeSpeed, float time, float intensity) {
+            vec3 addGodRays(vec3 background, vec2 fragCoord, vec2 uv, vec2 sunPos, float phase, float frequency, float timeSpeed, float time, float intensity, vec3 raysTint) {
                 float rays = godRays(uv, sunPos, phase, frequency, timeSpeed * time, intensity);
                 rays -= triangleNoise(fragCoord.xy) * 0.025;
                 rays = clamp(rays, 0.0, 1.0);
-                vec3 raysColor = mix(godRaysColor, min(godRaysColor + 0.5, vec3(1.0)), smoothstep(0.15, 0.6, rays));
+                vec3 raysColor = mix(raysTint, min(raysTint + 0.5, vec3(1.0)), smoothstep(0.15, 0.6, rays));
                 return mix(background.rgb, raysColor, smoothstep(0.1, 1.0, rays));
             }
 
@@ -3068,6 +3281,8 @@ class DynamicBackgroundView @JvmOverloads constructor(
             uniform float     u_globalAlpha;
             uniform vec2      u_screenSize;
             uniform float     u_screenAspectRatio;
+            uniform float     u_sunProgress;
+            uniform float     u_dayFactor;
 
             void main() {
                 vec2 fragCoord = gl_FragCoord.xy;
@@ -3077,9 +3292,15 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 vec2 centeredUv = uv - vec2(0.5, 0.5);
                 centeredUv.y /= u_screenAspectRatio;
 
+                float sp = clamp(u_sunProgress, 0.0, 1.0);
+                float sunArc = sin(sp * PI);
+                vec2 dynamicSunCenter = vec2(mix(-0.62, 0.62, sp), mix(-0.38, -0.84, sunArc));
+                float warmth = smoothstep(0.15, 0.85, sunArc * (0.4 + 0.6 * clamp(u_dayFactor, 0.0, 1.0)));
+                vec3 dynamicRaysColor = mix(vec3(1.0, 0.66, 0.38), vec3(1.0, 0.94, 0.84), warmth);
+
                 vec2 sunVariation = vec2(0.1 * sin(u_time * 0.3), 0.14 * cos(u_time * 0.5));
-                sunVariation += 0.1 * (0.5 * sin(u_time * 0.456) + 0.5) * sunCenter / vec2(1.0, u_screenAspectRatio);
-                vec2 sunPos = sunVariation + sunCenter / vec2(1.0, u_screenAspectRatio);
+                sunVariation += 0.1 * (0.5 * sin(u_time * 0.456) + 0.5) * dynamicSunCenter / vec2(1.0, u_screenAspectRatio);
+                vec2 sunPos = sunVariation + dynamicSunCenter / vec2(1.0, u_screenAspectRatio);
 
                 vec2 texUv = vec2(gl_FragCoord.x / u_screenSize.x, gl_FragCoord.y / u_screenSize.y);
                 vec4 baseColor = vec4(0.0);
@@ -3113,8 +3334,8 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 baseColor.rgb = mix(baseColor.rgb, shadowColor, u_intensity * shadowBlend * shadowsMask);
                 baseColor.rgb = mix(baseColor.rgb, highlightColor, u_intensity * highlightBlend * highlightsMask);
 
-                baseColor.rgb = addGodRays(baseColor.rgb, fragCoord.xy, centeredUv, sunPos, 10.0, 1.1, 0.9, u_time, u_intensity * 0.45);
-                baseColor.rgb = addFlare(baseColor.rgb, centeredUv, sunPos, (0.2 + 0.4 * brightnessSunray) * u_intensity, u_time);
+                baseColor.rgb = addGodRays(baseColor.rgb, fragCoord.xy, centeredUv, sunPos, 10.0, 1.1, 0.9, u_time, u_intensity * 0.45, dynamicRaysColor);
+                baseColor.rgb = addFlare(baseColor.rgb, centeredUv, sunPos, (0.2 + 0.4 * brightnessSunray) * u_intensity, u_time, dynamicRaysColor);
 
                 gl_FragColor = baseColor * u_globalAlpha;
             }
@@ -3134,6 +3355,9 @@ class DynamicBackgroundView @JvmOverloads constructor(
             uniform vec2      u_screenSize;
             uniform float     u_isCloudy;
             uniform float     u_windOffset;
+            uniform float     u_dayFactor;
+            uniform int       u_overlayOnly;
+            uniform float     u_stormFactor;
 
             void main() {
                 vec2 uv = gl_FragCoord.xy / u_screenSize;
@@ -3141,7 +3365,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 vec2 texUv = vec2(gl_FragCoord.x / u_screenSize.x, gl_FragCoord.y / u_screenSize.y);
 
                 vec4 baseColor = vec4(0.0);
-                if (u_hasTexture == 1) {
+                if (u_overlayOnly == 0 && u_hasTexture == 1) {
                     baseColor = texture2D(u_texture, texUv);
                     baseColor.rgb *= baseColor.a; 
                 }
@@ -3169,10 +3393,25 @@ class DynamicBackgroundView @JvmOverloads constructor(
 
                 float baseFogAlpha = mix(0.15, 0.05, u_isCloudy) * u_intensity;
                 float farFogAlpha = clamp((baseFogAlpha + dynamicFogAlpha) * heightMask, 0.0, 1.0);
-                
-                vec3 layerColor = mix(vec3(0.95), vec3(0.90), u_isCloudy);
-                
+
+                float df = clamp(u_dayFactor, 0.0, 1.0);
+                vec3 nightColor = mix(vec3(0.22, 0.27, 0.36), vec3(0.16, 0.20, 0.30), u_isCloudy);
+                vec3 dayColor = mix(vec3(0.95), vec3(0.88, 0.90, 0.93), u_isCloudy);
+                vec3 layerColor = mix(nightColor, dayColor, smoothstep(0.05, 0.80, df));
+                float twilight = smoothstep(0.0, 0.35, df) * (1.0 - smoothstep(0.35, 0.78, df));
+                layerColor = mix(layerColor, vec3(0.88, 0.66, 0.56), twilight * 0.45);
+                layerColor = mix(layerColor, vec3(0.10, 0.13, 0.19), clamp(u_stormFactor, 0.0, 1.0) * 0.85);
+
                 vec4 farFogLayer = vec4(layerColor * farFogAlpha, farFogAlpha);
+                float nearFogAlpha = clamp(dynamicFogAlpha * 0.3 * heightMask, 0.0, 1.0);
+                vec4 nearFogLayer = vec4(layerColor * nearFogAlpha, nearFogAlpha);
+
+                if (u_overlayOnly == 1) {
+                    vec4 overlay = nearFogLayer + farFogLayer * (1.0 - nearFogLayer.a);
+                    gl_FragColor = overlay * u_globalAlpha;
+                    return;
+                }
+
                 baseColor = farFogLayer + baseColor * (1.0 - farFogLayer.a);
 
                 if (u_hasForegroundTex == 1) {
@@ -3181,9 +3420,6 @@ class DynamicBackgroundView @JvmOverloads constructor(
                     baseColor = fgColor + baseColor * (1.0 - fgColor.a);
                 }
 
-                float nearFogAlpha = clamp(dynamicFogAlpha * 0.3 * heightMask, 0.0, 1.0);
-                vec4 nearFogLayer = vec4(layerColor * nearFogAlpha, nearFogAlpha);
-                
                 gl_FragColor = (nearFogLayer + baseColor * (1.0 - nearFogLayer.a)) * u_globalAlpha;
             }
         """
@@ -3353,6 +3589,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
             uniform vec2      u_screenSize;
             uniform float     u_screenAspectRatio;
             uniform float     u_lightningAlpha;
+            uniform vec2      u_lightningCenter;
 
             void main() {
                 vec2 fragCoord = gl_FragCoord.xy;
@@ -3415,7 +3652,11 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 vec4 shLayer = vec4(contactShadowColor * shAlpha, shAlpha);
                 baseColor = shLayer + baseColor * (1.0 - shLayer.a);
 
-                vec4 lgLayer = vec4(vec3(1.0) * u_lightningAlpha, u_lightningAlpha);
+                vec2 lDiff = (uv - u_lightningCenter) * vec2(u_screenAspectRatio, 1.0);
+                float radial = exp(-length(lDiff) * 2.2);
+                float flashAlpha = clamp(u_lightningAlpha * (0.25 + 0.95 * radial), 0.0, 0.85);
+                vec3 flashColor = mix(vec3(0.75, 0.84, 1.0), vec3(0.96, 0.98, 1.0), radial);
+                vec4 lgLayer = vec4(flashColor * flashAlpha, flashAlpha);
                 baseColor = lgLayer + baseColor * (1.0 - lgLayer.a);
 
                 gl_FragColor = baseColor * u_globalAlpha;

@@ -105,5 +105,45 @@ open class DayTimeGetter(private val context: Context, private val locationManag
             else -> 0f
         }.coerceIn(0f, 1f)
     }
+
+    fun getSunProgress(targetTime: Date = Date()): Float {
+        val sunrise = sunriseTime ?: run { setDefault(); sunriseTime!! }
+        val solarNoon = solarNoonTime ?: run { setDefault(); solarNoonTime!! }
+        val sunset = sunsetTime ?: run { setDefault(); sunsetTime!! }
+
+        fun timeToMsOfDay(date: Date): Long {
+            val cal = Calendar.getInstance().apply { time = date }
+            return ((cal.get(Calendar.HOUR_OF_DAY) * 3600 + cal.get(Calendar.MINUTE) * 60 + cal.get(Calendar.SECOND)) * 1000L + cal.get(Calendar.MILLISECOND))
+        }
+
+        return computeSunProgress(
+            timeToMsOfDay(targetTime),
+            timeToMsOfDay(sunrise),
+            timeToMsOfDay(solarNoon),
+            timeToMsOfDay(sunset)
+        )
+    }
+
+    companion object {
+        internal fun computeSunProgress(
+            nowMs: Long,
+            sunriseMs: Long,
+            noonMs: Long,
+            sunsetMs: Long
+        ): Float {
+            return when {
+                nowMs <= sunriseMs -> 0f
+                nowMs < noonMs -> {
+                    val progress = (nowMs - sunriseMs).toFloat() / (noonMs - sunriseMs).coerceAtLeast(1L)
+                    0.5f * progress
+                }
+                nowMs < sunsetMs -> {
+                    val progress = (nowMs - noonMs).toFloat() / (sunsetMs - noonMs).coerceAtLeast(1L)
+                    0.5f + 0.5f * progress
+                }
+                else -> 1f
+            }.coerceIn(0f, 1f)
+        }
+    }
 }
 

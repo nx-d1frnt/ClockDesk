@@ -1,5 +1,7 @@
 package com.nxd1frnt.clockdesk2.background
 
+import com.nxd1frnt.clockdesk2.daytimegetter.DayTimeGetter
+import com.nxd1frnt.clockdesk2.ui.WeatherTimeSimulatorOverlay
 import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -51,5 +53,45 @@ class WeatherSimulationTest {
 
         val positiveWrap = DynamicBackgroundView.advanceFogScroll(99.9999f, 0.1f, 4.0f)
         assertTrue(positiveWrap >= 0f && positiveWrap < 1f)
+    }
+
+    @Test
+    fun computeSunProgress_interpolatesAcrossDayAndClampsAtBounds() {
+        val sunrise = 6L * 3600L * 1000L
+        val noon = 12L * 3600L * 1000L
+        val sunset = 18L * 3600L * 1000L
+
+        assertEquals(0f, DayTimeGetter.computeSunProgress(sunrise - 1000L, sunrise, noon, sunset), 0.0001f)
+        assertEquals(0f, DayTimeGetter.computeSunProgress(sunrise, sunrise, noon, sunset), 0.0001f)
+        assertEquals(0.25f, DayTimeGetter.computeSunProgress(9L * 3600L * 1000L, sunrise, noon, sunset), 0.0001f)
+        assertEquals(0.5f, DayTimeGetter.computeSunProgress(noon, sunrise, noon, sunset), 0.0001f)
+        assertEquals(0.75f, DayTimeGetter.computeSunProgress(15L * 3600L * 1000L, sunrise, noon, sunset), 0.0001f)
+        assertEquals(1f, DayTimeGetter.computeSunProgress(sunset, sunrise, noon, sunset), 0.0001f)
+        assertEquals(1f, DayTimeGetter.computeSunProgress(sunset + 1000L, sunrise, noon, sunset), 0.0001f)
+    }
+
+    @Test
+    fun advanceMinutesOfDay_advancesAndWrapsAtMidnight() {
+        val advanced = WeatherTimeSimulatorOverlay.advanceMinutesOfDay(100f, 1.0f, 360f)
+        assertEquals(106f, advanced, 0.001f)
+
+        val wrapped = WeatherTimeSimulatorOverlay.advanceMinutesOfDay(1438f, 1.0f, 360f)
+        assertEquals(4f, wrapped, 0.001f)
+    }
+
+    @Test
+    fun computePresetMinutes_resolvesSunTimesAndGoldenHour() {
+        val dawn = 330f
+        val sunrise = 360f
+        val noon = 720f
+        val sunset = 1080f
+        val dusk = 1110f
+
+        assertEquals(dawn, WeatherTimeSimulatorOverlay.computePresetMinutes(WeatherTimeSimulatorOverlay.TimePreset.DAWN, dawn, sunrise, noon, sunset, dusk), 0.01f)
+        assertEquals(sunrise, WeatherTimeSimulatorOverlay.computePresetMinutes(WeatherTimeSimulatorOverlay.TimePreset.SUNRISE, dawn, sunrise, noon, sunset, dusk), 0.01f)
+        assertEquals(noon, WeatherTimeSimulatorOverlay.computePresetMinutes(WeatherTimeSimulatorOverlay.TimePreset.NOON, dawn, sunrise, noon, sunset, dusk), 0.01f)
+        assertEquals(1050f, WeatherTimeSimulatorOverlay.computePresetMinutes(WeatherTimeSimulatorOverlay.TimePreset.GOLDEN, dawn, sunrise, noon, sunset, dusk), 0.01f)
+        assertEquals(sunset, WeatherTimeSimulatorOverlay.computePresetMinutes(WeatherTimeSimulatorOverlay.TimePreset.SUNSET, dawn, sunrise, noon, sunset, dusk), 0.01f)
+        assertEquals(1200f, WeatherTimeSimulatorOverlay.computePresetMinutes(WeatherTimeSimulatorOverlay.TimePreset.NIGHT, dawn, sunrise, noon, sunset, dusk), 0.01f)
     }
 }
