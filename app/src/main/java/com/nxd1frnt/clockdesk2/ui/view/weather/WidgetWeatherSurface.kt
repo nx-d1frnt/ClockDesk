@@ -1,11 +1,17 @@
 package com.nxd1frnt.clockdesk2.ui.view.weather
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.RectF
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import com.google.android.material.card.MaterialCardView
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.ui.view.ClockTextView
+import com.nxd1frnt.clockdesk2.ui.view.DateTextView
+import kotlin.math.abs
 
 /**
  * Screen-space surface descriptor (in [WidgetWeatherOverlayView] coordinates)
@@ -21,8 +27,131 @@ data class WidgetWeatherSurface(
     val supportsPrecipitation: Boolean,
     val isClockGlyph: Boolean,
     val alpha: Float,
-    val topContourY: FloatArray? = null
+    val topContourY: FloatArray? = null,
+    val snowScale: Float = 1f
 )
+
+/**
+ * Lightweight cached downscaled alpha-contour sampler for text/icon widgets
+ * such as Date and Weather.
+ */
+class ViewTopContourSampler {
+    private class Entry(
+        var lastKey: String = "",
+        var bitmap: Bitmap? = null,
+        var pixels: IntArray? = null,
+        var contour: FloatArray? = null
+    )
+
+    private val entries = HashMap<Int, Entry>()
+    private var isSampling = false
+
+    fun sample(view: View, cacheKey: String): FloatArray? {
+        if (view.width <= 0 || view.height <= 0 || !view.isShown || isSampling) return null
+        val entry = entries.getOrPut(view.id) { Entry() }
+        if (entry.lastKey == cacheKey && entry.contour != null) {
+            return entry.contour
+        }
+
+        val bw = (view.width * 0.60f).toInt().coerceIn(32, 220)
+        val bh = (view.height * 0.50f).toInt().coerceIn(20, 100)
+
+        var bmp = entry.bitmap
+        if (bmp == null || bmp.width != bw || bmp.height != bh || bmp.isRecycled) {
+            bmp?.recycle()
+            bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+            entry.bitmap = bmp
+        } else {
+            bmp.eraseColor(Color.TRANSPARENT)
+        }
+
+        isSampling = true
+        try {
+            val c = Canvas(bmp)
+            c.scale(bw / view.width.toFloat(), bh / view.height.toFloat())
+            drawContentWithoutBackground(view, c)
+        } finally {
+            isSampling = false
+        }
+
+        val needed = bw * bh
+        var pixels = entry.pixels
+        if (pixels == null || pixels.size != needed) {
+            pixels = IntArray(needed)
+            entry.pixels = pixels
+        }
+        bmp.getPixels(pixels, 0, bw, 0, 0, bw, bh)
+
+        val rawY = FloatArray(bw)
+        val scaleY = view.height.toFloat() / bh
+        for (x in 0 until bw) {
+            var found = Float.NaN
+            for (y in 0 until bh) {
+                val alpha = (pixels[y * bw + x] ushr 24) and 0xFF
+                if (alpha >= 64) {
+                    found = y * scaleY
+                    break
+                }
+            }
+            rawY[x] = found
+        }
+
+        val jumpLimit = minOf(view.height * 0.08f, 3.5f * view.resources.displayMetrics.density)
+        val smoothed = FloatArray(bw)
+        for (x in 0 until bw) {
+            val cur = rawY[x]
+            if (cur.isNaN()) {
+                smoothed[x] = Float.NaN
+                continue
+            }
+            val left = if (x > 0) rawY[x - 1] else Float.NaN
+            val right = if (x + 1 < bw) rawY[x + 1] else Float.NaN
+            if (!left.isNaN() && !right.isNaN() &&
+                abs(left - cur) <= jumpLimit &&
+                abs(right - cur) <= jumpLimit
+            ) {
+                smoothed[x] = (left + cur * 2f + right) * 0.25f
+            } else {
+                smoothed[x] = cur
+            }
+        }
+
+        entry.lastKey = cacheKey
+        entry.contour = smoothed
+        return smoothed
+    }
+
+    private fun drawContentWithoutBackground(view: View, canvas: Canvas) {
+        when {
+            view is TextView && view.layout != null -> {
+                view.paint.color = view.currentTextColor
+                canvas.save()
+                canvas.translate(view.totalPaddingLeft.toFloat(), view.totalPaddingTop.toFloat())
+                view.layout.draw(canvas)
+                canvas.restore()
+            }
+            view is ViewGroup -> {
+                for (i in 0 until view.childCount) {
+                    val child = view.getChildAt(i)
+                    if (!child.isShown || child.width <= 0 || child.height <= 0) continue
+                    canvas.save()
+                    canvas.translate(child.left.toFloat(), child.top.toFloat())
+                    drawContentWithoutBackground(child, canvas)
+                    canvas.restore()
+                }
+            }
+            else -> view.draw(canvas)
+        }
+    }
+
+    fun clear() {
+        for (entry in entries.values) {
+            entry.bitmap?.recycle()
+            entry.bitmap = null
+        }
+        entries.clear()
+    }
+}
 
 /**
  * Collects active widget surfaces relative to [WidgetWeatherOverlayView] without per-frame
@@ -36,7 +165,13 @@ class WidgetWeatherSurfaceCollector {
     private val overlayScale = FloatArray(2)
     private val targetScale = FloatArray(2)
     private val tmpRect = RectF()
-    private var mappedClockContour: FloatArray? = null
+    private val mappedContours = HashMap<Int, FloatArray>()
+    private val contourSampler = ViewTopContourSampler()
+
+    fun clear() {
+        mappedContours.clear()
+        contourSampler.clear()
+    }
 
     private fun computeWindowScale(view: View, out: FloatArray) {
         var sx = 1f
@@ -49,6 +184,23 @@ class WidgetWeatherSurfaceCollector {
         }
         out[0] = sx.coerceAtLeast(0.01f)
         out[1] = sy.coerceAtLeast(0.01f)
+    }
+
+    private fun mapContourToOverlay(view: View, src: FloatArray, overlayScaleY: Float): FloatArray {
+        view.getLocationInWindow(viewLoc)
+        computeWindowScale(view, targetScale)
+        val baseY = (viewLoc[1] - overlayLoc[1]) / overlayScaleY
+        val relScaleY = targetScale[1] / overlayScaleY
+        var dst = mappedContours[view.id]
+        if (dst == null || dst.size != src.size) {
+            dst = FloatArray(src.size)
+            mappedContours[view.id] = dst
+        }
+        for (k in src.indices) {
+            val ly = src[k]
+            dst[k] = if (ly.isNaN()) Float.NaN else baseY + ly * relScaleY
+        }
+        return dst
     }
 
     fun collect(
@@ -75,20 +227,7 @@ class WidgetWeatherSurfaceCollector {
                 view is ClockTextView -> {
                     val profile = view.getWeatherTopContour()
                     if (profile != null) {
-                        view.getLocationInWindow(viewLoc)
-                        computeWindowScale(view, targetScale)
-                        val baseY = (viewLoc[1] - overlayLoc[1]) / overlayScaleY
-                        val relScaleY = targetScale[1] / overlayScaleY
-                        val src = profile.topY
-                        var dst = mappedClockContour
-                        if (dst == null || dst.size != src.size) {
-                            dst = FloatArray(src.size)
-                            mappedClockContour = dst
-                        }
-                        for (k in src.indices) {
-                            val ly = src[k]
-                            dst[k] = if (ly.isNaN()) Float.NaN else baseY + ly * relScaleY
-                        }
+                        val dst = mapContourToOverlay(view, profile.topY, overlayScaleY)
                         addFullView(
                             out = out,
                             id = "clock_${view.id}",
@@ -101,7 +240,8 @@ class WidgetWeatherSurfaceCollector {
                             overlayH = overlayH,
                             overlayScaleX = overlayScaleX,
                             overlayScaleY = overlayScaleY,
-                            topContourY = dst
+                            topContourY = dst,
+                            snowScale = 0.7f
                         )
                     } else {
                         val cornerRadius = view.getWeatherTopSurfaceBounds(tmpRect)
@@ -126,6 +266,86 @@ class WidgetWeatherSurfaceCollector {
                     }
                 }
 
+                view is DateTextView || view.id == R.id.date_text -> {
+                    val tv = view as? TextView
+                    val cacheKey = "${tv?.text}|${view.width}|${view.height}|${tv?.textSize ?: 0f}"
+                    val contour = contourSampler.sample(view, cacheKey)
+                    val mapped = if (contour != null) mapContourToOverlay(view, contour, overlayScaleY) else null
+                    addFullView(
+                        out = out,
+                        id = "date_${view.id}",
+                        target = view,
+                        cornerRadius = 0f,
+                        supportsPrecipitation = mapped != null,
+                        isClockGlyph = true,
+                        effectiveAlpha = view.alpha,
+                        overlayW = overlayW,
+                        overlayH = overlayH,
+                        overlayScaleX = overlayScaleX,
+                        overlayScaleY = overlayScaleY,
+                        topContourY = mapped,
+                        snowScale = 0.42f
+                    )
+                }
+
+                view.id == R.id.weather_layout -> {
+                    val weatherTv = view.findViewById<TextView>(R.id.weather_text)
+                    val cacheKey = "${weatherTv?.text}|${view.width}|${view.height}|${weatherTv?.textSize ?: 0f}"
+                    val contour = contourSampler.sample(view, cacheKey)
+                    val mapped = if (contour != null) mapContourToOverlay(view, contour, overlayScaleY) else null
+                    addFullView(
+                        out = out,
+                        id = "weather_${view.id}",
+                        target = view,
+                        cornerRadius = 0f,
+                        supportsPrecipitation = mapped != null,
+                        isClockGlyph = true,
+                        effectiveAlpha = view.alpha,
+                        overlayW = overlayW,
+                        overlayH = overlayH,
+                        overlayScaleX = overlayScaleX,
+                        overlayScaleY = overlayScaleY,
+                        topContourY = mapped,
+                        snowScale = 0.42f
+                    )
+                }
+
+                view.id == R.id.lyrics_layout -> {
+                    val card = findFirstVisibleCard(view)
+                    if (card != null) {
+                        addFullView(
+                            out = out,
+                            id = "lyrics_card_${card.id}",
+                            target = card,
+                            cornerRadius = card.radius,
+                            supportsPrecipitation = true,
+                            isClockGlyph = false,
+                            effectiveAlpha = view.alpha * card.alpha,
+                            overlayW = overlayW,
+                            overlayH = overlayH,
+                            overlayScaleX = overlayScaleX,
+                            overlayScaleY = overlayScaleY,
+                            snowScale = 1.0f
+                        )
+                    } else {
+                        val activeLine = findVisibleLyricTextView(view) ?: view
+                        addFullView(
+                            out = out,
+                            id = "lyrics_line_${activeLine.id}",
+                            target = activeLine,
+                            cornerRadius = 0f,
+                            supportsPrecipitation = true,
+                            isClockGlyph = true,
+                            effectiveAlpha = view.alpha * activeLine.alpha,
+                            overlayW = overlayW,
+                            overlayH = overlayH,
+                            overlayScaleX = overlayScaleX,
+                            overlayScaleY = overlayScaleY,
+                            snowScale = 0f
+                        )
+                    }
+                }
+
                 view.id == R.id.lastfm_layout -> {
                     val card = findFirstVisibleCard(view)
                     if (card != null) {
@@ -140,7 +360,8 @@ class WidgetWeatherSurfaceCollector {
                             overlayW = overlayW,
                             overlayH = overlayH,
                             overlayScaleX = overlayScaleX,
-                            overlayScaleY = overlayScaleY
+                            overlayScaleY = overlayScaleY,
+                            snowScale = 1.0f
                         )
                     } else {
                         addFullView(
@@ -173,7 +394,8 @@ class WidgetWeatherSurfaceCollector {
                         val firstChipIndex = out.size
                         for (c in 0 until container.childCount) {
                             val child = container.getChildAt(c)
-                            if (!child.isShown || child.alpha < 0.85f || child.width <= 0 || child.height <= 0) {
+                            val targetAlpha = ((child.getTag(R.id.tag_target_alpha) as? Float) ?: 1.0f).coerceIn(0.05f, 1.0f)
+                            if (!child.isShown || child.alpha <= 0.02f || child.alpha < targetAlpha * 0.85f || child.width <= 0 || child.height <= 0) {
                                 continue
                             }
                             val radius = (child as? MaterialCardView)?.radius
@@ -191,7 +413,8 @@ class WidgetWeatherSurfaceCollector {
                                 overlayScaleX = overlayScaleX,
                                 overlayScaleY = overlayScaleY,
                                 clipTop = clipTop,
-                                clipBottom = clipBottom
+                                clipBottom = clipBottom,
+                                snowScale = 1.0f
                             )
                         }
                         // Disable precipitation on lower-Z chips whose top edge is occluded by a higher-Z sibling chip
@@ -251,6 +474,18 @@ class WidgetWeatherSurfaceCollector {
         }
     }
 
+    private fun findVisibleLyricTextView(root: View): TextView? {
+        val current = root.findViewById<TextView>(R.id.lyrics_current_text)
+        if (current != null && current.isShown && current.width > 0 && current.height > 0) {
+            return current
+        }
+        val single = root.findViewById<TextView>(R.id.lyrics_single_text)
+        if (single != null && single.isShown && single.width > 0 && single.height > 0) {
+            return single
+        }
+        return null
+    }
+
     private fun findFirstVisibleCard(root: View): MaterialCardView? {
         if (root is MaterialCardView && root.isShown && root.alpha > 0.02f && root.width > 0 && root.height > 0) {
             return root
@@ -278,7 +513,8 @@ class WidgetWeatherSurfaceCollector {
         overlayScaleY: Float,
         clipTop: Float = Float.NEGATIVE_INFINITY,
         clipBottom: Float = Float.POSITIVE_INFINITY,
-        topContourY: FloatArray? = null
+        topContourY: FloatArray? = null,
+        snowScale: Float = 1f
     ) {
         addMappedRect(
             out = out,
@@ -298,7 +534,8 @@ class WidgetWeatherSurfaceCollector {
             overlayScaleY = overlayScaleY,
             clipTop = clipTop,
             clipBottom = clipBottom,
-            topContourY = topContourY
+            topContourY = topContourY,
+            snowScale = snowScale
         )
     }
 
@@ -320,7 +557,8 @@ class WidgetWeatherSurfaceCollector {
         overlayScaleY: Float,
         clipTop: Float = Float.NEGATIVE_INFINITY,
         clipBottom: Float = Float.POSITIVE_INFINITY,
-        topContourY: FloatArray? = null
+        topContourY: FloatArray? = null,
+        snowScale: Float = 1f
     ) {
         target.getLocationInWindow(viewLoc)
         computeWindowScale(target, targetScale)
@@ -348,7 +586,8 @@ class WidgetWeatherSurfaceCollector {
                 supportsPrecipitation = supportsPrecipitation,
                 isClockGlyph = isClockGlyph,
                 alpha = effectiveAlpha.coerceIn(0f, 1f),
-                topContourY = topContourY
+                topContourY = topContourY,
+                snowScale = snowScale
             )
         )
     }

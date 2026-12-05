@@ -40,6 +40,12 @@ class WidgetWeatherOverlayView @JvmOverloads constructor(
 
     var weatherSnapshotProvider: (() -> WeatherInteractionSnapshot)? = null
     var surfaceProvider: ((MutableList<WidgetWeatherSurface>) -> Unit)? = null
+    var colliderSink: ((FloatArray) -> Unit)? = null
+    var impactDrainer: ((FloatArray) -> Int)? = null
+
+    private val drainedImpacts = FloatArray(64)
+    private val colliderScratch = ArrayList<Float>(64)
+    private var lastSentColliders = FloatArray(0)
 
     var isInteractionEnabled: Boolean = false
         set(value) {
@@ -49,6 +55,7 @@ class WidgetWeatherOverlayView @JvmOverloads constructor(
                 stopLoop()
                 engine.clear()
                 surfaces.clear()
+                clearColliders()
                 invalidate()
             } else {
                 notifyWeatherStateChanged()
@@ -59,7 +66,12 @@ class WidgetWeatherOverlayView @JvmOverloads constructor(
         set(value) {
             if (field == value) return
             field = value
-            if (value) stopLoop() else notifyWeatherStateChanged()
+            if (value) {
+                stopLoop()
+                clearColliders()
+            } else {
+                notifyWeatherStateChanged()
+            }
         }
 
     var maxFps: Int = 0
@@ -132,7 +144,81 @@ class WidgetWeatherOverlayView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         stopLoop()
+        clearColliders()
         super.onDetachedFromWindow()
+    }
+
+    private fun clearColliders() {
+        if (lastSentColliders.isNotEmpty()) {
+            lastSentColliders = FloatArray(0)
+            colliderSink?.invoke(lastSentColliders)
+        }
+    }
+
+    private fun publishColliders(viewportW: Float, viewportH: Float, density: Float) {
+        val sink = colliderSink ?: return
+        if (viewportW <= 0f || viewportH <= 0f) return
+        colliderScratch.clear()
+        for (i in surfaces.indices) {
+            val s = surfaces[i]
+            if (!s.supportsPrecipitation) continue
+            val contour = s.topContourY
+            if (contour != null && contour.isNotEmpty()) {
+                val totalW = (s.right - s.left).coerceAtLeast(1f)
+                var cIdx = 0
+                while (cIdx < contour.size) {
+                    if (contour[cIdx].isNaN()) {
+                        cIdx++
+                        continue
+                    }
+                    val runStart = cIdx
+                    var runEnd = cIdx
+                    while (runEnd + 1 < contour.size && !contour[runEnd + 1].isNaN()) {
+                        runEnd++
+                    }
+                    cIdx = runEnd + 1
+                    val runLen = runEnd - runStart + 1
+                    val buckets = minOf(4, runLen).coerceAtLeast(1)
+                    for (b in 0 until buckets) {
+                        val bStart = runStart + (b * runLen) / buckets
+                        val bEnd = (runStart + ((b + 1) * runLen) / buckets - 1).coerceAtLeast(bStart)
+                        var sumY = 0f
+                        for (k in bStart..bEnd) sumY += contour[k]
+                        val avgY = sumY / (bEnd - bStart + 1)
+                        val bLeft = s.left + (bStart.toFloat() / contour.size) * totalW
+                        val bRight = s.left + ((bEnd + 1).toFloat() / contour.size) * totalW
+                        colliderScratch.add((bLeft / viewportW).coerceIn(0f, 1f))
+                        colliderScratch.add((avgY / viewportH).coerceIn(0f, 1f))
+                        colliderScratch.add((bRight / viewportW).coerceIn(0f, 1f))
+                        colliderScratch.add((s.bottom / viewportH).coerceIn(0f, 1f))
+                    }
+                }
+            } else {
+                val inset = if (s.isClockGlyph) 0f else (s.cornerRadius * 0.45f).coerceAtMost((s.right - s.left) * 0.25f)
+                colliderScratch.add(((s.left + inset) / viewportW).coerceIn(0f, 1f))
+                colliderScratch.add((s.top / viewportH).coerceIn(0f, 1f))
+                colliderScratch.add(((s.right - inset) / viewportW).coerceIn(0f, 1f))
+                colliderScratch.add((s.bottom / viewportH).coerceIn(0f, 1f))
+            }
+        }
+        if (colliderScratch.isEmpty()) {
+            clearColliders()
+            return
+        }
+        var changed = colliderScratch.size != lastSentColliders.size
+        if (!changed) {
+            for (i in colliderScratch.indices) {
+                if (abs(colliderScratch[i] - lastSentColliders[i]) > 0.002f) {
+                    changed = true
+                    break
+                }
+            }
+        }
+        if (changed) {
+            val next = FloatArray(colliderScratch.size) { colliderScratch[it] }
+            lastSentColliders = next
+            sink.invoke(next)
+        }
     }
 
     private fun startLoop() {
@@ -173,13 +259,22 @@ class WidgetWeatherOverlayView @JvmOverloads constructor(
 
         val snapshot = weatherSnapshotProvider?.invoke() ?: WeatherInteractionSnapshot()
         surfaceProvider?.invoke(surfaces)
+        val density = resources.displayMetrics.density
+        val vw = width.toFloat()
+        val vh = height.toFloat()
+        publishColliders(vw, vh, density)
+        val impactCount = impactDrainer?.invoke(drainedImpacts) ?: 0
+        if (impactCount > 0) {
+            engine.spawnDirectImpacts(drainedImpacts, impactCount, vw, vh, snapshot, density, surfaces)
+        }
         engine.step(
             dtSec = dtSec,
-            density = resources.displayMetrics.density,
-            viewportW = width.toFloat(),
-            viewportH = height.toFloat(),
+            density = density,
+            viewportW = vw,
+            viewportH = vh,
             snapshot = snapshot,
-            surfaces = surfaces
+            surfaces = surfaces,
+            hasExternalImpacts = impactDrainer != null
         )
 
         invalidate()
@@ -390,8 +485,11 @@ class WidgetWeatherOverlayView @JvmOverloads constructor(
         if (contour.size < 2) return
         val totalW = s.right - s.left
         if (totalW <= 12f * density) return
-        val maxHeight = 6.5f * density * state.depth
-        val jumpLimit = 14f * density
+        val isSmallText = s.snowScale <= 0.5f
+        val maxHeight = (if (isSmallText) 3.0f else 9.0f * s.snowScale.coerceIn(0f, 1.2f)) * density * state.depth
+        val jumpLimit = if (isSmallText) 3.0f * density else 14f * density
+        val minSpanCount = if (isSmallText) 2 else 3
+        val minSpanW = if (isSmallText) 4.5f * density else 10f * density
         val seedPhase = (state.seed and 0xFF) * 0.07f
 
         var idx = 0
@@ -414,10 +512,11 @@ class WidgetWeatherOverlayView @JvmOverloads constructor(
             val startX = s.left + (startIdx + 0.5f) / contour.size * totalW
             val endX = s.left + (endIdx + 0.5f) / contour.size * totalW
             val spanW = endX - startX
-            if (spanCount < 3 || spanW < 10f * density) continue
+            if (spanCount < minSpanCount || spanW < minSpanW) continue
 
+            val baseEdgePad = if (isSmallText) 0.25f * density else 0.6f * density
             snowPath.reset()
-            snowPath.moveTo(startX, contour[startIdx] + 0.6f * density)
+            snowPath.moveTo(startX, contour[startIdx] + baseEdgePad)
 
             var prevX = startX
             var prevY = contour[startIdx]
@@ -425,21 +524,29 @@ class WidgetWeatherOverlayView @JvmOverloads constructor(
                 val t = (k - startIdx) / (spanCount - 1).toFloat()
                 val x = s.left + (k + 0.5f) / contour.size * totalW
                 val edgeTaper = sin(t * PI).toFloat().coerceAtLeast(0f).pow(0.75f)
-                val wave = 0.78f + 0.14f * sin(t * 7.5f + seedPhase) + 0.08f * sin(t * 15f + seedPhase)
+                val wave = if (isSmallText) {
+                    0.90f + 0.10f * sin(t * PI).toFloat()
+                } else {
+                    0.78f + 0.14f * sin(t * 7.5f + seedPhase) + 0.08f * sin(t * 15f + seedPhase)
+                }
                 val y = contour[k] - maxHeight * edgeTaper * wave
                 snowPath.quadTo(prevX, prevY, (prevX + x) * 0.5f, (prevY + y) * 0.5f)
                 prevX = x
                 prevY = y
             }
-            snowPath.lineTo(endX, contour[endIdx] + 0.6f * density)
+            snowPath.lineTo(endX, contour[endIdx] + baseEdgePad)
 
             prevX = endX
-            prevY = contour[endIdx] + 0.6f * density
+            prevY = contour[endIdx] + baseEdgePad
             for (k in (endIdx - 1) downTo startIdx) {
                 val t = (k - startIdx) / (spanCount - 1).toFloat()
                 val x = s.left + (k + 0.5f) / contour.size * totalW
                 val edgeTaper = sin(t * PI).toFloat().coerceAtLeast(0f).pow(0.75f)
-                val lip = (1.1f + 1.4f * state.depth) * density * edgeTaper
+                val lip = if (isSmallText) {
+                    (0.35f + 0.45f * state.depth) * density * edgeTaper
+                } else {
+                    (1.1f + 1.4f * state.depth) * density * edgeTaper
+                }
                 val y = contour[k] + lip
                 snowPath.quadTo(prevX, prevY, (prevX + x) * 0.5f, (prevY + y) * 0.5f)
                 prevX = x

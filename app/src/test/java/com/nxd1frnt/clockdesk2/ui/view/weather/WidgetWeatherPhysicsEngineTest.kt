@@ -1,5 +1,6 @@
 package com.nxd1frnt.clockdesk2.ui.view.weather
 
+import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView
 import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView.WeatherInteractionSnapshot
 import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView.WeatherType
 import org.junit.Assert.assertEquals
@@ -214,5 +215,89 @@ class WidgetWeatherPhysicsEngineTest {
             }
         }
         assertTrue(sawCardDrip)
+    }
+
+    @Test
+    fun zeroSnowScaleLyricsNeverAccumulatesSnowButSpawnsRainSplashes() {
+        val engine = WidgetWeatherPhysicsEngine(Random(5))
+        val lyrics = WidgetWeatherSurface(
+            id = "lyrics_line",
+            left = 200f,
+            top = 500f,
+            right = 600f,
+            bottom = 550f,
+            cornerRadius = 0f,
+            supportsPrecipitation = true,
+            isClockGlyph = true,
+            alpha = 1f,
+            snowScale = 0f
+        )
+
+        val snow = WeatherInteractionSnapshot(type = WeatherType.SNOW, intensity = 1.0f)
+        repeat(60) {
+            engine.step(0.05f, 2.0f, 1080f, 1920f, snow, listOf(lyrics))
+        }
+        assertFalse(engine.snowStates.containsKey("lyrics_line"))
+
+        val rain = WeatherInteractionSnapshot(type = WeatherType.RAIN, intensity = 1.0f)
+        repeat(30) {
+            engine.step(0.05f, 2.0f, 1080f, 1920f, rain, listOf(lyrics))
+        }
+        assertTrue(engine.particles.any { it.active && !it.isSnow })
+    }
+
+    @Test
+    fun directImpactsSpawnSplashDropletsAtExactViewportCoordinates() {
+        val engine = WidgetWeatherPhysicsEngine(Random(9))
+        val rain = WeatherInteractionSnapshot(type = WeatherType.RAIN, intensity = 1.0f)
+        val impacts = floatArrayOf(0.5f, 0.25f)
+
+        engine.spawnDirectImpacts(impacts, 1, 1000f, 800f, rain, 2.0f)
+
+        val active = engine.particles.filter { it.active && !it.isSnow }
+        assertTrue(active.size in 2..3)
+        assertTrue(active.all { it.x == 500f && it.y == 200f })
+    }
+
+    @Test
+    fun directImpactsSnapToContourAndSkipNanGaps() {
+        val engine = WidgetWeatherPhysicsEngine(Random(9))
+        val rain = WeatherInteractionSnapshot(type = WeatherType.RAIN, intensity = 1.0f)
+        val contour = floatArrayOf(Float.NaN, Float.NaN, 260f, 240f)
+        val clock = WidgetWeatherSurface(
+            id = "clock",
+            left = 100f,
+            top = 200f,
+            right = 500f,
+            bottom = 600f,
+            cornerRadius = 0f,
+            supportsPrecipitation = true,
+            isClockGlyph = true,
+            alpha = 1f,
+            topContourY = contour
+        )
+
+        // Hit at x=150 (col 0 -> NaN) should be skipped
+        engine.spawnDirectImpacts(floatArrayOf(0.15f, 0.25f), 1, 1000f, 800f, rain, 2.0f, listOf(clock))
+        assertEquals(0, engine.particles.count { it.active })
+
+        // Hit at x=350 (col 2 -> contour[2] = 260f) should snap Y to 260f
+        engine.spawnDirectImpacts(floatArrayOf(0.35f, 0.25f), 1, 1000f, 800f, rain, 2.0f, listOf(clock))
+        val active = engine.particles.filter { it.active && !it.isSnow }
+        assertTrue(active.size in 2..3)
+        assertTrue(active.all { it.x == 350f && it.y == 260f })
+    }
+
+    @Test
+    fun colliderHitDetectsTopEdgeCrossingAndIgnoresMisses() {
+        val colliders = floatArrayOf(0.2f, 0.4f, 0.6f, 0.5f)
+        // Crossing from above y=390 to y=405 inside x=400 (w=1000, h=1000) -> hits top=400
+        val hitY = DynamicBackgroundView.checkParticleColliderHit(390f, 400f, 405f, 1000, 1000, colliders)
+        assertEquals(400f, hitY, 0.001f)
+
+        // Outside X bounds
+        assertTrue(DynamicBackgroundView.checkParticleColliderHit(390f, 150f, 405f, 1000, 1000, colliders).isNaN())
+        // Already below top edge
+        assertTrue(DynamicBackgroundView.checkParticleColliderHit(410f, 400f, 425f, 1000, 1000, colliders).isNaN())
     }
 }

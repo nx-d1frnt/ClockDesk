@@ -593,6 +593,8 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         }
         widgetWeatherOverlay = findViewById<WidgetWeatherOverlayView?>(R.id.widget_weather_overlay)?.apply {
             weatherSnapshotProvider = { dynamicBackgroundView.weatherInteractionSnapshot }
+            colliderSink = { dynamicBackgroundView.weatherColliders = it }
+            impactDrainer = { dynamicBackgroundView.drainWeatherImpacts(it) }
             surfaceProvider = { out ->
                 val isWidgetDesk = ::deskManager.isInitialized && ::desksViewPager.isInitialized &&
                     deskManager.getDesks().getOrNull(desksViewPager.currentItem)?.type ==

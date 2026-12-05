@@ -160,7 +160,8 @@ class WidgetWeatherPhysicsEngine(
         viewportW: Float,
         viewportH: Float,
         snapshot: WeatherInteractionSnapshot,
-        surfaces: List<WidgetWeatherSurface>
+        surfaces: List<WidgetWeatherSurface>,
+        hasExternalImpacts: Boolean = false
     ) {
         val dt = dtSec.coerceIn(0f, 0.1f)
         if (dt <= 0f || viewportW <= 0f || viewportH <= 0f) return
@@ -172,7 +173,7 @@ class WidgetWeatherPhysicsEngine(
         // 1. Snow accumulation, melting, and movement-based shedding
         for (i in surfaces.indices) {
             val s = surfaces[i]
-            if (!s.supportsPrecipitation) continue
+            if (!s.supportsPrecipitation || s.snowScale <= 0f) continue
 
             val state = snowStates.getOrPut(s.id) {
                 SurfaceSnowState(id = s.id, seed = s.id.hashCode())
@@ -215,11 +216,12 @@ class WidgetWeatherPhysicsEngine(
         // 2. Rain splashes along precipitation-supporting top edges
         if ((snapshot.type == WeatherType.RAIN || snapshot.type == WeatherType.THUNDERSTORM) && snapshot.intensity > 0.01f) {
             val effIntensity = if (snapshot.isDrizzle) snapshot.intensity * 0.45f else snapshot.intensity
+            val ambientRate = if (hasExternalImpacts) 4f else 14f
             for (i in surfaces.indices) {
                 val s = surfaces[i]
                 if (!s.supportsPrecipitation) continue
                 val width = (s.right - s.left).coerceAtLeast(1f)
-                val budget = (splashBudgets[s.id] ?: 0f) + (width / (160f * safeDensity)) * effIntensity * dt * 14f
+                val budget = (splashBudgets[s.id] ?: 0f) + (width / (160f * safeDensity)) * effIntensity * dt * ambientRate
                 val impacts = budget.toInt().coerceAtMost(4)
                 splashBudgets[s.id] = budget - impacts
                 for (k in 0 until impacts) {
@@ -386,6 +388,65 @@ class WidgetWeatherPhysicsEngine(
         drip.growDuration = 0.45f + random.nextFloat() * 0.50f
         drip.radius = (1.1f + random.nextFloat() * 0.65f) * density
         drip.alpha = (0.35f + random.nextFloat() * 0.20f) * s.alpha
+    }
+
+    fun spawnDirectImpacts(
+        impacts: FloatArray,
+        impactCount: Int,
+        viewportW: Float,
+        viewportH: Float,
+        snapshot: WeatherInteractionSnapshot,
+        density: Float,
+        surfaces: List<WidgetWeatherSurface> = emptyList()
+    ) {
+        if (impactCount <= 0 || viewportW <= 0f || viewportH <= 0f) return
+        if (snapshot.type != WeatherType.RAIN && snapshot.type != WeatherType.THUNDERSTORM) return
+        val safeDensity = density.coerceAtLeast(0.5f)
+        val windBias = snapshot.windFactor * 14f * safeDensity
+        val maxSlots = minOf(impactCount, impacts.size / 2)
+        for (i in 0 until maxSlots) {
+            val hitX = impacts[i * 2] * viewportW
+            var hitY = impacts[i * 2 + 1] * viewportH
+
+            // Snap impacts on contoured widgets (Clock, Date, Weather) to the exact glyph top
+            // and discard hits over empty NaN gaps.
+            var skipImpact = false
+            for (sIdx in surfaces.indices) {
+                val s = surfaces[sIdx]
+                val contour = s.topContourY ?: continue
+                if (!s.supportsPrecipitation || contour.isEmpty()) continue
+                if (hitX in s.left..s.right && hitY in (s.top - 12f * safeDensity)..s.bottom) {
+                    val col = (((hitX - s.left) / (s.right - s.left).coerceAtLeast(1f)) * contour.size)
+                        .toInt()
+                        .coerceIn(0, contour.lastIndex)
+                    val cy = contour[col]
+                    if (cy.isNaN()) {
+                        skipImpact = true
+                    } else {
+                        hitY = cy
+                    }
+                    break
+                }
+            }
+            if (skipImpact) continue
+
+            val dropletCount = 2 + random.nextInt(2)
+            for (k in 0 until dropletCount) {
+                val p = acquireParticle() ?: return
+                val angle = -PI.toFloat() * (0.18f + random.nextFloat() * 0.64f)
+                val speed = (55f + random.nextFloat() * 70f) * safeDensity
+                p.active = true
+                p.isSnow = false
+                p.x = hitX
+                p.y = hitY
+                p.vx = cos(angle) * speed + windBias
+                p.vy = sin(angle) * speed
+                p.radius = (1.4f + random.nextFloat() * 0.9f) * safeDensity
+                p.alpha = 0.72f + random.nextFloat() * 0.25f
+                p.life = 0f
+                p.maxLife = 0.25f + random.nextFloat() * 0.17f
+            }
+        }
     }
 
     private fun spawnRainSplash(s: WidgetWeatherSurface, windFactor: Float, density: Float) {

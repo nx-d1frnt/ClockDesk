@@ -34,6 +34,7 @@ import com.nxd1frnt.clockdesk2.utils.calculateWeatherIntensity
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.util.concurrent.atomic.AtomicInteger
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
@@ -78,6 +79,41 @@ class DynamicBackgroundView @JvmOverloads constructor(
         private set
 
     var onWeatherInteractionSnapshotChanged: (() -> Unit)? = null
+
+    @Volatile
+    var weatherColliders: FloatArray = FloatArray(0)
+
+    private val impactBuffer = FloatArray(64)
+    private val impactWriteIdx = AtomicInteger(0)
+    private val impactReadIdx = AtomicInteger(0)
+
+    private fun recordWeatherImpact(normX: Float, normY: Float) {
+        val wIdx = impactWriteIdx.get()
+        val rIdx = impactReadIdx.get()
+        if (wIdx - rIdx >= 32) return
+        val slot = (wIdx and 31) * 2
+        impactBuffer[slot] = normX
+        impactBuffer[slot + 1] = normY
+        impactWriteIdx.lazySet(wIdx + 1)
+    }
+
+    fun drainWeatherImpacts(out: FloatArray): Int {
+        val wIdx = impactWriteIdx.get()
+        var rIdx = impactReadIdx.get()
+        var count = 0
+        val maxOut = out.size / 2
+        while (rIdx < wIdx && count < maxOut) {
+            val slot = (rIdx and 31) * 2
+            out[count * 2] = impactBuffer[slot]
+            out[count * 2 + 1] = impactBuffer[slot + 1]
+            count++
+            rIdx++
+        }
+        if (count > 0) {
+            impactReadIdx.lazySet(rIdx)
+        }
+        return count
+    }
 
     var onBackgroundForegroundChanged: ((Int) -> Unit)? = null
     private var backgroundSamples = intArrayOf()
@@ -2139,7 +2175,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 }
 
                 if (!p.active) p.reset(w, h, state)
-                updateParticle(p, state, w, h, dt)
+                updateParticle(p, state, w, h, dt, i)
 
                 if (p.isVisible(w, h)) {
                     drawCount++
@@ -2152,8 +2188,9 @@ class DynamicBackgroundView @JvmOverloads constructor(
             }
         }
 
-        private fun updateParticle(p: Particle, state: WeatherState, w: Int, h: Int, dt: Float) {
+        private fun updateParticle(p: Particle, state: WeatherState, w: Int, h: Int, dt: Float, particleIndex: Int) {
             val frameScale = dt * 60f
+            val prevY = p.y
             when (state.type) {
                 WeatherType.RAIN, WeatherType.THUNDERSTORM -> {
                     val effectiveWind = state.windFactor + BASE_WIND_FACTOR
@@ -2193,6 +2230,22 @@ class DynamicBackgroundView @JvmOverloads constructor(
                     }
                 }
                 else -> {}
+            }
+
+            if ((state.type == WeatherType.RAIN || state.type == WeatherType.THUNDERSTORM || state.type == WeatherType.SNOW) &&
+                (particleIndex and 3) != 0
+            ) {
+                val colliders = weatherColliders
+                if (colliders.size >= 4 && w > 0 && h > 0) {
+                    val hitTop = checkParticleColliderHit(prevY, p.x, p.y, w, h, colliders)
+                    if (!hitTop.isNaN()) {
+                        if (state.type == WeatherType.RAIN || state.type == WeatherType.THUNDERSTORM) {
+                            recordWeatherImpact(p.x / w, hitTop / h)
+                        }
+                        p.reset(w, h, state)
+                        return
+                    }
+                }
             }
 
             if (p.y > h + p.size) {
@@ -3062,6 +3115,27 @@ class DynamicBackgroundView @JvmOverloads constructor(
             return floatArrayOf(width, height,
                 crop[2] + (crop[0] - width) * 0.5f,
                 crop[3] + (crop[1] - height) * 0.5f)
+        }
+
+        internal fun checkParticleColliderHit(
+            prevY: Float,
+            x: Float,
+            y: Float,
+            w: Int,
+            h: Int,
+            colliders: FloatArray
+        ): Float {
+            var i = 0
+            while (i + 3 < colliders.size) {
+                val left = colliders[i] * w
+                val top = colliders[i + 1] * h
+                val right = colliders[i + 2] * w
+                if (x in left..right && prevY <= top + 4f && y >= top) {
+                    return top
+                }
+                i += 4
+            }
+            return Float.NaN
         }
 
         internal fun clampWeatherDt(dtSeconds: Float): Float =

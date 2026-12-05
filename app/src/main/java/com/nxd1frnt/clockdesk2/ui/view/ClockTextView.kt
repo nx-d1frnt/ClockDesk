@@ -785,7 +785,8 @@ class ClockTextView @JvmOverloads constructor(
         try {
             val c = Canvas(bmp)
             c.scale(bw / width.toFloat(), bh / height.toFloat())
-            draw(c)
+            // Call onDraw directly so edit-mode background/outline drawables are not sampled as glyphs
+            onDraw(c)
         } finally {
             isSamplingContour = false
         }

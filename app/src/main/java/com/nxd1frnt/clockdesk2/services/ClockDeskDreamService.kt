@@ -318,6 +318,8 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
         dynamicBackgroundView = findViewById(R.id.dynamic_background_view)
         widgetWeatherOverlay = findViewById<WidgetWeatherOverlayView?>(R.id.widget_weather_overlay)?.apply {
             weatherSnapshotProvider = { dynamicBackgroundView.weatherInteractionSnapshot }
+            colliderSink = { dynamicBackgroundView.weatherColliders = it }
+            impactDrainer = { dynamicBackgroundView.drainWeatherImpacts(it) }
             surfaceProvider = { out ->
                 val dreamViews = listOfNotNull(timeText, dateText, weatherLayout, lastfmLayout, smartChipScrollView)
                 widgetWeatherSurfaceCollector.collect(this, dreamViews, out)
