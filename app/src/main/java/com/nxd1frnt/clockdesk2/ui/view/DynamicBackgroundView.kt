@@ -3294,13 +3294,14 @@ class DynamicBackgroundView @JvmOverloads constructor(
 
                 float sp = clamp(u_sunProgress, 0.0, 1.0);
                 float sunArc = sin(sp * PI);
-                vec2 dynamicSunCenter = vec2(mix(-0.62, 0.62, sp), mix(-0.38, -0.84, sunArc));
+                vec2 dynamicSunCenter = vec2(mix(-0.65, 0.65, sp), mix(-0.58, -0.86, sunArc));
                 float warmth = smoothstep(0.15, 0.85, sunArc * (0.4 + 0.6 * clamp(u_dayFactor, 0.0, 1.0)));
                 vec3 dynamicRaysColor = mix(vec3(1.0, 0.66, 0.38), vec3(1.0, 0.94, 0.84), warmth);
 
-                vec2 sunVariation = vec2(0.1 * sin(u_time * 0.3), 0.14 * cos(u_time * 0.5));
-                sunVariation += 0.1 * (0.5 * sin(u_time * 0.456) + 0.5) * dynamicSunCenter / vec2(1.0, u_screenAspectRatio);
-                vec2 sunPos = sunVariation + dynamicSunCenter / vec2(1.0, u_screenAspectRatio);
+                // Keep sway in normalized screen units so it stays off-screen at any aspect ratio
+                vec2 sunVariation = vec2(0.04 * sin(u_time * 0.3), 0.05 * cos(u_time * 0.5));
+                sunVariation += 0.06 * (0.5 * sin(u_time * 0.456) + 0.5) * dynamicSunCenter;
+                vec2 sunPos = (dynamicSunCenter + sunVariation) / vec2(1.0, u_screenAspectRatio);
 
                 vec2 texUv = vec2(gl_FragCoord.x / u_screenSize.x, gl_FragCoord.y / u_screenSize.y);
                 vec4 baseColor = vec4(0.0);
