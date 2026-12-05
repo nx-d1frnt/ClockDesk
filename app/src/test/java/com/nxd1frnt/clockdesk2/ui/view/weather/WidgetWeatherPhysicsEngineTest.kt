@@ -130,4 +130,89 @@ class WidgetWeatherPhysicsEngineTest {
         assertTrue(lighting.lightningStrength <= WidgetWeatherPhysicsEngine.MAX_LIGHTNING_STRENGTH)
         assertTrue(lighting.sunStrength <= WidgetWeatherPhysicsEngine.MAX_SUN_STRENGTH)
     }
+
+    @Test
+    fun contouredClockSurfaceSpawnsSplashesOnlyAtContourAndAccumulatesSnow() {
+        val engine = WidgetWeatherPhysicsEngine(Random(11))
+        val contour = FloatArray(20) { i -> if (i in 4..14) 150f else Float.NaN }
+        val clock = WidgetWeatherSurface(
+            id = "clock",
+            left = 50f,
+            top = 100f,
+            right = 250f,
+            bottom = 400f,
+            cornerRadius = 0f,
+            supportsPrecipitation = true,
+            isClockGlyph = true,
+            alpha = 1f,
+            topContourY = contour
+        )
+
+        val rain = WeatherInteractionSnapshot(type = WeatherType.RAIN, intensity = 1.0f)
+        repeat(20) {
+            engine.step(0.05f, 2.0f, 1080f, 1920f, rain, listOf(clock))
+        }
+        val activeRain = engine.particles.filter { it.active && !it.isSnow }
+        assertTrue(activeRain.isNotEmpty())
+        // Spawned at contour x in [95, 195] with small lateral drift over <= 0.4s
+        assertTrue(activeRain.all { it.x in 50f..250f })
+
+        val snow = WeatherInteractionSnapshot(type = WeatherType.SNOW, intensity = 1.0f)
+        repeat(40) {
+            engine.step(0.05f, 2.0f, 1080f, 1920f, snow, listOf(clock))
+        }
+        assertTrue((engine.snowStates["clock"]?.depth ?: 0f) > 0.1f)
+    }
+
+    @Test
+    fun timeOfDayTintsAdaptBetweenNightTwilightAndDay() {
+        val nightSnow = WidgetWeatherPhysicsEngine.computeSnowTint(0.0f, 0.0f)
+        val twilightSnow = WidgetWeatherPhysicsEngine.computeSnowTint(0.35f, 0.1f)
+        val daySnow = WidgetWeatherPhysicsEngine.computeSnowTint(1.0f, 0.5f)
+
+        assertTrue(nightSnow.alphaScale < daySnow.alphaScale)
+        assertEquals(1.0f, daySnow.alphaScale, 0.001f)
+        assertTrue(twilightSnow.r > nightSnow.r)
+        assertTrue(twilightSnow.r.toFloat() / twilightSnow.b > nightSnow.r.toFloat() / nightSnow.b)
+
+        val nightRain = WidgetWeatherPhysicsEngine.computeRainTint(0.0f, 0.0f)
+        val dayRain = WidgetWeatherPhysicsEngine.computeRainTint(1.0f, 0.5f)
+        assertTrue(nightRain.alphaScale < dayRain.alphaScale)
+    }
+
+    @Test
+    fun heavyRainSpawnsHangingDripsOnCardsOnlyWhichDetachIntoParticles() {
+        val engine = WidgetWeatherPhysicsEngine(Random(3))
+        val card = cardSurface("card", supportsPrecipitation = true)
+        val clock = WidgetWeatherSurface(
+            id = "clock",
+            left = 400f,
+            top = 100f,
+            right = 600f,
+            bottom = 350f,
+            cornerRadius = 0f,
+            supportsPrecipitation = true,
+            isClockGlyph = true,
+            alpha = 1f
+        )
+
+        // Drizzle should not spawn hanging drips
+        val drizzle = WeatherInteractionSnapshot(type = WeatherType.RAIN, intensity = 0.8f, isDrizzle = true)
+        repeat(30) {
+            engine.step(0.05f, 2.0f, 1080f, 1920f, drizzle, listOf(card, clock))
+        }
+        assertEquals(0, engine.hangingDrips.count { it.active })
+
+        // Heavy rain should spawn drips on card, never on clock
+        val heavyRain = WeatherInteractionSnapshot(type = WeatherType.RAIN, intensity = 1.0f, isDrizzle = false)
+        var sawCardDrip = false
+        repeat(40) {
+            engine.step(0.05f, 2.0f, 1080f, 1920f, heavyRain, listOf(card, clock))
+            assertEquals(0, engine.hangingDrips.count { it.active && it.surfaceId == "clock" })
+            if (engine.hangingDrips.any { it.active && it.surfaceId == "card" }) {
+                sawCardDrip = true
+            }
+        }
+        assertTrue(sawCardDrip)
+    }
 }

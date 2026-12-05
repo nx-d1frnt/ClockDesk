@@ -5,6 +5,7 @@ import android.graphics.Region
 import android.os.PowerManager
 import android.provider.Settings
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -97,6 +98,11 @@ class ClockTextView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         stopDigitAnimation()
+        contourBitmap?.recycle()
+        contourBitmap = null
+        contourPixels = null
+        cachedContour = null
+        cachedContourKey = null
         super.onDetachedFromWindow()
     }
 
@@ -739,5 +745,96 @@ class ClockTextView @JvmOverloads constructor(
             (height - paddingBottom).toFloat()
         )
         return 0f
+    }
+
+    class TopContourProfile(
+        val widthPx: Float,
+        val topY: FloatArray
+    )
+
+    private var cachedContour: TopContourProfile? = null
+    private var cachedContourKey: String? = null
+    private var isSamplingContour = false
+    private var contourBitmap: Bitmap? = null
+    private var contourPixels: IntArray? = null
+
+    /**
+     * Samples the top-most visible glyph/dial contour in local view coordinates by rendering
+     * into a small cached downscaled bitmap whenever text, size, or style changes.
+     */
+    fun getWeatherTopContour(): TopContourProfile? {
+        if (width <= 0 || height <= 0 || !isShown || isSamplingContour) return null
+        if (digitAnimator?.isRunning == true && cachedContour != null) return cachedContour
+
+        val key = "${text}|$width|$height|$textSize|$isAnalogMode|$isNumberOverlapMode|$isInflateMode|${typeface?.hashCode()}|$showBackdrop"
+        if (key == cachedContourKey && cachedContour != null) return cachedContour
+
+        val bw = (width * 0.25f).toInt().coerceIn(32, 140)
+        val bh = (height * 0.25f).toInt().coerceIn(32, 140)
+
+        var bmp = contourBitmap
+        if (bmp == null || bmp.width != bw || bmp.height != bh || bmp.isRecycled) {
+            bmp?.recycle()
+            bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+            contourBitmap = bmp
+        } else {
+            bmp.eraseColor(Color.TRANSPARENT)
+        }
+
+        isSamplingContour = true
+        try {
+            val c = Canvas(bmp)
+            c.scale(bw / width.toFloat(), bh / height.toFloat())
+            draw(c)
+        } finally {
+            isSamplingContour = false
+        }
+
+        val needed = bw * bh
+        var pixels = contourPixels
+        if (pixels == null || pixels.size != needed) {
+            pixels = IntArray(needed)
+            contourPixels = pixels
+        }
+        bmp.getPixels(pixels, 0, bw, 0, 0, bw, bh)
+
+        val rawY = FloatArray(bw)
+        val scaleY = height.toFloat() / bh
+        for (x in 0 until bw) {
+            var found = Float.NaN
+            for (y in 0 until bh) {
+                val alpha = (pixels[y * bw + x] ushr 24) and 0xFF
+                if (alpha >= 20) {
+                    found = y * scaleY
+                    break
+                }
+            }
+            rawY[x] = found
+        }
+
+        val jumpLimit = height * 0.12f
+        val smoothed = FloatArray(bw)
+        for (x in 0 until bw) {
+            val cur = rawY[x]
+            if (cur.isNaN()) {
+                smoothed[x] = Float.NaN
+                continue
+            }
+            val left = if (x > 0) rawY[x - 1] else Float.NaN
+            val right = if (x + 1 < bw) rawY[x + 1] else Float.NaN
+            if (!left.isNaN() && !right.isNaN() &&
+                kotlin.math.abs(left - cur) <= jumpLimit &&
+                kotlin.math.abs(right - cur) <= jumpLimit
+            ) {
+                smoothed[x] = (left + cur * 2f + right) * 0.25f
+            } else {
+                smoothed[x] = cur
+            }
+        }
+
+        val profile = TopContourProfile(width.toFloat(), smoothed)
+        cachedContour = profile
+        cachedContourKey = key
+        return profile
     }
 }

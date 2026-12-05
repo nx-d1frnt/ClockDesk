@@ -17,8 +17,70 @@ class WidgetWeatherPhysicsEngine(
 ) {
     companion object {
         const val MAX_PARTICLES = 64
+        const val MAX_HANGING_DRIPS = 16
         const val MAX_SUN_STRENGTH = 0.18f
         const val MAX_LIGHTNING_STRENGTH = 0.55f
+
+        private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
+            val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+            return t * t * (3f - 2f * t)
+        }
+
+        private fun lerpInt(a: Int, b: Int, t: Float): Int =
+            (a + (b - a) * t).toInt().coerceIn(0, 255)
+
+        fun computeSnowTint(dayFactor: Float, sunProgress: Float): WeatherTint {
+            val df = dayFactor.coerceIn(0f, 1f)
+            val dayBlend = smoothstep(0.05f, 0.80f, df)
+            val twilight = smoothstep(0.05f, 0.38f, df) * (1f - smoothstep(0.38f, 0.78f, df))
+            var r = lerpInt(176, 244, dayBlend)
+            var g = lerpInt(194, 248, dayBlend)
+            var b = lerpInt(224, 255, dayBlend)
+            if (twilight > 0.001f) {
+                val warm = twilight * 0.30f
+                r = lerpInt(r, 255, warm)
+                g = lerpInt(g, 222, warm)
+                b = lerpInt(b, 200, warm)
+            }
+            val alphaScale = 0.72f + (1f - 0.72f) * dayBlend
+            return WeatherTint(r, g, b, alphaScale)
+        }
+
+        fun computeRainTint(dayFactor: Float, sunProgress: Float): WeatherTint {
+            val df = dayFactor.coerceIn(0f, 1f)
+            val dayBlend = smoothstep(0.05f, 0.80f, df)
+            val twilight = smoothstep(0.05f, 0.38f, df) * (1f - smoothstep(0.38f, 0.78f, df))
+            var r = lerpInt(156, 224, dayBlend)
+            var g = lerpInt(184, 240, dayBlend)
+            var b = lerpInt(220, 255, dayBlend)
+            if (twilight > 0.001f) {
+                val warm = twilight * 0.25f
+                r = lerpInt(r, 255, warm)
+                g = lerpInt(g, 226, warm)
+                b = lerpInt(b, 204, warm)
+            }
+            val alphaScale = 0.78f + (1f - 0.78f) * dayBlend
+            return WeatherTint(r, g, b, alphaScale)
+        }
+    }
+
+    data class WeatherTint(
+        val r: Int,
+        val g: Int,
+        val b: Int,
+        val alphaScale: Float
+    )
+
+    class HangingDrip {
+        var active: Boolean = false
+        var surfaceId: String = ""
+        var normX: Float = 0.5f
+        var x: Float = 0f
+        var y: Float = 0f
+        var progress: Float = 0f
+        var growDuration: Float = 0.6f
+        var radius: Float = 0f
+        var alpha: Float = 0f
     }
 
     data class SurfaceSnowState(
@@ -53,16 +115,20 @@ class WidgetWeatherPhysicsEngine(
 
     val snowStates = LinkedHashMap<String, SurfaceSnowState>()
     val particles = Array(MAX_PARTICLES) { WeatherOverlayParticle() }
+    val hangingDrips = Array(MAX_HANGING_DRIPS) { HangingDrip() }
     val lightingResults = ArrayList<SurfaceLighting>(12)
 
     private val splashBudgets = HashMap<String, Float>()
+    private val dripBudgets = HashMap<String, Float>()
     private var frameCounter: Long = 0L
 
     fun clear() {
         snowStates.clear()
         splashBudgets.clear()
+        dripBudgets.clear()
         lightingResults.clear()
         for (p in particles) p.active = false
+        for (d in hangingDrips) d.active = false
     }
 
     fun hasActiveEffects(snapshot: WeatherInteractionSnapshot): Boolean {
@@ -81,6 +147,9 @@ class WidgetWeatherPhysicsEngine(
         }
         for (p in particles) {
             if (p.active) return true
+        }
+        for (d in hangingDrips) {
+            if (d.active) return true
         }
         return false
     }
@@ -161,6 +230,68 @@ class WidgetWeatherPhysicsEngine(
             splashBudgets.clear()
         }
 
+        // 2b. Heavy rain hanging drips on card bottom edges
+        val isHeavyRain = (snapshot.type == WeatherType.RAIN || snapshot.type == WeatherType.THUNDERSTORM) &&
+            !snapshot.isDrizzle && snapshot.intensity >= 0.45f
+        if (isHeavyRain) {
+            for (i in surfaces.indices) {
+                val s = surfaces[i]
+                if (!s.supportsPrecipitation || s.isClockGlyph) continue
+                var activeOnSurface = 0
+                for (d in hangingDrips) {
+                    if (d.active && d.surfaceId == s.id) activeOnSurface++
+                }
+                if (activeOnSurface >= 3) continue
+                val width = (s.right - s.left).coerceAtLeast(1f)
+                val budget = (dripBudgets[s.id] ?: 0f) + (width / (220f * safeDensity)) * snapshot.intensity * dt * 1.6f
+                if (budget >= 1f) {
+                    dripBudgets[s.id] = budget - 1f
+                    spawnHangingDrip(s, safeDensity)
+                } else {
+                    dripBudgets[s.id] = budget
+                }
+            }
+        } else if (dripBudgets.isNotEmpty()) {
+            dripBudgets.clear()
+        }
+
+        // Update hanging drips and detach into falling droplets when full
+        for (d in hangingDrips) {
+            if (!d.active) continue
+            var target: WidgetWeatherSurface? = null
+            for (i in surfaces.indices) {
+                if (surfaces[i].id == d.surfaceId) {
+                    target = surfaces[i]
+                    break
+                }
+            }
+            if (target == null) {
+                d.active = false
+                continue
+            }
+            val inset = (target.cornerRadius * 0.72f).coerceAtMost((target.right - target.left) * 0.28f)
+            val span = ((target.right - inset) - (target.left + inset)).coerceAtLeast(2f)
+            d.x = target.left + inset + d.normX * span
+            d.y = target.bottom
+            d.progress += dt / d.growDuration
+            if (d.progress >= 1f) {
+                d.active = false
+                val p = acquireParticle()
+                if (p != null) {
+                    p.active = true
+                    p.isSnow = false
+                    p.x = d.x
+                    p.y = d.y + d.radius
+                    p.vx = snapshot.windFactor * 6f * safeDensity
+                    p.vy = 18f * safeDensity
+                    p.radius = d.radius * 0.9f
+                    p.alpha = d.alpha
+                    p.life = 0f
+                    p.maxLife = 0.65f
+                }
+            }
+        }
+
         // 3. Particle integration
         val rainGravity = 420f * safeDensity
         val snowGravity = 160f * safeDensity
@@ -227,11 +358,50 @@ class WidgetWeatherPhysicsEngine(
         }
     }
 
-    private fun spawnRainSplash(s: WidgetWeatherSurface, windFactor: Float, density: Float) {
-        val inset = if (s.isClockGlyph) 4f * density else (s.cornerRadius * 0.72f).coerceAtMost((s.right - s.left) * 0.28f)
+    private fun pickContourHitPoint(s: WidgetWeatherSurface, contour: FloatArray): Pair<Float, Float>? {
+        if (contour.isEmpty()) return null
+        val spanW = (s.right - s.left).coerceAtLeast(1f)
+        repeat(6) {
+            val idx = random.nextInt(contour.size)
+            val cy = contour[idx]
+            if (!cy.isNaN()) {
+                val cx = s.left + (idx + 0.5f) / contour.size * spanW
+                return cx to cy
+            }
+        }
+        return null
+    }
+
+    private fun spawnHangingDrip(s: WidgetWeatherSurface, density: Float) {
+        val drip = acquireDrip() ?: return
+        val inset = (s.cornerRadius * 0.72f).coerceAtMost((s.right - s.left) * 0.28f)
         val span = ((s.right - inset) - (s.left + inset)).coerceAtLeast(2f)
-        val hitX = s.left + inset + random.nextFloat() * span
-        val hitY = s.top
+        val normX = random.nextFloat()
+        drip.active = true
+        drip.surfaceId = s.id
+        drip.normX = normX
+        drip.x = s.left + inset + normX * span
+        drip.y = s.bottom
+        drip.progress = 0f
+        drip.growDuration = 0.45f + random.nextFloat() * 0.50f
+        drip.radius = (1.1f + random.nextFloat() * 0.65f) * density
+        drip.alpha = (0.35f + random.nextFloat() * 0.20f) * s.alpha
+    }
+
+    private fun spawnRainSplash(s: WidgetWeatherSurface, windFactor: Float, density: Float) {
+        val hitX: Float
+        val hitY: Float
+        val contour = s.topContourY
+        if (contour != null) {
+            val pt = pickContourHitPoint(s, contour) ?: return
+            hitX = pt.first
+            hitY = pt.second
+        } else {
+            val inset = if (s.isClockGlyph) 4f * density else (s.cornerRadius * 0.72f).coerceAtMost((s.right - s.left) * 0.28f)
+            val span = ((s.right - inset) - (s.left + inset)).coerceAtLeast(2f)
+            hitX = s.left + inset + random.nextFloat() * span
+            hitY = s.top
+        }
         val dropletCount = 3 + random.nextInt(2)
         val windBias = windFactor * 14f * density
 
@@ -255,12 +425,14 @@ class WidgetWeatherPhysicsEngine(
     private fun spawnShedSnow(s: WidgetWeatherSurface, surfaceDx: Float, count: Int, density: Float) {
         val span = (s.right - s.left).coerceAtLeast(4f)
         val counterVx = (-surfaceDx * 3.5f).coerceIn(-120f * density, 120f * density)
+        val contour = s.topContourY
         for (i in 0 until count) {
             val p = acquireParticle() ?: return
+            val pt = if (contour != null) pickContourHitPoint(s, contour) else null
             p.active = true
             p.isSnow = true
-            p.x = s.left + random.nextFloat() * span
-            p.y = s.top + random.nextFloat() * 3f * density
+            p.x = pt?.first ?: (s.left + random.nextFloat() * span)
+            p.y = (pt?.second ?: s.top) + random.nextFloat() * 3f * density
             p.vx = counterVx + (random.nextFloat() - 0.5f) * 45f * density
             p.vy = (-15f + random.nextFloat() * 35f) * density
             p.radius = (1.6f + random.nextFloat() * 2.0f) * density
@@ -268,6 +440,13 @@ class WidgetWeatherPhysicsEngine(
             p.life = 0f
             p.maxLife = 0.45f + random.nextFloat() * 0.35f
         }
+    }
+
+    private fun acquireDrip(): HangingDrip? {
+        for (d in hangingDrips) {
+            if (!d.active) return d
+        }
+        return null
     }
 
     private fun acquireParticle(): WeatherOverlayParticle? {

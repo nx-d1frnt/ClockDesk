@@ -20,7 +20,8 @@ data class WidgetWeatherSurface(
     val cornerRadius: Float,
     val supportsPrecipitation: Boolean,
     val isClockGlyph: Boolean,
-    val alpha: Float
+    val alpha: Float,
+    val topContourY: FloatArray? = null
 )
 
 /**
@@ -33,6 +34,7 @@ class WidgetWeatherSurfaceCollector {
     private val viewLoc = IntArray(2)
     private val clipLoc = IntArray(2)
     private val tmpRect = RectF()
+    private var mappedClockContour: FloatArray? = null
 
     fun collect(
         overlayView: View,
@@ -53,24 +55,51 @@ class WidgetWeatherSurfaceCollector {
 
             when {
                 view is ClockTextView -> {
-                    val cornerRadius = view.getWeatherTopSurfaceBounds(tmpRect)
-                    if (cornerRadius >= 0f) {
-                        addMappedRect(
+                    val profile = view.getWeatherTopContour()
+                    if (profile != null) {
+                        view.getLocationInWindow(viewLoc)
+                        val baseY = (viewLoc[1] - overlayLoc[1]).toFloat()
+                        val sy = view.scaleY
+                        val src = profile.topY
+                        var dst = mappedClockContour
+                        if (dst == null || dst.size != src.size) {
+                            dst = FloatArray(src.size)
+                            mappedClockContour = dst
+                        }
+                        for (k in src.indices) {
+                            val ly = src[k]
+                            dst[k] = if (ly.isNaN()) Float.NaN else baseY + ly * sy
+                        }
+                        addFullView(
                             out = out,
                             id = "clock_${view.id}",
                             target = view,
-                            localLeft = tmpRect.left,
-                            localTop = tmpRect.top,
-                            localRight = tmpRect.right,
-                            localBottom = tmpRect.bottom,
-                            cornerRadius = cornerRadius * view.scaleY,
-                            // Frameless digits/dials look unnatural with a flat snow/wet bar across them;
-                            // keep directional lighting only.
-                            supportsPrecipitation = false,
+                            cornerRadius = 0f,
+                            supportsPrecipitation = true,
                             isClockGlyph = !view.isAnalogMode,
+                            effectiveAlpha = view.alpha,
                             overlayW = overlayW,
-                            overlayH = overlayH
+                            overlayH = overlayH,
+                            topContourY = dst
                         )
+                    } else {
+                        val cornerRadius = view.getWeatherTopSurfaceBounds(tmpRect)
+                        if (cornerRadius >= 0f) {
+                            addMappedRect(
+                                out = out,
+                                id = "clock_${view.id}",
+                                target = view,
+                                localLeft = tmpRect.left,
+                                localTop = tmpRect.top,
+                                localRight = tmpRect.right,
+                                localBottom = tmpRect.bottom,
+                                cornerRadius = cornerRadius * view.scaleY,
+                                supportsPrecipitation = false,
+                                isClockGlyph = !view.isAnalogMode,
+                                overlayW = overlayW,
+                                overlayH = overlayH
+                            )
+                        }
                     }
                 }
 
@@ -212,7 +241,8 @@ class WidgetWeatherSurfaceCollector {
         overlayW: Float,
         overlayH: Float,
         clipTop: Float = Float.NEGATIVE_INFINITY,
-        clipBottom: Float = Float.POSITIVE_INFINITY
+        clipBottom: Float = Float.POSITIVE_INFINITY,
+        topContourY: FloatArray? = null
     ) {
         addMappedRect(
             out = out,
@@ -229,7 +259,8 @@ class WidgetWeatherSurfaceCollector {
             overlayW = overlayW,
             overlayH = overlayH,
             clipTop = clipTop,
-            clipBottom = clipBottom
+            clipBottom = clipBottom,
+            topContourY = topContourY
         )
     }
 
@@ -248,7 +279,8 @@ class WidgetWeatherSurfaceCollector {
         overlayW: Float,
         overlayH: Float,
         clipTop: Float = Float.NEGATIVE_INFINITY,
-        clipBottom: Float = Float.POSITIVE_INFINITY
+        clipBottom: Float = Float.POSITIVE_INFINITY,
+        topContourY: FloatArray? = null
     ) {
         target.getLocationInWindow(viewLoc)
         val baseX = (viewLoc[0] - overlayLoc[0]).toFloat()
@@ -274,7 +306,8 @@ class WidgetWeatherSurfaceCollector {
                 cornerRadius = cornerRadius.coerceAtLeast(0f),
                 supportsPrecipitation = supportsPrecipitation,
                 isClockGlyph = isClockGlyph,
-                alpha = effectiveAlpha.coerceIn(0f, 1f)
+                alpha = effectiveAlpha.coerceIn(0f, 1f),
+                topContourY = topContourY
             )
         )
     }
