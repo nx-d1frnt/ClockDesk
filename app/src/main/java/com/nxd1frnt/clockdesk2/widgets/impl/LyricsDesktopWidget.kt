@@ -100,6 +100,7 @@ class LyricsDesktopWidget(
 
     private var pausedFadeOutRunnable: Runnable? = null
     private var syncTickerRunnable: Runnable? = null
+    private var isFadingOut: Boolean = false
 
     private val attachListener = object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) { resumeSyncTicker() }
@@ -180,7 +181,8 @@ class LyricsDesktopWidget(
         val layout = rootView ?: return
         (layout as? EditModeInterceptFrameLayout)?.interceptTouches = isEditMode
         if (isEditMode) {
-            layout.animate().cancel()
+            isFadingOut = false
+            layout.animate().setListener(null).cancel()
             layout.clearAnimation()
             layout.visibility = View.VISIBLE
             layout.alpha = 1f
@@ -220,6 +222,8 @@ class LyricsDesktopWidget(
 
     override fun onDestroy() {
         lyricsRepo.updateLastPlayedLineIndex(lastPlayedLineIndex)
+        isFadingOut = false
+        rootView?.animate()?.setListener(null)?.cancel()
         rootView?.removeOnAttachStateChangeListener(attachListener)
         recyclerView?.stopScroll()
         recyclerView?.removeOnScrollListener(scrollListener)
@@ -254,23 +258,19 @@ class LyricsDesktopWidget(
         cardContainer?.visibility = if (style == LyricsStyle.SCROLLING_CARD) View.VISIBLE else View.GONE
     }
 
-    fun handleMusicStateUpdate(state: PluginState) {
+    fun handleMusicStateUpdate(state: PluginState, animate: Boolean = true) {
         when (state) {
             is PluginState.Playing -> {
                 pausedFadeOutRunnable?.let { mainHandler.removeCallbacks(it) }
                 pausedFadeOutRunnable = null
                 isPausedTimedOut = false
                 isPlayingState = true
-                updateTrackAndPosition(state.track)
+                updateTrackAndPosition(state.track, animate = animate)
                 updateVisibleInstrumentalAppearance()
                 resumeSyncTicker()
             }
             is PluginState.Paused -> {
                 isPlayingState = false
-                updateTrackAndPosition(state.track)
-                updateVisibleInstrumentalAppearance()
-                lyricsRepo.updateLastPlayedLineIndex(lastPlayedLineIndex)
-                stopSyncTicker()
                 if (!isPausedTimedOut && pausedFadeOutRunnable == null) {
                     val runnable = Runnable {
                         pausedFadeOutRunnable = null
@@ -280,6 +280,10 @@ class LyricsDesktopWidget(
                     pausedFadeOutRunnable = runnable
                     mainHandler.postDelayed(runnable, PAUSE_TIMEOUT_MS)
                 }
+                updateTrackAndPosition(state.track, animate = animate)
+                updateVisibleInstrumentalAppearance()
+                lyricsRepo.updateLastPlayedLineIndex(lastPlayedLineIndex)
+                stopSyncTicker()
             }
             is PluginState.Idle, is PluginState.Disabled -> {
                 lyricsRepo.updateLastPlayedLineIndex(lastPlayedLineIndex)
@@ -294,7 +298,7 @@ class LyricsDesktopWidget(
                 activeInstrumental = null
                 clearDisplayedLyrics()
                 stopSyncTicker()
-                updateWidgetVisibility()
+                updateWidgetVisibility(animate = animate)
                 if (host.isEditMode) {
                     renderEditModePreview()
                 }
@@ -302,7 +306,7 @@ class LyricsDesktopWidget(
         }
     }
 
-    private fun updateTrackAndPosition(track: MusicTrack) {
+    private fun updateTrackAndPosition(track: MusicTrack, animate: Boolean = true) {
         val newKey = "${track.artist.trim().lowercase()}|${track.title.trim().lowercase()}"
         val trackChanged = newKey != currentTrackKey
         currentTrack = track
@@ -320,7 +324,7 @@ class LyricsDesktopWidget(
             activeInstrumental = null
             isUserScrollingCard = false
             clearDisplayedLyrics()
-            updateWidgetVisibility()
+            updateWidgetVisibility(animate = animate)
 
             if (lyricsRepo.isEnabled() && track.title.isNotBlank() && track.artist.isNotBlank()) {
                 lyricsRepo.getLyrics(track) { fetched ->
@@ -340,13 +344,14 @@ class LyricsDesktopWidget(
                                 lyricsAdapter.submitLines(emptyList())
                             }
                             plainText?.text = fetched?.plainLyrics ?: ""
-                            updateActiveLineFromPosition(animate = false, forceRender = true)
-                            if (fetched != null && !fetched.isSynced && host.isEditMode) {
+                            if (fetched != null && fetched.isSynced && hasValidPosition) {
+                                updateActiveLineFromPosition(animate = false, forceRender = true)
+                            } else if (host.isEditMode) {
                                 renderEditModePreview()
-                            } else if (fetched == null && host.isEditMode) {
-                                renderEditModePreview()
+                            } else {
+                                renderCurrentLyrics(animate = false)
                             }
-                            updateWidgetVisibility()
+                            updateWidgetVisibility(animate = animate)
                             resumeSyncTicker()
                         }
                     }
@@ -361,7 +366,7 @@ class LyricsDesktopWidget(
             }
         } else {
             updateActiveLineFromPosition(animate = false)
-            updateWidgetVisibility()
+            updateWidgetVisibility(animate = animate)
         }
     }
 
@@ -840,43 +845,68 @@ class LyricsDesktopWidget(
         }
 
         if (shouldShow) {
-            if (root.visibility != View.VISIBLE || root.alpha < 1f) {
-                val needsFadeIn = root.visibility != View.VISIBLE
-                root.animate().cancel()
+            if (isFadingOut || root.visibility != View.VISIBLE || root.alpha < 1f) {
+                val wasHidden = root.visibility != View.VISIBLE
+                val wasFadingOut = isFadingOut
+                isFadingOut = false
+                root.animate().setListener(null).cancel()
                 root.visibility = View.VISIBLE
-                if (animate && needsFadeIn && shouldAnimate()) {
-                    root.alpha = 0f
+                if (animate && (wasHidden || (wasFadingOut && root.alpha < 1f)) && shouldAnimate()) {
+                    if (wasHidden) {
+                        root.alpha = 0f
+                    }
                     root.animate()
                         .alpha(1f)
                         .setDuration(260L)
                         .setInterpolator(MotionUtils.EMPHASIZED_DECELERATE)
-                        .setListener(null)
+                        .setListener(object : AnimatorListenerAdapter() {
+                            override fun onAnimationCancel(animation: Animator) {
+                                root.animate().setListener(null)
+                                if (root.visibility == View.VISIBLE && !isFadingOut) {
+                                    root.alpha = 1f
+                                }
+                            }
+
+                            override fun onAnimationEnd(animation: Animator) {
+                                root.animate().setListener(null)
+                            }
+                        })
                         .start()
                 } else {
                     root.alpha = 1f
                 }
             }
         } else if (root.visibility == View.VISIBLE) {
-            root.animate().cancel()
             if (animate && shouldAnimate()) {
-                root.animate()
-                    .alpha(0f)
-                    .setDuration(200L)
-                    .setInterpolator(MotionUtils.EMPHASIZED_ACCELERATE)
-                    .setListener(object : AnimatorListenerAdapter() {
-                        private var canceled = false
-                        override fun onAnimationCancel(animation: Animator) {
-                            canceled = true
-                        }
-
-                        override fun onAnimationEnd(animation: Animator) {
-                            if (!canceled && !host.isEditMode) {
-                                root.visibility = View.GONE
+                if (!isFadingOut) {
+                    root.animate().setListener(null).cancel()
+                    isFadingOut = true
+                    root.animate()
+                        .alpha(0f)
+                        .setDuration(200L)
+                        .setInterpolator(MotionUtils.EMPHASIZED_ACCELERATE)
+                        .setListener(object : AnimatorListenerAdapter() {
+                            private var canceled = false
+                            override fun onAnimationCancel(animation: Animator) {
+                                canceled = true
+                                isFadingOut = false
+                                root.animate().setListener(null)
                             }
-                        }
-                    })
-                    .start()
+
+                            override fun onAnimationEnd(animation: Animator) {
+                                val shouldHide = !canceled && isFadingOut && !host.isEditMode
+                                isFadingOut = false
+                                root.animate().setListener(null)
+                                if (shouldHide) {
+                                    root.visibility = View.GONE
+                                }
+                            }
+                        })
+                        .start()
+                }
             } else {
+                isFadingOut = false
+                root.animate().setListener(null).cancel()
                 root.alpha = 0f
                 root.visibility = View.GONE
             }

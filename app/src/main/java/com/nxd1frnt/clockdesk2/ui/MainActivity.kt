@@ -811,7 +811,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             fontManager.refreshMediaLayout()
             desktopWidgetManager.getController<LyricsDesktopWidget>()?.apply {
                 updateLyricsStyle(fontManager.getLyricsStyle())
-                handleMusicStateUpdate(liveMusicState)
+                handleMusicStateUpdate(liveMusicState, animate = false)
             }
             clockManager.refreshForDeskSwitch(reschedule = isResumed)
             val currentActiveViews = desktopWidgetManager.getViews()

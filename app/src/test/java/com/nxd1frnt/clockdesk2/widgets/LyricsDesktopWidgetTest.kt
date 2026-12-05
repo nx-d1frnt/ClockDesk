@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.recyclerview.widget.RecyclerView
@@ -535,5 +536,234 @@ class LyricsDesktopWidgetTest {
         assertEquals("Persisted Line 2", currentText.text.toString())
         assertEquals("Persisted Line 1", lyricsRoot.findViewById<TextView>(R.id.lyrics_prev_text).text.toString())
         assertEquals("Persisted Line 3", lyricsRoot.findViewById<TextView>(R.id.lyrics_next_text).text.toString())
+    }
+
+    @Test
+    fun cachedTrackChangeStaysVisibleAfterFadeOutDuration() {
+        val parent = FrameLayout(activity)
+        activity.setContentView(parent)
+        val lyricsRoot = LyricsWidgetDefinition.createView(activity, parent) as ViewGroup
+        parent.addView(lyricsRoot, FrameLayout.LayoutParams(600, 400))
+
+        val trackA = MusicTrack("Song A", "Artist A", durationMs = 120_000L, positionMs = 2_000L)
+        val trackB = MusicTrack("Song B", "Artist B", durationMs = 120_000L, positionMs = 2_000L)
+        val cache = LyricsCache(activity)
+        cache.put(
+            cache.buildKey(trackA),
+            LyricsData(
+                syncedLines = listOf(LyricLine(0L, "Song A Line 1")),
+                plainLyrics = null,
+                providerId = "test"
+            )
+        )
+        cache.put(
+            cache.buildKey(trackB),
+            LyricsData(
+                syncedLines = listOf(LyricLine(0L, "Song B Line 1")),
+                plainLyrics = null,
+                providerId = "test"
+            )
+        )
+        LyricsRepository.getInstance(activity)
+
+        val prefs = activity.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
+        val host = object : DesktopWidgetHost {
+            override val hostContext = activity
+            override val isEditMode = false
+            override val fontManager: FontManager? = null
+            override fun getPreferences() = prefs
+            override fun getRestTranslationX(view: View) = 0f
+            override fun onMusicArtworkChanged(artworkSource: Any?) {}
+            override fun onWidgetClicked(widget: DesktopWidgetController) {}
+        }
+
+        widget = LyricsDesktopWidget(WidgetInstance("lyrics_track_change", DesktopWidgetType.LYRICS), LyricsWidgetDefinition, host)
+        widget.bindView(lyricsRoot)
+        widget.handleMusicStateUpdate(PluginState.Playing(trackA))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(350L))
+        assertEquals(View.VISIBLE, lyricsRoot.visibility)
+        assertEquals(1f, lyricsRoot.alpha, 0.01f)
+
+        widget.handleMusicStateUpdate(PluginState.Playing(trackB))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(350L))
+        assertEquals(View.VISIBLE, lyricsRoot.visibility)
+        assertEquals(1f, lyricsRoot.alpha, 0.01f)
+        assertEquals("Song B Line 1", lyricsRoot.findViewById<TextView>(R.id.lyrics_current_text).text.toString())
+    }
+
+    @Test
+    fun deskSwitchBetweenDesksWithLyricsWidgetsStaysVisible() {
+        val parent = FrameLayout(activity)
+        activity.setContentView(parent)
+        val lyricsRoot = LyricsWidgetDefinition.createView(activity, parent) as ViewGroup
+        parent.addView(lyricsRoot, FrameLayout.LayoutParams(600, 400))
+
+        val track = MusicTrack("Desk Song", "Desk Artist", durationMs = 120_000L, positionMs = 2_000L)
+        val cache = LyricsCache(activity)
+        cache.put(
+            cache.buildKey(track),
+            LyricsData(
+                syncedLines = listOf(LyricLine(0L, "Desk Line 1")),
+                plainLyrics = null,
+                providerId = "test"
+            )
+        )
+        LyricsRepository.getInstance(activity)
+
+        val prefs = activity.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
+        val host = object : DesktopWidgetHost {
+            override val hostContext = activity
+            override val isEditMode = false
+            override val fontManager: FontManager? = null
+            override fun getPreferences() = prefs
+            override fun getRestTranslationX(view: View) = 0f
+            override fun onMusicArtworkChanged(artworkSource: Any?) {}
+            override fun onWidgetClicked(widget: DesktopWidgetController) {}
+        }
+
+        widget = LyricsDesktopWidget(WidgetInstance("lyrics_desk_1", DesktopWidgetType.LYRICS), LyricsWidgetDefinition, host)
+        widget.bindView(lyricsRoot)
+        widget.handleMusicStateUpdate(PluginState.Playing(track), animate = false)
+        assertEquals(View.VISIBLE, lyricsRoot.visibility)
+        assertEquals(1f, lyricsRoot.alpha, 0.01f)
+
+        // Simulate desk switch: destroy first controller, rebind new controller, apply state without animation,
+        // and immediately cancel view animations as WidgetMover.setViews does.
+        widget.onDestroy()
+        lyricsRoot.visibility = View.GONE
+        lyricsRoot.alpha = 0f
+
+        widget = LyricsDesktopWidget(WidgetInstance("lyrics_desk_2", DesktopWidgetType.LYRICS), LyricsWidgetDefinition, host)
+        widget.bindView(lyricsRoot)
+        widget.handleMusicStateUpdate(PluginState.Playing(track), animate = false)
+        lyricsRoot.animate().cancel()
+        assertEquals(View.VISIBLE, lyricsRoot.visibility)
+        assertEquals(1f, lyricsRoot.alpha, 0.01f)
+
+        // Also verify external animate().cancel() during an animated fade-in snaps alpha to 1f.
+        widget.onDestroy()
+        lyricsRoot.visibility = View.GONE
+        lyricsRoot.alpha = 0f
+        widget = LyricsDesktopWidget(WidgetInstance("lyrics_desk_3", DesktopWidgetType.LYRICS), LyricsWidgetDefinition, host)
+        widget.bindView(lyricsRoot)
+        widget.handleMusicStateUpdate(PluginState.Playing(track), animate = true)
+        lyricsRoot.animate().cancel()
+        assertEquals(View.VISIBLE, lyricsRoot.visibility)
+        assertEquals(1f, lyricsRoot.alpha, 0.01f)
+    }
+
+    @Test
+    fun pausedTrackOnDeskSwitchStaysVisible() {
+        val parent = FrameLayout(activity)
+        activity.setContentView(parent)
+        val lyricsRoot = LyricsWidgetDefinition.createView(activity, parent) as ViewGroup
+        parent.addView(lyricsRoot, FrameLayout.LayoutParams(600, 400))
+
+        val track = MusicTrack("Paused Song", "Paused Artist", durationMs = 120_000L, positionMs = 2_000L)
+        val cache = LyricsCache(activity)
+        cache.put(
+            cache.buildKey(track),
+            LyricsData(
+                syncedLines = listOf(LyricLine(0L, "Paused Line 1")),
+                plainLyrics = null,
+                providerId = "test"
+            )
+        )
+        LyricsRepository.getInstance(activity)
+
+        val prefs = activity.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
+        val host = object : DesktopWidgetHost {
+            override val hostContext = activity
+            override val isEditMode = false
+            override val fontManager: FontManager? = null
+            override fun getPreferences() = prefs
+            override fun getRestTranslationX(view: View) = 0f
+            override fun onMusicArtworkChanged(artworkSource: Any?) {}
+            override fun onWidgetClicked(widget: DesktopWidgetController) {}
+        }
+
+        widget = LyricsDesktopWidget(WidgetInstance("lyrics_paused", DesktopWidgetType.LYRICS), LyricsWidgetDefinition, host)
+        widget.bindView(lyricsRoot)
+        widget.handleMusicStateUpdate(PluginState.Paused(track), animate = false)
+        assertEquals(View.VISIBLE, lyricsRoot.visibility)
+        assertEquals(1f, lyricsRoot.alpha, 0.01f)
+    }
+
+    @Test
+    fun syncedToPlainOnlyTrackSwitchInScrollingCardShowsPlainLyrics() {
+        val parent = FrameLayout(activity)
+        activity.setContentView(parent)
+        val lyricsRoot = LyricsWidgetDefinition.createView(activity, parent) as ViewGroup
+        parent.addView(lyricsRoot, FrameLayout.LayoutParams(600, 400))
+
+        val syncedTrack = MusicTrack("Synced Song", "Artist", durationMs = 120_000L, positionMs = 1_000L)
+        val plainTrack = MusicTrack("Plain Song", "Artist", durationMs = 120_000L, positionMs = 1_000L)
+        val cache = LyricsCache(activity)
+        cache.put(
+            cache.buildKey(syncedTrack),
+            LyricsData(
+                syncedLines = listOf(LyricLine(0L, "Synced Line 1")),
+                plainLyrics = null,
+                providerId = "test"
+            )
+        )
+        cache.put(
+            cache.buildKey(plainTrack),
+            LyricsData(
+                syncedLines = emptyList(),
+                plainLyrics = "Plain Line 1\nPlain Line 2",
+                providerId = "test"
+            )
+        )
+        LyricsRepository.getInstance(activity)
+
+        val prefs = activity.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
+        val fontManager = FontManager(
+            activity,
+            TextView(activity),
+            TextView(activity),
+            FrameLayout(activity),
+            TextView(activity),
+            ImageView(activity),
+            TextView(activity),
+            ImageView(activity),
+            ConstraintLayout(activity),
+            false
+        ).apply {
+            appearancePreferences = prefs
+            lyricsLayout = lyricsRoot
+        }
+        fontManager.setLyricsStyle(LyricsStyle.SCROLLING_CARD)
+
+        val host = object : DesktopWidgetHost {
+            override val hostContext = activity
+            override val isEditMode = false
+            override val fontManager = fontManager
+            override fun getPreferences() = prefs
+            override fun getRestTranslationX(view: View) = 0f
+            override fun onMusicArtworkChanged(artworkSource: Any?) {}
+            override fun onWidgetClicked(widget: DesktopWidgetController) {}
+        }
+
+        widget = LyricsDesktopWidget(WidgetInstance("lyrics_plain_switch", DesktopWidgetType.LYRICS), LyricsWidgetDefinition, host)
+        widget.bindView(lyricsRoot)
+        widget.updateLyricsStyle(LyricsStyle.SCROLLING_CARD)
+        widget.handleMusicStateUpdate(PluginState.Playing(syncedTrack))
+
+        val rv = lyricsRoot.findViewById<RecyclerView>(R.id.lyrics_recycler_view)
+        val plainScroll = lyricsRoot.findViewById<ScrollView>(R.id.lyrics_plain_scroll)
+        val plainText = lyricsRoot.findViewById<TextView>(R.id.lyrics_plain_text)
+
+        assertEquals(View.VISIBLE, rv.visibility)
+        assertEquals(View.GONE, plainScroll.visibility)
+
+        widget.handleMusicStateUpdate(PluginState.Playing(plainTrack))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(350L))
+
+        assertEquals(View.VISIBLE, lyricsRoot.visibility)
+        assertEquals(1f, lyricsRoot.alpha, 0.01f)
+        assertEquals(View.GONE, rv.visibility)
+        assertEquals(View.VISIBLE, plainScroll.visibility)
+        assertEquals("Plain Line 1\nPlain Line 2", plainText.text.toString())
     }
 }
