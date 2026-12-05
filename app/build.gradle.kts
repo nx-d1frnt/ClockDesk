@@ -27,8 +27,8 @@ android {
         applicationId = "com.nxd1frnt.clockdesk2"
         minSdk = 23
         targetSdk = 35
-        versionCode = 2000299
-        versionName = "2.0.0-rc2.1"
+        versionCode = 2000300
+        versionName = "2.0.0-rc3"
         multiDexEnabled = true
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
