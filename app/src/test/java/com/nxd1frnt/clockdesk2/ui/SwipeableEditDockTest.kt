@@ -59,4 +59,25 @@ class SwipeableEditDockTest {
         intercept(MotionEvent.ACTION_DOWN, 0f, 0f)
         assertFalse(intercept(MotionEvent.ACTION_MOVE, 0f, 500f))
     }
+
+    @Test
+    fun swipeFromEmptyDockAreaAndShortFlingCollapse() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        activity.setTheme(com.google.android.material.R.style.Theme_Material3_DayNight_NoActionBar)
+        val dock = SwipeableEditDock(activity)
+        activity.setContentView(FrameLayout(activity).apply { addView(dock) })
+        var collapses = 0
+        dock.onCollapse = { collapses++ }
+
+        fun sendTouch(action: Int, timeMs: Long, y: Float): Boolean {
+            val e = MotionEvent.obtain(0L, timeMs, action, 0f, y, 0)
+            return try { dock.onTouchEvent(e) } finally { e.recycle() }
+        }
+
+        // Touching non-clickable dock area consumes ACTION_DOWN and a fast short flick collapses.
+        assertTrue(sendTouch(MotionEvent.ACTION_DOWN, 0L, 0f))
+        assertTrue(sendTouch(MotionEvent.ACTION_MOVE, 16L, 20f))
+        assertTrue(sendTouch(MotionEvent.ACTION_UP, 32L, 35f))
+        assertEquals(1, collapses)
+    }
 }

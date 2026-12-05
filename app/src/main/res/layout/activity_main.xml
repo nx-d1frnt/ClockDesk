@@ -118,7 +118,6 @@
             android:id="@+id/edit_mode_action_bar"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            app:cardCornerRadius="36dp"
             app:cardElevation="8dp"
             app:strokeWidth="1dp"
             app:strokeColor="?attr/colorOutlineVariant"

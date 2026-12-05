@@ -13,7 +13,14 @@ import com.nxd1frnt.clockdesk2.R
 class AdaptiveEditDockActions @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
 ) : LinearLayout(context, attrs) {
-    private data class Action(val button: MaterialButton, val label: CharSequence, val iconPadding: Int)
+    private data class Action(
+        val button: MaterialButton,
+        val label: CharSequence,
+        val iconPadding: Int,
+        val iconGravity: Int,
+        val paddingStart: Int,
+        val paddingEnd: Int
+    )
     private var actions = emptyList<Action>()
 
     override fun onFinishInflate() {
@@ -22,7 +29,14 @@ class AdaptiveEditDockActions @JvmOverloads constructor(
             R.id.btn_reset_layout, R.id.btn_manage_desks, R.id.btn_done_edit).map { id ->
             val button = findViewById<MaterialButton>(id)
             button.contentDescription = button.text
-            Action(button, button.text, button.iconPadding)
+            Action(
+                button = button,
+                label = button.text,
+                iconPadding = button.iconPadding,
+                iconGravity = button.iconGravity,
+                paddingStart = button.paddingStart,
+                paddingEnd = button.paddingEnd
+            )
         }
         findViewById<View>(R.id.btn_edit_dock_more).setOnClickListener { anchor ->
             PopupMenu(context, anchor).apply {
@@ -54,6 +68,7 @@ class AdaptiveEditDockActions @JvmOverloads constructor(
     }
 
     private fun applyMode(mode: Int) {
+        val iconOnlyWidth = (48 * resources.displayMetrics.density).toInt()
         actions.forEach { action ->
             val button = action.button
             val hidden = (mode >= 2 && button.id in listOf(R.id.demo_button, R.id.btn_reset_layout)) ||
@@ -63,11 +78,20 @@ class AdaptiveEditDockActions @JvmOverloads constructor(
             button.visibility = if (hidden) GONE else VISIBLE
             button.text = if (iconOnly) "" else action.label
             button.iconPadding = if (iconOnly) 0 else action.iconPadding
-            button.layoutParams.width = if (iconOnly) (48 * resources.displayMetrics.density).toInt()
-                else LayoutParams.WRAP_CONTENT
+            button.iconGravity = if (iconOnly) MaterialButton.ICON_GRAVITY_TEXT_START else action.iconGravity
+            button.setPaddingRelative(
+                if (iconOnly) 0 else action.paddingStart,
+                button.paddingTop,
+                if (iconOnly) 0 else action.paddingEnd,
+                button.paddingBottom
+            )
+            button.layoutParams.width = if (iconOnly) iconOnlyWidth else LayoutParams.WRAP_CONTENT
             TooltipCompat.setTooltipText(button, if (iconOnly) action.label else null)
         }
         findViewById<View>(R.id.btn_edit_dock_more).visibility = if (mode >= 2) VISIBLE else GONE
+        findViewById<View>(R.id.edit_dock_system_space).visibility = if (mode >= 2) GONE else VISIBLE
+        findViewById<View>(R.id.edit_dock_system_divider).visibility = if (mode >= 4) GONE else VISIBLE
+        findViewById<View>(R.id.edit_dock_add_space).visibility = if (mode >= 2) GONE else VISIBLE
         findViewById<View>(R.id.edit_dock_reset_space).visibility = if (mode >= 2) GONE else VISIBLE
     }
 }

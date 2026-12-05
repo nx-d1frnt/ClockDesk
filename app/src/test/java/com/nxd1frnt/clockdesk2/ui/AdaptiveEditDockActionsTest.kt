@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.view.LayoutInflater
 import android.view.View
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.shape.RelativeCornerSize
 import com.nxd1frnt.clockdesk2.R
 import org.junit.Assert.*
 import org.junit.Test
@@ -39,11 +40,18 @@ class AdaptiveEditDockActionsTest {
                     row.layout(0, 0, row.measuredWidth, row.measuredHeight)
                 }
                 val add = row.findViewById<MaterialButton>(R.id.btn_add_widget)
+                val done = row.findViewById<MaterialButton>(R.id.btn_done_edit)
+                val settings = row.findViewById<MaterialButton>(R.id.settings_button)
+                val originalPaddingStart = settings.paddingStart
+                val originalPaddingEnd = settings.paddingEnd
                 val label = add.text.toString()
                 measure(280)
                 assertEquals(View.VISIBLE, add.visibility)
-                assertEquals(View.VISIBLE, row.findViewById<View>(R.id.btn_done_edit).visibility)
+                assertEquals(View.VISIBLE, done.visibility)
                 assertEquals(View.VISIBLE, row.findViewById<View>(R.id.btn_edit_dock_more).visibility)
+                assertEquals(MaterialButton.ICON_GRAVITY_TEXT_START, done.iconGravity)
+                assertEquals(0, done.paddingStart)
+                assertEquals(0, done.paddingEnd)
                 for (index in 0 until row.childCount) {
                     val child = row.getChildAt(index)
                     if (child.visibility != View.GONE) {
@@ -55,8 +63,21 @@ class AdaptiveEditDockActionsTest {
                 assertEquals(label, add.text.toString())
                 assertEquals(View.GONE, row.findViewById<View>(R.id.btn_edit_dock_more).visibility)
                 assertEquals(View.VISIBLE, row.findViewById<View>(R.id.demo_button).visibility)
-                assertFalse(row.findViewById<MaterialButton>(R.id.settings_button).text.isEmpty())
+                assertEquals(View.VISIBLE, row.findViewById<View>(R.id.edit_dock_system_divider).visibility)
+                assertFalse(settings.text.isEmpty())
+                assertEquals(originalPaddingStart, settings.paddingStart)
+                assertEquals(originalPaddingEnd, settings.paddingEnd)
             }
         }
+    }
+
+    @Test
+    fun editDockUsesHalfHeightPillCorners() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        activity.setTheme(com.google.android.material.R.style.Theme_Material3_DayNight_NoActionBar)
+        val dock = SwipeableEditDock(activity)
+        val corner = dock.shapeAppearanceModel.topLeftCornerSize
+        assertTrue(corner is RelativeCornerSize)
+        assertEquals(0.5f, (corner as RelativeCornerSize).relativePercent, 0.001f)
     }
 }

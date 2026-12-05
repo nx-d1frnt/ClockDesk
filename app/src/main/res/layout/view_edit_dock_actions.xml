@@ -20,6 +20,7 @@
         app:icon="@drawable/ic_cog" />
 
     <Space
+        android:id="@+id/edit_dock_system_space"
         android:layout_width="4dp"
         android:layout_height="wrap_content" />
 
@@ -34,6 +35,7 @@
 
     <!-- Visual Divider: System vs Layout -->
     <View
+        android:id="@+id/edit_dock_system_divider"
         android:layout_width="1dp"
         android:layout_height="24dp"
         android:layout_gravity="center_vertical"
@@ -51,6 +53,7 @@
         app:icon="@drawable/ic_add" />
 
     <Space
+        android:id="@+id/edit_dock_add_space"
         android:layout_width="4dp"
         android:layout_height="wrap_content" />
 
@@ -90,6 +93,7 @@
         style="@style/Widget.Material3.Button.TextButton"
         android:layout_width="48dp"
         android:layout_height="wrap_content"
+        android:paddingHorizontal="0dp"
         android:contentDescription="@string/edit_dock_more"
         android:visibility="gone"
         app:icon="@drawable/ic_desk_more"
