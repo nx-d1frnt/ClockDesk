@@ -159,15 +159,11 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     private lateinit var sideSheetBehavior: SideSheetBehavior<LinearLayout>
     private lateinit var backgroundBottomSheet: View
 
-    private lateinit var tutorialLayout: ConstraintLayout
-    private lateinit var tutorialFinger: ImageView
-    private lateinit var tutorialText: TextView
     private lateinit var smartPixelManager: SmartPixelManager
     private lateinit var smartPixelOverlay: View
     private lateinit var customizationSheetManager: CustomizationSheetManager
     private lateinit var widgetGallerySideSheetManager: WidgetGallerySideSheetManager
     private lateinit var backgroundSheetManager: BackgroundSheetManager
-    private lateinit var tutorialManager: TutorialManager
 
     // Core Managers
     private lateinit var desktopWidgetManager: DesktopWidgetManager
@@ -238,7 +234,6 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     private var isLaunchingFilePicker = false
     var isLaunchingExternalActivity = false
     private var isDemoMode = false
-    private var isTutorialRunning = false
     private var isNightShiftEnabled = false
     private var isPowerSavingMode = false
     private var isAutoPowerSavingActive = false
@@ -295,6 +290,27 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     private val handler = Handler(Looper.getMainLooper())
     private val calendarPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (::desksPagerAdapter.isInitialized) desksPagerAdapter.refreshAgendaPermissions()
+    }
+    private val onboardingLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (data?.getBooleanExtra(OnboardingActivity.EXTRA_RESTORED_BACKUP, false) == true) {
+            recreate()
+            return@registerForActivityResult
+        }
+        if (::fontManager.isInitialized) {
+            fontManager.loadFont()
+        }
+        if (::clockManager.isInitialized) {
+            clockManager.updateTimeText()
+            clockManager.updateDateText()
+        }
+        loadSavedBackground(skipAnimation = true)
+        checkLocationPermissionsAndLoadData()
+        if (data?.getBooleanExtra(OnboardingActivity.EXTRA_START_EDIT_MODE, false) == true) {
+            mainLayout.post { toggleEditMode() }
+        }
     }
 
     private fun requestAgendaCalendarPermission() {
@@ -621,9 +637,6 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         val widgetGallerySheet = findViewById<LinearLayout>(R.id.widget_gallery_side_sheet)
         SideSheetBehavior.from(widgetGallerySheet).state = SideSheetBehavior.STATE_HIDDEN
 
-        tutorialLayout = findViewById(R.id.tutorial_overlay_root)
-        tutorialFinger = findViewById(R.id.tutorial_finger_icon)
-        tutorialText = findViewById(R.id.tutorial_text)
         smartPixelOverlay = findViewById(R.id.smart_pixel_overlay)
         setupAlarmDisplay()
         editModeBlurLayer = findViewById(R.id.edit_mode_blur_layer)
@@ -706,6 +719,12 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             handler,
             isCustomBackgroundActive = {
                 !isDynamicGradientActive()
+            },
+            onGradientColorsUpdated = { _, _, seedColor ->
+                if (::fontManager.isInitialized && !wasMusicBackgroundApplied) {
+                    fontManager.setDynamicScheme(seedColor)
+                    fontManager.setDynamicColorFromSeed(fontManager.getDynamicScheme().secondary)
+                }
             }
         )
 
@@ -1337,32 +1356,6 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         return backgroundSheetManager
     }
 
-    private fun initTutorialManager(prefs: SharedPreferences) {
-        if (!::tutorialManager.isInitialized) {
-            tutorialManager = TutorialManager(
-                tutorialLayout = tutorialLayout,
-                tutorialFinger = tutorialFinger,
-                tutorialText = tutorialText,
-                mainLayout = mainLayout,
-                timeText = timeText,
-                prefs = prefs,
-                toggleEditModeAction = { toggleEditMode() },
-                showCustomizationAction = { view -> ensureCustomizationSheetManager().showForView(view) },
-                hideBottomSheetAction = {
-                    if (::customizationSheetManager.isInitialized) customizationSheetManager.hide()
-                },
-                requestLocationPermissionAction = {
-                    ActivityCompat.requestPermissions(
-                        this,
-                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                        permissionRequestCode
-                    )
-                },
-                onTutorialFinished = { checkLocationPermissionsAndLoadData() }
-            )
-        }
-    }
-
     private fun setupResizeOverlay() {
         if (!::widgetResizeOverlay.isInitialized) return
         widgetMover.onDragGuideChanged = { state ->
@@ -1728,10 +1721,6 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                     fontManager.loadFont()
                     widgetMover.restoreOrderAndPositions()
                     customizationSheetManager.hide()
-                    return
-                }
-
-                if (::tutorialManager.isInitialized && tutorialManager.handleBackPressed()) {
                     return
                 }
 
@@ -2319,8 +2308,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         enableAdditionalLogging = prefs.getBoolean("additional_logging", false)
 
         if (isFirstLaunch) {
-            initTutorialManager(prefs)
-            tutorialManager.start()
+            onboardingLauncher.launch(Intent(this, OnboardingActivity::class.java))
         }
     }
 
@@ -2636,9 +2624,6 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             Logger.i("BackgroundFlow") { "No saved custom background, reverting to gradient" }
             backgroundImageView.visibility = View.GONE
             setCustomBackground(false)
-            if (!wasMusicBackgroundApplied) {
-                fontManager.clearDynamicColors()
-            }
             val duration = if (!skipAnimation && isAdvancedGraphicsEnabled && isGraphicsTransitionsEnabled) 1800L else 0L
             gradientManager.updateGradient(duration)
             gradientManager.startUpdates()
@@ -3601,9 +3586,6 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             else if (entranceAnimationPlayed && !entranceAnimationManager.hasStarted) scheduleEntranceAnimation()
         }
         updateSensorRegistration()
-        if (::tutorialManager.isInitialized) {
-            tutorialManager.checkAndUpdatePermissionState()
-        }
         val prefs = getSharedPreferences("ClockDeskPrefs", MODE_PRIVATE)
         val disableAnimations = prefs.getBoolean("power_saver_disable_animations", true)
         if (::dynamicBackgroundView.isInitialized) {
@@ -3782,7 +3764,6 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         updateBackgroundProgress(BackgroundProgressPlugin.Stage.GENERATING_GRADIENT)
         val (topColor, bottomColor) = gradientManager.getSkyGradientColors(Calendar.getInstance().time)
         dynamicBackgroundView.transitionToGradient(topColor, bottomColor, 300L, force = true)
-        fontManager.clearDynamicColors()
         setCustomBackground(false)
         editModeBlurLayer.setImageDrawable(null)
         editModeBlurLayer.visibility = View.GONE
@@ -4109,9 +4090,6 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (::tutorialManager.isInitialized) {
-            tutorialManager.checkAndUpdatePermissionState()
-        }
         if (requestCode == permissionRequestCode) {
             loadCoordinatesAndFetchData()
             val hasCoarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED

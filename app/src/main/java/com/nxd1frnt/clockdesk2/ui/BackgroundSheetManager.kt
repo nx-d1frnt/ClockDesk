@@ -129,6 +129,7 @@ class BackgroundSheetManager(
         setupWindowInsets()
         initControls()
         setupNavigation()
+        setupActionsRowOverlapGuard()
     }
 
     private fun setupWindowInsets() {
@@ -1058,6 +1059,17 @@ class BackgroundSheetManager(
         }
     }
 
+    private fun setupActionsRowOverlapGuard() {
+        val row = bgActionsRow ?: return
+        val applyBtn = bgApplyBtn ?: return
+        val listener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            updateActionsRowHorizontalOffset(row, applyBtn, bgCancelBtn)
+        }
+        row.addOnLayoutChangeListener(listener)
+        applyBtn.addOnLayoutChangeListener(listener)
+        bgCancelBtn?.addOnLayoutChangeListener(listener)
+    }
+
     private fun updateProviderCapabilities(providerId: String?) {
         val bpm = BackgroundProviderManager.getInstance(floatingMenuView.context)
         val externalPlugin = if (providerId != null && providerId.startsWith("external:")) {
@@ -1220,5 +1232,38 @@ class BackgroundSheetManager(
 
         bgRecycler.adapter = null
         backgroundsAdapter = null
+    }
+}
+
+/** Shifts the contextual actions row sideways when a short screen brings it level with the apply button. */
+internal fun updateActionsRowHorizontalOffset(row: View, applyBtn: View, cancelBtn: View?) {
+    if (row.visibility != View.VISIBLE || row.width == 0 || applyBtn.width == 0) {
+        row.translationX = 0f
+        return
+    }
+    val gapPx = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP, 8f, row.resources.displayMetrics
+    )
+    if (row.top >= applyBtn.bottom + gapPx) {
+        row.translationX = 0f
+        return
+    }
+    val isRtl = row.layoutDirection == View.LAYOUT_DIRECTION_RTL
+    row.translationX = if (isRtl) {
+        val overlap = (applyBtn.right + gapPx) - row.left
+        if (overlap > 0f) {
+            val maxShift = if (cancelBtn != null && cancelBtn.width > 0) {
+                ((cancelBtn.left - gapPx) - row.right).coerceAtLeast(0f)
+            } else overlap
+            minOf(overlap, maxShift)
+        } else 0f
+    } else {
+        val overlap = row.right - (applyBtn.left - gapPx)
+        if (overlap > 0f) {
+            val maxShift = if (cancelBtn != null && cancelBtn.width > 0) {
+                (row.left - (cancelBtn.right + gapPx)).coerceAtLeast(0f)
+            } else overlap
+            -minOf(overlap, maxShift)
+        } else 0f
     }
 }

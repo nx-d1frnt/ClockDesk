@@ -80,28 +80,67 @@
     <string name="customize_now_playing">Налаштувати віджет \"Зараз грає\"</string>
     <string name="applying_blur">Застосування розмиття…\nЦе може зайняти кілька секунд…</string>
     <string name="onboarding_welcome_title">Ласкаво просимо до ClockDesk</string>
-    <string name="onboarding_welcome_desc">Перетворіть свій невикористовуваний телефон або планшет на стильний та функціональний настільний годинник.</string>
-    <string name="onboarding_customization_title">Налаштуйте під себе</string>
-    <string name="onboarding_customization_desc">Утримуйте натискання в будь-якому місці екрана для входу в Режим редагування. Змінюйте шрифт, налаштовуйте динамічні фони та розміщуйте модульні інфо-чипи.</string>
-    <string name="onboarding_widgets_title">Віджети та музика</string>
-    <string name="onboarding_widgets_desc">Відображайте обкладинку альбому треку, що зараз грає, та додавайте розумні чипи для показу заряду батареї, оновлень або прогресу у фоні.</string>
-    <string name="onboarding_deskconnect_title">Завжди на зв\'язку</string>
-    <string name="onboarding_deskconnect_desc">Підключайте телефон або ПК через Device Connect, щоб відстежувати рівень заряду, синхронізувати сповіщення та бачити виклики прямо на екрані.</string>
-    <string name="onboarding_weather_title">Динамічний режим</string>
-    <string name="onboarding_weather_desc">Насолоджуйтеся анімованими ефектами дощу, снігу або туману та градієнтами кольорів, які природно змінюються відповідно до сходу й заходу сонця.</string>
-    <string name="onboarding_permission_title">Готові почати?</string>
-    <string name="onboarding_permission_desc">Для автоматичного оновлення погоди та розрахунку циклів сходу й заходу сонця ClockDesk потрібен доступ до геопозиції. Ви також можете вказати координати вручну пізніше.</string>
-    <string name="onboarding_grant_btn">Надати дозвіл</string>
-    <string name="onboarding_permission_granted">Дозвіл надано</string>
+    <string name="onboarding_welcome_desc">Перетворіть невикористовуваний телефон або планшет на спокійного й стильного супутника на столі чи біля ліжка.</string>
+    <string name="onboarding_restore_backup_btn">Відновити з резервної копії</string>
+    <string name="onboarding_restore_success">Резервну копію відновлено</string>
+    <string name="onboarding_restore_error">Не вдалося відновити файл резервної копії</string>
+
+    <string name="onboarding_appearance_title">Оберіть вигляд</string>
+    <string name="onboarding_appearance_desc">Виберіть стиль годинника та фон. Пізніше ви зможете налаштувати все детальніше.</string>
+    <string name="onboarding_clock_style_label">Стиль годинника</string>
+    <string name="onboarding_background_label">Фон</string>
+    <string name="onboarding_bg_dynamic">Динамічний</string>
+    <string name="onboarding_bg_amoled">AMOLED</string>
+    <string name="onboarding_bg_photo">Фото</string>
+    <string name="onboarding_effects_label">Візуальні ефекти</string>
+    <string name="onboarding_weather_effects_title">Погодні ефекти</string>
+    <string name="onboarding_weather_effects_desc">Анімація дощу, снігу та туману (вимкніть на старіших пристроях, якщо гальмує)</string>
+    <string name="onboarding_advanced_graphics_title">Розширена графіка</string>
+    <string name="onboarding_advanced_graphics_desc">GPU-шейдери, плавні переходи та ефекти розмиття</string>
+
+    <string name="onboarding_formats_title">Час і одиниці</string>
+    <string name="onboarding_formats_desc">Укажіть зручний формат часу та одиниці вимірювання температури.</string>
+    <string name="onboarding_time_format_label">Формат часу</string>
+    <string name="onboarding_time_24h">24-годинний</string>
+    <string name="onboarding_time_12h">12-годинний</string>
+    <string name="onboarding_temp_unit_label">Одиниці температури</string>
+    <string name="onboarding_temp_celsius">Цельсій (°C)</string>
+    <string name="onboarding_temp_fahrenheit">Фаренгейт (°F)</string>
+
+    <string name="onboarding_permissions_title">Додаткові дозволи</string>
+    <string name="onboarding_permissions_desc">Увімкніть лише ті функції, якими хочете користуватися.</string>
+    <string name="onboarding_perm_location_title">Геолокація та погода</string>
+    <string name="onboarding_perm_location_desc">Місцева погода та цикли сходу й заходу сонця</string>
+    <string name="onboarding_perm_city_set">Місто: %1$s</string>
+    <string name="onboarding_perm_set_city_btn">Обрати місто</string>
+    <string name="onboarding_perm_media_title">Музика та «Зараз грає»</string>
+    <string name="onboarding_perm_media_desc">Показувати обкладинку й дані треку з активних плеєрів</string>
+    <string name="onboarding_perm_alarms_title">Будильники та сповіщення</string>
+    <string name="onboarding_perm_alarms_desc">Надійний запуск будильників і таймерів вчасно</string>
+    <string name="onboarding_perm_calendar_title">Календар</string>
+    <string name="onboarding_perm_calendar_desc">Показувати майбутні події на екрані «Порядок денний»</string>
+    <string name="onboarding_grant_short">Дозволити</string>
+    <string name="onboarding_open_settings_short">Увімкнути</string>
+    <string name="onboarding_permission_granted">Надано</string>
+
+    <string name="onboarding_ready_title">Усе готово</string>
+    <string name="onboarding_ready_desc">Кілька швидких підказок для роботи з ClockDesk:</string>
+    <string name="onboarding_gesture_edit_title">Утримуйте будь-де</string>
+    <string name="onboarding_gesture_edit_desc">Перейдіть у режим редагування, щоб змінювати розмір, положення та вигляд віджетів.</string>
+    <string name="onboarding_gesture_desks_title">Гортайте вліво або вправо</string>
+    <string name="onboarding_gesture_desks_desc">Перемикайтеся між екранами «Будильники», «Погода», «Порядок денний» та «Програми».</string>
+    <string name="onboarding_hint_kde_title">Підключіть пристрої</string>
+    <string name="onboarding_hint_kde_desc">Зв\'яжіть телефон або ПК через KDE Connect у налаштуваннях, щоб бачити заряд, сповіщення та дзвінки.</string>
+    <string name="onboarding_open_edit_mode_btn">Відкрити в режимі редагування</string>
+
+    <string name="onboarding_step_progress">Крок %1$d із %2$d</string>
+    <string name="onboarding_get_started_btn">Почати</string>
     <string name="onboarding_next_btn">Далі</string>
     <string name="onboarding_back_btn">Назад</string>
     <string name="back">Назад</string>
-    <string name="onboarding_finish_btn">Почати роботу</string>
+    <string name="onboarding_finish_btn">Відкрити ClockDesk</string>
     <string name="onboarding_skip_btn">Пропустити</string>
-    <string name="onboarding_try_guide_btn">Показати як</string>
-    <string name="tutorial_text_2">Натисніть і утримуйте в будь-якому місці, щоб увійти в режим редагування…</string>
-    <string name="tutorial_text_3">…потім натисніть на будь-який віджет, щоб налаштувати.</string>
-    <string name="tutorial_text_4">Чудово! Тепер ви знаєте основи.\nНатисніть у будь-якому місці, щоб продовжити.</string>
+    <string name="onboarding_preview_desc">Попередній перегляд ClockDesk</string>
     <string name="automatic_color">Автоматичний колір тексту</string>
     <string name="location_permission_title">Потрібен дозвіл на місцезнаходження</string>
     <string name="location_permission_message">ClockDesk потрібне ваше місцезнаходження для отримання даних про погоду та час сходу/заходу сонця (для динамічного градієнтного фону та функції нічного режиму).\nВи можете надати наступний дозвіл або встановити координати вручну в налаштуваннях.</string>
@@ -515,7 +554,7 @@
     <string name="smart_chips_plugins_title">Управління розумними чіпами</string>
     <string name="crop_hint">Зведіть пальці для масштабу · Перетягніть для переміщення</string>
     <string name="crop_reset">Скинути</string>
-    <string name="crop_button">Оборізати</string>
+    <string name="crop_button">Обрізати</string>
     <string name="date_time_format_custom">Власний</string>
     <string name="time_format_pattern_hint">Шаблон (напр., HH:mm:ss)</string>
     <string name="date_format_pattern_hint">Шаблон (напр., yyyy-MM-dd)</string>
@@ -1031,4 +1070,90 @@
     <string name="dev_widget_weather_interaction_summary">Експериментально: бризки дощу, снігові шапки та спрямоване освітлення на віджетах</string>
     <string name="experimental_settings_title">Експериментальні налаштування</string>
     <string name="experimental_settings_subtitle">Нові функції та візуальні ефекти в тестуванні</string>
+
+    <!-- Additional UI & Controls -->
+    <string name="show_edit_actions">Показати дії</string>
+    <string name="hide_edit_actions">Приховати дії</string>
+    <string name="close">Закрити</string>
+    <string name="clear_search">Очистити пошук</string>
+    <string name="kiosk_error_retry">Повторити</string>
+    <string name="weather_refresh">Оновити</string>
+    <string name="section_style">Стиль</string>
+    <string name="invalid_format">Невірний формат</string>
+    <string name="desk_page_indicator_dot">Екран %1$d із %2$d</string>
+
+    <!-- Date, Media & Desks -->
+    <string name="date_style_hero_day">Великий день</string>
+    <string name="date_style_chip_pill">Капсула</string>
+    <string name="media_style">Стиль віджета «Зараз грає»</string>
+    <string name="media_style_minimal_ticker">Мінімальний рядок</string>
+    <string name="media_style_compact_card">Компактна картка</string>
+    <string name="media_style_expanded_player">Розширений плеєр</string>
+    <string name="action_previous">Попередній</string>
+    <string name="action_play_pause">Відтворення / Пауза</string>
+    <string name="action_next">Наступний</string>
+    <string name="desk_copy_title">%1$s (копія)</string>
+    <string name="desk_rename">Перейменувати екран</string>
+    <string name="desk_duplicate">Дублювати екран</string>
+    <string name="desk_set_start">Відкривати цей екран під час запуску</string>
+    <string name="desk_resume_last">Відкривати останній екран під час запуску</string>
+    <string name="desk_start_label">%1$s · Старт</string>
+    <string name="desk_options">Параметри екрана</string>
+    <string name="desk_name">Назва екрана</string>
+    <string name="desk_preview_empty">Додати віджети</string>
+    <string name="desk_preview_apps">Ваші програми</string>
+    <string name="desk_preview_web">Вебсторінка</string>
+    <string name="desk_name_required">Введіть назву екрана</string>
+
+    <!-- Device Connect Plugin & Alarms -->
+    <string name="deskconnect_plugin_name">Device Connect</string>
+    <string name="deskconnect_plugin_description">Віддалене керування медіа з під\'єднаного пристрою</string>
+    <string name="alarm_sound_option">Звук і вібрація</string>
+    <string name="alarm_stop_sunrise">Вимкнути світанок</string>
+    <string name="alarm_snooze">Відкласти на 5 хв</string>
+
+    <!-- Alignment Content Descriptions -->
+    <string name="cd_align_left">Вирівняти за лівим краєм</string>
+    <string name="cd_align_center_horizontal">Вирівняти по центру горизонтально</string>
+    <string name="cd_align_right">Вирівняти за правим краєм</string>
+    <string name="cd_align_top">Вирівняти за верхнім краєм</string>
+    <string name="cd_align_center_vertical">Вирівняти по центру вертикально</string>
+    <string name="cd_align_bottom">Вирівняти за нижнім краєм</string>
+    <string name="cd_text_align_left">Текст за лівим краєм</string>
+    <string name="cd_text_align_center">Текст по центру</string>
+    <string name="cd_text_align_right">Текст за правим краєм</string>
+
+    <!-- Developer Options & Simulator -->
+    <string name="developer_options_title">Параметри розробника</string>
+    <string name="developer_options_subtitle">Експериментальні інструменти тестування та симуляції</string>
+    <string name="dev_weather_time_simulator_title">Симулятор погоди та часу</string>
+    <string name="dev_weather_time_simulator_summary">Замінює кнопку «Демо» в режимі редагування на інтерактивний 24-годинний симулятор погоди й часу доби</string>
+    <string name="dev_options_steps_remaining">Залишилося %1$d натискань до відкриття параметрів розробника</string>
+    <string name="dev_options_unlocked">Параметри розробника відкрито!</string>
+    <string name="dev_options_already_unlocked">Параметри розробника вже відкрито</string>
+    <string name="sim_title">Симулятор погоди й часу</string>
+    <string name="sim_play">Старт</string>
+    <string name="sim_pause">Пауза</string>
+    <string name="sim_close">Закрити</string>
+    <string name="sim_collapse">Згорнути</string>
+    <string name="sim_expand">Розгорнути</string>
+    <string name="sim_intensity">Інтенсивність: %1$d%%</string>
+    <string name="sim_wind">Вітер: %1$.1f</string>
+    <string name="sim_flash_lightning">Спалах блискавки</string>
+    <string name="sim_shooting_star">Падаюча зірка</string>
+    <string name="sim_preset_dawn">Світанок</string>
+    <string name="sim_preset_sunrise">Схід</string>
+    <string name="sim_preset_noon">Полудень</string>
+    <string name="sim_preset_golden">Золота година</string>
+    <string name="sim_preset_sunset">Захід</string>
+    <string name="sim_preset_night">Ніч</string>
+    <string name="sim_weather_none">Немає</string>
+    <string name="sim_weather_clear">Ясно</string>
+    <string name="sim_weather_partly_cloudy">Мінлива хмарність</string>
+    <string name="sim_weather_cloudy">Хмарно</string>
+    <string name="sim_weather_fog">Туман</string>
+    <string name="sim_weather_drizzle">Мряка</string>
+    <string name="sim_weather_rain">Дощ</string>
+    <string name="sim_weather_snow">Сніг</string>
+    <string name="sim_weather_storm">Гроза</string>
 </resources>

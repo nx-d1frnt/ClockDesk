@@ -183,9 +183,9 @@ class DesktopWidgetManager(
                 isFreeMode = legacyPrefs.getBoolean("lastfm_layout_individual_free_mode", false),
                 posX = legacyPrefs.getFloat("lastfm_layout_x", 0f),
                 posY = legacyPrefs.getFloat("lastfm_layout_y", 0f),
-                alignH = legacyPrefs.getInt("lastfm_layout_align_h", 1),
-                alignV = legacyPrefs.getInt("lastfm_layout_align_v", 2),
-                internalGravity = legacyPrefs.getInt("lastfm_layout_internal_gravity", 1)
+                alignH = legacyPrefs.getInt("lastfm_layout_align_h", 0),
+                alignV = legacyPrefs.getInt("lastfm_layout_align_v", 1),
+                internalGravity = legacyPrefs.getInt("lastfm_layout_internal_gravity", 0)
             )
         )
 
@@ -198,9 +198,9 @@ class DesktopWidgetManager(
                 isFreeMode = legacyPrefs.getBoolean("date_text_individual_free_mode", false),
                 posX = legacyPrefs.getFloat("date_text_x", 0f),
                 posY = legacyPrefs.getFloat("date_text_y", 0f),
-                alignH = legacyPrefs.getInt("date_text_align_h", 1),
-                alignV = legacyPrefs.getInt("date_text_align_v", 2),
-                internalGravity = legacyPrefs.getInt("date_text_internal_gravity", 1)
+                alignH = legacyPrefs.getInt("date_text_align_h", 0),
+                alignV = legacyPrefs.getInt("date_text_align_v", 1),
+                internalGravity = legacyPrefs.getInt("date_text_internal_gravity", 0)
             )
         )
 
@@ -213,9 +213,9 @@ class DesktopWidgetManager(
                 isFreeMode = legacyPrefs.getBoolean("time_text_individual_free_mode", false),
                 posX = legacyPrefs.getFloat("time_text_x", 0f),
                 posY = legacyPrefs.getFloat("time_text_y", 0f),
-                alignH = legacyPrefs.getInt("time_text_align_h", 1),
-                alignV = legacyPrefs.getInt("time_text_align_v", 2),
-                internalGravity = legacyPrefs.getInt("time_text_internal_gravity", 1)
+                alignH = legacyPrefs.getInt("time_text_align_h", 0),
+                alignV = legacyPrefs.getInt("time_text_align_v", 1),
+                internalGravity = legacyPrefs.getInt("time_text_internal_gravity", 0)
             )
         )
 

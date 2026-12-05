@@ -73,6 +73,11 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".ui.OnboardingActivity"
+            android:theme="@style/Theme.ClockDesk"
+            android:screenOrientation="sensorLandscape"
+            android:exported="false" />
+        <activity
             android:name=".ui.settings.SettingsActivity"
             android:label="@string/settings_title"
             android:theme="@style/Theme.ClockDesk.Settings"

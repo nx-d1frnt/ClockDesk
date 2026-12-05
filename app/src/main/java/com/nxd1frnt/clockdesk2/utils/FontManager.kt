@@ -337,13 +337,13 @@ class FontManager(
     private var isNightShiftEnabled = false
     private var lastNightFactor = 0f
     private val nightTint = Color.rgb(255, 104, 104)
-    var isDynamicColorEnabled = false
+    var isDynamicColorEnabled = true
     private var dynamicColor: Int? = null
     private var timeFormatPattern: String = "HH:mm"
     private var dateFormatPattern: String = "EEE, MMM dd"
     private var clockStyle: ClockStyle = ClockStyle.STANDARD
     private var dateStyle: DateStyle = DateStyle.STANDARD
-    private var mediaStyle: MediaStyle = MediaStyle.MINIMAL_TICKER
+    private var mediaStyle: MediaStyle = MediaStyle.COMPACT_CARD
     private var lyricsStyle: LyricsStyle = LyricsStyle.FOCUS_THREE_LINE
 
     private val baseChipContainerSizeDp = 165f
@@ -445,7 +445,7 @@ class FontManager(
 
     fun getDefaultSizeFor(viewId: Int): Float = when (viewId) {
         R.id.time_text -> 128f
-        R.id.date_text -> 38f
+        R.id.date_text -> 24f
         R.id.lastfm_layout -> BASE_MEDIA_FONT_SIZE_SP
         R.id.lyrics_layout -> BASE_LYRICS_FONT_SIZE_SP
         R.id.smart_chip_container, R.id.smart_chip_scrollview -> BASE_CHIP_FONT_SIZE_SP
@@ -468,8 +468,10 @@ class FontManager(
         return FontSettings(
             fontIndex = fontIndex,
             size = size,
-            alpha = 1.0f,
-            variationAxes = mutableMapOf("wght" to weight.toFloat(), "wdth" to 100f, "ROND" to 100f)
+            alpha = if (id == R.id.date_text) 0.85f else 1.0f,
+            variationAxes = mutableMapOf("wght" to weight.toFloat(), "wdth" to 100f, "ROND" to 100f),
+            useDynamicColor = true,
+            useDynamicBackgroundColor = true
         )
     }
 
@@ -603,7 +605,7 @@ class FontManager(
         }
         loadCustomColors()
         isNightShiftEnabled = prefs.getBoolean("nightShiftEnabled", false)
-        isDynamicColorEnabled = prefs.getBoolean("use_dynamic_color", false)
+        isDynamicColorEnabled = prefs.getBoolean("use_dynamic_color", true)
         val savedSeed = prefs.getInt("dynamic_seed_color", -1)
         if (savedSeed != -1) {
             this.currentScheme = Scheme.dark(savedSeed)
@@ -618,7 +620,7 @@ class FontManager(
         applyClockStyleToTimeView()
         dateStyle = DateStyle.fromId(prefs.getString("dateStyle", DateStyle.STANDARD.id))
         applyDateStyleToDateView()
-        mediaStyle = MediaStyle.fromId(prefs.getString("mediaStyle", MediaStyle.MINIMAL_TICKER.id))
+        mediaStyle = MediaStyle.fromId(prefs.getString("mediaStyle", MediaStyle.COMPACT_CARD.id))
         lyricsStyle = LyricsStyle.fromId(prefs.getString("lyricsStyle", LyricsStyle.FOCUS_THREE_LINE.id))
 
         keyPrefixMap.forEach { (viewId, prefix) ->
@@ -663,10 +665,10 @@ class FontManager(
             }
 
             settings.color = prefs.getInt("${prefix}Color", Color.WHITE)
-            settings.useDynamicColor = prefs.getBoolean("${prefix}UseDynamicColor", false)
+            settings.useDynamicColor = prefs.getBoolean("${prefix}UseDynamicColor", defaults.useDynamicColor)
             settings.dynamicColorRole = prefs.getString("${prefix}DynamicRole", "primary")
             settings.backgroundColor = prefs.getInt("${prefix}BgColor", Color.DKGRAY)
-            settings.useDynamicBackgroundColor = prefs.getBoolean("${prefix}UseDynamicBgColor", false)
+            settings.useDynamicBackgroundColor = prefs.getBoolean("${prefix}UseDynamicBgColor", defaults.useDynamicBackgroundColor)
             settings.dynamicBackgroundColorRole = prefs.getString("${prefix}DynamicBgRole", "surface_variant")
             settings.isNightShiftEnabled = prefs.getBoolean("${prefix}isNightShiftEnabled", false)
             settings.maxWidthPercent = prefs.getInt("${prefix}MaxWidth", 100)

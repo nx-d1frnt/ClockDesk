@@ -179,7 +179,6 @@
         </LinearLayout>
 
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
-        <include layout="@layout/tutorial_layout" />
     <!-- Backgrounds bottom sheet (separate) -->
     <FrameLayout
         android:id="@+id/background_bottom_sheet"

@@ -82,28 +82,67 @@
     <string name="customize_now_playing">Настроить виджет \"Сейчас играет\"</string>
     <string name="applying_blur">Применение размытия…\nЭто может занять несколько секунд…</string>
     <string name="onboarding_welcome_title">Добро пожаловать в ClockDesk</string>
-    <string name="onboarding_welcome_desc">Превратите свой неиспользуемый телефон или планшет в стильные и функциональные настольные часы.</string>
-    <string name="onboarding_customization_title">Настройте под себя</string>
-    <string name="onboarding_customization_desc">Удерживайте нажатие в любом месте экрана для входа в Режим редактирования. Выберите шрифт, настройте фон и разместите информационные виджеты.</string>
-    <string name="onboarding_widgets_title">Виджеты и музыка</string>
-    <string name="onboarding_widgets_desc">Отображайте обложку альбома воспроизводимого трека и добавляйте умные виджеты для отображения заряда батареи, обновлений или статуса загрузки.</string>
-    <string name="onboarding_deskconnect_title">Всегда на связи</string>
-    <string name="onboarding_deskconnect_desc">Подключайте телефон или ПК через Device Connect, чтобы отслеживать заряд батареи, синхронизировать уведомления и видеть звонки прямо на экране.</string>
-    <string name="onboarding_weather_title">Динамический режим</string>
-    <string name="onboarding_weather_desc">Наслаждайтесь плавными градиентами и эффектами дождя, снега или тумана, которые меняются в зависимости от погоды и времени суток.</string>
-    <string name="onboarding_permission_title">Готовы начать?</string>
-    <string name="onboarding_permission_desc">Для автоматического обновления погоды и смены дня и ночи приложению требуется доступ к геопозиции. Вы также можете указать координаты вручную в настройках.</string>
-    <string name="onboarding_grant_btn">Разрешить доступ</string>
-    <string name="onboarding_permission_granted">Доступ разрешен</string>
+    <string name="onboarding_welcome_desc">Превратите неиспользуемый телефон или планшет в спокойного и стильного спутника на столе или у кровати.</string>
+    <string name="onboarding_restore_backup_btn">Восстановить из резервной копии</string>
+    <string name="onboarding_restore_success">Резервная копия восстановлена</string>
+    <string name="onboarding_restore_error">Не удалось восстановить файл резервной копии</string>
+
+    <string name="onboarding_appearance_title">Выберите стиль</string>
+    <string name="onboarding_appearance_desc">Выберите стиль часов и фон. Позже вы сможете настроить всё детальнее.</string>
+    <string name="onboarding_clock_style_label">Стиль часов</string>
+    <string name="onboarding_background_label">Фон</string>
+    <string name="onboarding_bg_dynamic">Динамический</string>
+    <string name="onboarding_bg_amoled">AMOLED</string>
+    <string name="onboarding_bg_photo">Фото</string>
+    <string name="onboarding_effects_label">Визуальные эффекты</string>
+    <string name="onboarding_weather_effects_title">Погодные эффекты</string>
+    <string name="onboarding_weather_effects_desc">Анимация дождя, снега и тумана (отключите на старых устройствах при тормозах)</string>
+    <string name="onboarding_advanced_graphics_title">Расширенная графика</string>
+    <string name="onboarding_advanced_graphics_desc">GPU-шейдеры, плавные переходы и эффекты размытия</string>
+
+    <string name="onboarding_formats_title">Время и единицы</string>
+    <string name="onboarding_formats_desc">Укажите удобный формат времени и единицы измерения температуры.</string>
+    <string name="onboarding_time_format_label">Формат времени</string>
+    <string name="onboarding_time_24h">24-часовой</string>
+    <string name="onboarding_time_12h">12-часовой</string>
+    <string name="onboarding_temp_unit_label">Единицы температуры</string>
+    <string name="onboarding_temp_celsius">Цельсий (°C)</string>
+    <string name="onboarding_temp_fahrenheit">Фаренгейт (°F)</string>
+
+    <string name="onboarding_permissions_title">Дополнительные разрешения</string>
+    <string name="onboarding_permissions_desc">Включите только те функции, которыми хотите пользоваться.</string>
+    <string name="onboarding_perm_location_title">Геолокация и погода</string>
+    <string name="onboarding_perm_location_desc">Местная погода и циклы восхода/заката</string>
+    <string name="onboarding_perm_city_set">Город: %1$s</string>
+    <string name="onboarding_perm_set_city_btn">Выбрать город</string>
+    <string name="onboarding_perm_media_title">Музыка и «Сейчас играет»</string>
+    <string name="onboarding_perm_media_desc">Показывать обложку и информацию о треке из активных плееров</string>
+    <string name="onboarding_perm_alarms_title">Будильники и уведомления</string>
+    <string name="onboarding_perm_alarms_desc">Надёжный запуск будильников и таймеров точно в срок</string>
+    <string name="onboarding_perm_calendar_title">Календарь</string>
+    <string name="onboarding_perm_calendar_desc">Показывать предстоящие события на экране «Повестка»</string>
+    <string name="onboarding_grant_short">Разрешить</string>
+    <string name="onboarding_open_settings_short">Включить</string>
+    <string name="onboarding_permission_granted">Разрешено</string>
+
+    <string name="onboarding_ready_title">Всё готово</string>
+    <string name="onboarding_ready_desc">Несколько быстрых подсказок по работе с ClockDesk:</string>
+    <string name="onboarding_gesture_edit_title">Удерживайте в любом месте</string>
+    <string name="onboarding_gesture_edit_desc">Перейдите в режим редактирования, чтобы менять размер, положение и вид виджетов.</string>
+    <string name="onboarding_gesture_desks_title">Смахивайте влево или вправо</string>
+    <string name="onboarding_gesture_desks_desc">Переключайтесь между экранами «Будильники», «Погода», «Повестка» и «Приложения».</string>
+    <string name="onboarding_hint_kde_title">Подключите устройства</string>
+    <string name="onboarding_hint_kde_desc">Свяжите телефон или ПК через KDE Connect в настройках, чтобы видеть заряд, уведомления и звонки.</string>
+    <string name="onboarding_open_edit_mode_btn">Открыть в режиме редактирования</string>
+
+    <string name="onboarding_step_progress">Шаг %1$d из %2$d</string>
+    <string name="onboarding_get_started_btn">Начать</string>
     <string name="onboarding_next_btn">Далее</string>
     <string name="onboarding_back_btn">Назад</string>
     <string name="back">Назад</string>
-    <string name="onboarding_finish_btn">Начать работу</string>
+    <string name="onboarding_finish_btn">Открыть ClockDesk</string>
     <string name="onboarding_skip_btn">Пропустить</string>
-    <string name="onboarding_try_guide_btn">Показать как</string>
-    <string name="tutorial_text_2">Нажмите и удерживайте в любом месте, чтобы войти в режим редактирования…</string>
-    <string name="tutorial_text_3">…затем нажмите на любой виджет, чтобы настроить.</string>
-    <string name="tutorial_text_4">Отлично! Теперь вы знаете основы. Нажмите в любом месте, чтобы продолжить.</string>
+    <string name="onboarding_preview_desc">Предпросмотр ClockDesk</string>
     <string name="automatic_color">Автоматический цвет текста</string>
     <string name="location_permission_title">Требуется разрешение на местоположение</string>
     <string name="location_permission_message">ClockDesk требуется ваше местоположение для получения данных о погоде и времени восхода/заката (для динамического градиентного фона и функции ночного режима).\nВы можете предоставить следующее разрешение или установить координаты вручную в настройках.</string>
@@ -1045,4 +1084,76 @@
     <string name="dev_widget_weather_interaction_summary">Экспериментально: брызги дождя, снежные шапки и направленное освещение на виджетах</string>
     <string name="experimental_settings_title">Экспериментальные настройки</string>
     <string name="experimental_settings_subtitle">Новые функции и визуальные эффекты в тестировании</string>
+
+    <!-- Additional UI & Controls -->
+    <string name="show_edit_actions">Показать действия</string>
+    <string name="hide_edit_actions">Скрыть действия</string>
+    <string name="close">Закрыть</string>
+    <string name="clear_search">Очистить поиск</string>
+    <string name="kiosk_error_retry">Повторить</string>
+    <string name="weather_refresh">Обновить</string>
+    <string name="section_style">Стиль</string>
+    <string name="invalid_format">Неверный формат</string>
+    <string name="desk_page_indicator_dot">Экран %1$d из %2$d</string>
+
+    <!-- Media Styles & Controls -->
+    <string name="media_style">Стиль виджета «Сейчас играет»</string>
+    <string name="media_style_minimal_ticker">Минимальная строка</string>
+    <string name="media_style_compact_card">Компактная карточка</string>
+    <string name="media_style_expanded_player">Расширенный плеер</string>
+    <string name="action_previous">Предыдущий</string>
+    <string name="action_play_pause">Воспроизведение / Пауза</string>
+    <string name="action_next">Следующий</string>
+
+    <!-- Device Connect Plugin & Alarms -->
+    <string name="deskconnect_plugin_name">Device Connect</string>
+    <string name="deskconnect_plugin_description">Удалённое управление медиа с подключённого устройства</string>
+    <string name="alarm_sound_option">Звук и вибрация</string>
+    <string name="alarm_stop_sunrise">Выключить рассвет</string>
+    <string name="alarm_snooze">Отложить на 5 мин</string>
+
+    <!-- Alignment Content Descriptions -->
+    <string name="cd_align_left">Выровнять по левому краю</string>
+    <string name="cd_align_center_horizontal">Выровнять по центру горизонтально</string>
+    <string name="cd_align_right">Выровнять по правому краю</string>
+    <string name="cd_align_top">Выровнять по верхнему краю</string>
+    <string name="cd_align_center_vertical">Выровнять по центру вертикально</string>
+    <string name="cd_align_bottom">Выровнять по нижнему краю</string>
+    <string name="cd_text_align_left">Текст по левому краю</string>
+    <string name="cd_text_align_center">Текст по центру</string>
+    <string name="cd_text_align_right">Текст по правому краю</string>
+
+    <!-- Developer Options & Simulator -->
+    <string name="developer_options_title">Параметры разработчика</string>
+    <string name="developer_options_subtitle">Экспериментальные инструменты тестирования и симуляции</string>
+    <string name="dev_weather_time_simulator_title">Симулятор погоды и времени</string>
+    <string name="dev_weather_time_simulator_summary">Заменяет кнопку «Демо» в режиме редактирования на интерактивный 24-часовой симулятор погоды и времени суток</string>
+    <string name="dev_options_steps_remaining">Осталось %1$d нажатий до открытия параметров разработчика</string>
+    <string name="dev_options_unlocked">Параметры разработчика открыты!</string>
+    <string name="dev_options_already_unlocked">Параметры разработчика уже открыты</string>
+    <string name="sim_title">Симулятор погоды и времени</string>
+    <string name="sim_play">Старт</string>
+    <string name="sim_pause">Пауза</string>
+    <string name="sim_close">Закрыть</string>
+    <string name="sim_collapse">Свернуть</string>
+    <string name="sim_expand">Развернуть</string>
+    <string name="sim_intensity">Интенсивность: %1$d%%</string>
+    <string name="sim_wind">Ветер: %1$.1f</string>
+    <string name="sim_flash_lightning">Вспышка молнии</string>
+    <string name="sim_shooting_star">Падающая звезда</string>
+    <string name="sim_preset_dawn">Заря</string>
+    <string name="sim_preset_sunrise">Восход</string>
+    <string name="sim_preset_noon">Полдень</string>
+    <string name="sim_preset_golden">Золотой час</string>
+    <string name="sim_preset_sunset">Закат</string>
+    <string name="sim_preset_night">Ночь</string>
+    <string name="sim_weather_none">Нет</string>
+    <string name="sim_weather_clear">Ясно</string>
+    <string name="sim_weather_partly_cloudy">Переменная облачность</string>
+    <string name="sim_weather_cloudy">Облачно</string>
+    <string name="sim_weather_fog">Туман</string>
+    <string name="sim_weather_drizzle">Морось</string>
+    <string name="sim_weather_rain">Дождь</string>
+    <string name="sim_weather_snow">Снег</string>
+    <string name="sim_weather_storm">Гроза</string>
 </resources>

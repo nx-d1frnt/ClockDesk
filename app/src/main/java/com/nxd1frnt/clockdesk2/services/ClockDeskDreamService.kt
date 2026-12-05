@@ -337,7 +337,6 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
         listOf(
             R.id.edit_mode_action_bar,
             R.id.background_customization_fab,
-            R.id.tutorial_overlay_root,
             R.id.side_sheet_container,
             R.id.background_bottom_sheet,
         ).forEach { id -> findViewById<View>(id)?.visibility = View.GONE }
@@ -397,7 +396,13 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
             dayTimeGetter,
             locationManager,
             handler,
-            isCustomBackgroundActive = { hasCustomImageBackground }
+            isCustomBackgroundActive = { hasCustomImageBackground },
+            onGradientColorsUpdated = { _, _, seedColor ->
+                if (::fontManager.isInitialized) {
+                    fontManager.setDynamicScheme(seedColor)
+                    fontManager.setDynamicColorFromSeed(fontManager.getDynamicScheme().secondary)
+                }
+            }
         )
 
         // Font — identical argument list to MainActivity

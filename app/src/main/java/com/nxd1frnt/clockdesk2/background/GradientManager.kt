@@ -5,18 +5,41 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.util.Log
+import androidx.core.graphics.ColorUtils
 import com.nxd1frnt.clockdesk2.utils.LocationManager
 import com.nxd1frnt.clockdesk2.daytimegetter.DayTimeGetter
 import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView
 import java.util.*
+import kotlin.math.abs
 
 class GradientManager(
     private val dynamicBackgroundView: DynamicBackgroundView,
     private val sunTimeApi: DayTimeGetter,
     private val locationManager: LocationManager,
     private val handler: Handler,
-    private val isCustomBackgroundActive: () -> Boolean
+    private val isCustomBackgroundActive: () -> Boolean,
+    private val onGradientColorsUpdated: ((topColor: Int, bottomColor: Int, seedColor: Int) -> Unit)? = null
 ) {
+    companion object {
+        private const val MIN_SEED_CHANNEL_DELTA = 6
+
+        fun deriveMonetSeed(topColor: Int, bottomColor: Int): Int {
+            val blended = ColorUtils.blendARGB(topColor, bottomColor, 0.55f)
+            return 0xFF000000.toInt() or blended
+        }
+
+        fun shouldEmitSeed(previousSeed: Int?, newSeed: Int): Boolean {
+            if (previousSeed == null) return true
+            val maxDelta = maxOf(
+                abs(Color.red(previousSeed) - Color.red(newSeed)),
+                abs(Color.green(previousSeed) - Color.green(newSeed)),
+                abs(Color.blue(previousSeed) - Color.blue(newSeed))
+            )
+            return maxDelta >= MIN_SEED_CHANNEL_DELTA
+        }
+    }
+
+    private var lastEmittedSeed: Int? = null
     private var currentSimulatedTime: Date? = null
     private var isDemoMode = false
     private val debugCycleInterval = 500L
@@ -138,6 +161,11 @@ class GradientManager(
         }
         val (topColor, bottomColor) = getSkyGradientColors(currentTime)
         dynamicBackgroundView.transitionToGradient(topColor, bottomColor, duration ?: 0L)
+        val seed = deriveMonetSeed(topColor, bottomColor)
+        if (duration != null || shouldEmitSeed(lastEmittedSeed, seed)) {
+            lastEmittedSeed = seed
+            onGradientColorsUpdated?.invoke(topColor, bottomColor, seed)
+        }
         Log.d("GradientUpdate", "Colors: top=$topColor, bottom=$bottomColor at time=$currentTime")
     }
 

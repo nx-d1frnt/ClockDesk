@@ -69,8 +69,14 @@ class DesktopWidgetManagerTest {
                     assertFalse(widget.isFreeMode)
                     assertEquals(0f, widget.posX, 0f)
                     assertEquals(0f, widget.posY, 0f)
-                    assertEquals(1, widget.alignH)
-                    assertEquals(2, widget.alignV)
+                    if (widget.type == DesktopWidgetType.SMART_CHIPS) {
+                        assertEquals(1, widget.alignH)
+                        assertEquals(2, widget.alignV)
+                    } else {
+                        assertEquals(0, widget.alignH)
+                        assertEquals(1, widget.alignV)
+                        assertEquals(0, widget.internalGravity)
+                    }
                 }
             }
         } finally {

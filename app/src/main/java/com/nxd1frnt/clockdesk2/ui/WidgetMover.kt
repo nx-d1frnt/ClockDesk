@@ -152,6 +152,7 @@ class WidgetMover(
     private val originalViewStates = mutableMapOf<View, ViewState>()
 
     private val defaultGapDp = 16
+    private val defaultHorizontalEdgeMarginDp = 36
     // Constants
     val ALIGN_H_LEFT = 0
     val ALIGN_H_CENTER = 1
@@ -338,8 +339,8 @@ class WidgetMover(
                 val idName = getResourceName(view.id)
                 editor.putInt("${idName}_order_index", index)
                 editor.putInt("${idName}_align_h", ALIGN_H_LEFT)
-                editor.putInt("${idName}_align_v", ALIGN_V_BOTTOM)
-                editor.putInt("${idName}_internal_gravity", GRAVITY_CENTER)
+                editor.putInt("${idName}_align_v", ALIGN_V_CENTER)
+                editor.putInt("${idName}_internal_gravity", GRAVITY_START)
                 editor.putFloat("${idName}_x", 0f)
                 editor.putFloat("${idName}_y", 0f)
                 editor.putBoolean("${idName}_individual_free_mode", false)
@@ -372,8 +373,8 @@ class WidgetMover(
                     val idName = getResourceName(view.id)
                     editor.putInt("${idName}_order_index", nextOrder++)
                     if (!prefs.contains("${idName}_align_h")) editor.putInt("${idName}_align_h", ALIGN_H_LEFT)
-                    if (!prefs.contains("${idName}_align_v")) editor.putInt("${idName}_align_v", ALIGN_V_BOTTOM)
-                    if (!prefs.contains("${idName}_internal_gravity")) editor.putInt("${idName}_internal_gravity", GRAVITY_CENTER)
+                    if (!prefs.contains("${idName}_align_v")) editor.putInt("${idName}_align_v", ALIGN_V_CENTER)
+                    if (!prefs.contains("${idName}_internal_gravity")) editor.putInt("${idName}_internal_gravity", GRAVITY_START)
                     if (!prefs.contains("${idName}_x")) editor.putFloat("${idName}_x", 0f)
                     if (!prefs.contains("${idName}_y")) editor.putFloat("${idName}_y", 0f)
                     if (!prefs.contains("${idName}_individual_free_mode")) editor.putBoolean("${idName}_individual_free_mode", false)
@@ -1339,9 +1340,10 @@ class WidgetMover(
         set.clear(view.id, ConstraintSet.LEFT)
         set.clear(view.id, ConstraintSet.RIGHT)
 
+        val edgeMarginPx = (defaultHorizontalEdgeMarginDp * context.resources.displayMetrics.density).toInt()
         when (mode) {
             ALIGN_H_LEFT -> {
-                set.connect(view.id, ConstraintSet.START, ConstraintLayout.LayoutParams.PARENT_ID, ConstraintSet.START)
+                set.connect(view.id, ConstraintSet.START, ConstraintLayout.LayoutParams.PARENT_ID, ConstraintSet.START, edgeMarginPx)
                 set.setHorizontalBias(view.id, 0f)
             }
             ALIGN_H_CENTER -> {
@@ -1350,7 +1352,7 @@ class WidgetMover(
                 set.setHorizontalBias(view.id, 0.5f)
             }
             ALIGN_H_RIGHT -> {
-                set.connect(view.id, ConstraintSet.END, ConstraintLayout.LayoutParams.PARENT_ID, ConstraintSet.END)
+                set.connect(view.id, ConstraintSet.END, ConstraintLayout.LayoutParams.PARENT_ID, ConstraintSet.END, edgeMarginPx)
                 set.setHorizontalBias(view.id, 1f)
             }
         }
