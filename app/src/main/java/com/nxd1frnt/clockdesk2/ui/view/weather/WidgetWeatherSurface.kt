@@ -33,8 +33,23 @@ class WidgetWeatherSurfaceCollector {
     private val overlayLoc = IntArray(2)
     private val viewLoc = IntArray(2)
     private val clipLoc = IntArray(2)
+    private val overlayScale = FloatArray(2)
+    private val targetScale = FloatArray(2)
     private val tmpRect = RectF()
     private var mappedClockContour: FloatArray? = null
+
+    private fun computeWindowScale(view: View, out: FloatArray) {
+        var sx = 1f
+        var sy = 1f
+        var p: View? = view
+        while (p != null) {
+            sx *= p.scaleX
+            sy *= p.scaleY
+            p = p.parent as? View
+        }
+        out[0] = sx.coerceAtLeast(0.01f)
+        out[1] = sy.coerceAtLeast(0.01f)
+    }
 
     fun collect(
         overlayView: View,
@@ -47,6 +62,9 @@ class WidgetWeatherSurfaceCollector {
         if (overlayW <= 0f || overlayH <= 0f) return
 
         overlayView.getLocationInWindow(overlayLoc)
+        computeWindowScale(overlayView, overlayScale)
+        val overlayScaleX = overlayScale[0]
+        val overlayScaleY = overlayScale[1]
         val density = overlayView.resources.displayMetrics.density
 
         for (i in widgetViews.indices) {
@@ -58,8 +76,9 @@ class WidgetWeatherSurfaceCollector {
                     val profile = view.getWeatherTopContour()
                     if (profile != null) {
                         view.getLocationInWindow(viewLoc)
-                        val baseY = (viewLoc[1] - overlayLoc[1]).toFloat()
-                        val sy = view.scaleY
+                        computeWindowScale(view, targetScale)
+                        val baseY = (viewLoc[1] - overlayLoc[1]) / overlayScaleY
+                        val relScaleY = targetScale[1] / overlayScaleY
                         val src = profile.topY
                         var dst = mappedClockContour
                         if (dst == null || dst.size != src.size) {
@@ -68,7 +87,7 @@ class WidgetWeatherSurfaceCollector {
                         }
                         for (k in src.indices) {
                             val ly = src[k]
-                            dst[k] = if (ly.isNaN()) Float.NaN else baseY + ly * sy
+                            dst[k] = if (ly.isNaN()) Float.NaN else baseY + ly * relScaleY
                         }
                         addFullView(
                             out = out,
@@ -80,6 +99,8 @@ class WidgetWeatherSurfaceCollector {
                             effectiveAlpha = view.alpha,
                             overlayW = overlayW,
                             overlayH = overlayH,
+                            overlayScaleX = overlayScaleX,
+                            overlayScaleY = overlayScaleY,
                             topContourY = dst
                         )
                     } else {
@@ -93,11 +114,13 @@ class WidgetWeatherSurfaceCollector {
                                 localTop = tmpRect.top,
                                 localRight = tmpRect.right,
                                 localBottom = tmpRect.bottom,
-                                cornerRadius = cornerRadius * view.scaleY,
+                                cornerRadius = cornerRadius,
                                 supportsPrecipitation = false,
                                 isClockGlyph = !view.isAnalogMode,
                                 overlayW = overlayW,
-                                overlayH = overlayH
+                                overlayH = overlayH,
+                                overlayScaleX = overlayScaleX,
+                                overlayScaleY = overlayScaleY
                             )
                         }
                     }
@@ -110,12 +133,14 @@ class WidgetWeatherSurfaceCollector {
                             out = out,
                             id = "media_card_${card.id}",
                             target = card,
-                            cornerRadius = card.radius * card.scaleY,
+                            cornerRadius = card.radius,
                             supportsPrecipitation = true,
                             isClockGlyph = false,
                             effectiveAlpha = view.alpha * card.alpha,
                             overlayW = overlayW,
-                            overlayH = overlayH
+                            overlayH = overlayH,
+                            overlayScaleX = overlayScaleX,
+                            overlayScaleY = overlayScaleY
                         )
                     } else {
                         addFullView(
@@ -127,7 +152,9 @@ class WidgetWeatherSurfaceCollector {
                             isClockGlyph = false,
                             effectiveAlpha = view.alpha,
                             overlayW = overlayW,
-                            overlayH = overlayH
+                            overlayH = overlayH,
+                            overlayScaleX = overlayScaleX,
+                            overlayScaleY = overlayScaleY
                         )
                     }
                 }
@@ -140,8 +167,9 @@ class WidgetWeatherSurfaceCollector {
                     }
                     if (container != null && container.isShown) {
                         view.getLocationInWindow(clipLoc)
-                        val clipTop = (clipLoc[1] - overlayLoc[1]).toFloat()
-                        val clipBottom = clipTop + view.height * view.scaleY
+                        computeWindowScale(view, targetScale)
+                        val clipTop = (clipLoc[1] - overlayLoc[1]) / overlayScaleY
+                        val clipBottom = clipTop + view.height * (targetScale[1] / overlayScaleY)
                         val firstChipIndex = out.size
                         for (c in 0 until container.childCount) {
                             val child = container.getChildAt(c)
@@ -154,12 +182,14 @@ class WidgetWeatherSurfaceCollector {
                                 out = out,
                                 id = "chip_${c}_${child.id}",
                                 target = child,
-                                cornerRadius = radius * child.scaleY,
+                                cornerRadius = radius,
                                 supportsPrecipitation = true,
                                 isClockGlyph = false,
                                 effectiveAlpha = view.alpha * child.alpha,
                                 overlayW = overlayW,
                                 overlayH = overlayH,
+                                overlayScaleX = overlayScaleX,
+                                overlayScaleY = overlayScaleY,
                                 clipTop = clipTop,
                                 clipBottom = clipBottom
                             )
@@ -192,12 +222,14 @@ class WidgetWeatherSurfaceCollector {
                             out = out,
                             id = "card_${view.id}_${card.id}",
                             target = card,
-                            cornerRadius = card.radius * card.scaleY,
+                            cornerRadius = card.radius,
                             supportsPrecipitation = true,
                             isClockGlyph = false,
                             effectiveAlpha = view.alpha * card.alpha,
                             overlayW = overlayW,
-                            overlayH = overlayH
+                            overlayH = overlayH,
+                            overlayScaleX = overlayScaleX,
+                            overlayScaleY = overlayScaleY
                         )
                     } else {
                         addFullView(
@@ -209,7 +241,9 @@ class WidgetWeatherSurfaceCollector {
                             isClockGlyph = false,
                             effectiveAlpha = view.alpha,
                             overlayW = overlayW,
-                            overlayH = overlayH
+                            overlayH = overlayH,
+                            overlayScaleX = overlayScaleX,
+                            overlayScaleY = overlayScaleY
                         )
                     }
                 }
@@ -240,6 +274,8 @@ class WidgetWeatherSurfaceCollector {
         effectiveAlpha: Float,
         overlayW: Float,
         overlayH: Float,
+        overlayScaleX: Float,
+        overlayScaleY: Float,
         clipTop: Float = Float.NEGATIVE_INFINITY,
         clipBottom: Float = Float.POSITIVE_INFINITY,
         topContourY: FloatArray? = null
@@ -258,6 +294,8 @@ class WidgetWeatherSurfaceCollector {
             effectiveAlpha = effectiveAlpha,
             overlayW = overlayW,
             overlayH = overlayH,
+            overlayScaleX = overlayScaleX,
+            overlayScaleY = overlayScaleY,
             clipTop = clipTop,
             clipBottom = clipBottom,
             topContourY = topContourY
@@ -278,20 +316,23 @@ class WidgetWeatherSurfaceCollector {
         effectiveAlpha: Float = target.alpha,
         overlayW: Float,
         overlayH: Float,
+        overlayScaleX: Float,
+        overlayScaleY: Float,
         clipTop: Float = Float.NEGATIVE_INFINITY,
         clipBottom: Float = Float.POSITIVE_INFINITY,
         topContourY: FloatArray? = null
     ) {
         target.getLocationInWindow(viewLoc)
-        val baseX = (viewLoc[0] - overlayLoc[0]).toFloat()
-        val baseY = (viewLoc[1] - overlayLoc[1]).toFloat()
-        val sx = target.scaleX
-        val sy = target.scaleY
+        computeWindowScale(target, targetScale)
+        val baseX = (viewLoc[0] - overlayLoc[0]) / overlayScaleX
+        val baseY = (viewLoc[1] - overlayLoc[1]) / overlayScaleY
+        val relScaleX = targetScale[0] / overlayScaleX
+        val relScaleY = targetScale[1] / overlayScaleY
 
-        val left = baseX + localLeft * sx
-        val top = (baseY + localTop * sy).coerceAtLeast(clipTop)
-        val right = baseX + localRight * sx
-        val bottom = (baseY + localBottom * sy).coerceAtMost(clipBottom)
+        val left = baseX + localLeft * relScaleX
+        val top = (baseY + localTop * relScaleY).coerceAtLeast(clipTop)
+        val right = baseX + localRight * relScaleX
+        val bottom = (baseY + localBottom * relScaleY).coerceAtMost(clipBottom)
 
         if (right <= left || bottom <= top) return
         if (right < 0f || left > overlayW || bottom < 0f || top > overlayH) return
@@ -303,7 +344,7 @@ class WidgetWeatherSurfaceCollector {
                 top = top,
                 right = right,
                 bottom = bottom,
-                cornerRadius = cornerRadius.coerceAtLeast(0f),
+                cornerRadius = (cornerRadius * relScaleY).coerceAtLeast(0f),
                 supportsPrecipitation = supportsPrecipitation,
                 isClockGlyph = isClockGlyph,
                 alpha = effectiveAlpha.coerceIn(0f, 1f),

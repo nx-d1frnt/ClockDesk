@@ -604,6 +604,9 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 }
             }
         }
+        dynamicBackgroundView.onWeatherInteractionSnapshotChanged = {
+            widgetWeatherOverlay?.notifyWeatherStateChanged()
+        }
         turbulenceOverlay = findViewById(R.id.turbulence_overlay)
         performanceOverlay = findViewById(R.id.performance_overlay)
         settingsButton = findViewById(R.id.settings_button)
@@ -685,6 +688,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                         dayTimeGetter.getDayFactor(),
                         dayTimeGetter.getSunProgress()
                     )
+                    updateWidgetWeatherInteractionState()
                 }
 
                 if (hasCustomImageBackground) {

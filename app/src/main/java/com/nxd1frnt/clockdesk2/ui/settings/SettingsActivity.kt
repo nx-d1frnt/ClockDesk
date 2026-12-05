@@ -124,6 +124,7 @@ class SettingsActivity : AppCompatActivity() {
             is UpdatesSettingsFragment -> getString(R.string.updates_settings_title)
             is ChangelogHistoryFragment -> getString(R.string.changelog_history_title)
             is AboutFragment -> getString(R.string.about_title)
+            is ExperimentalSettingsFragment -> getString(R.string.experimental_settings_title)
             is DeveloperOptionsFragment -> getString(R.string.developer_options_title)
             is com.nxd1frnt.clockdesk2.connect.ui.DeskConnectSettingsFragment -> getString(R.string.deskconnect_settings_title)
             else -> getString(R.string.settings_title)

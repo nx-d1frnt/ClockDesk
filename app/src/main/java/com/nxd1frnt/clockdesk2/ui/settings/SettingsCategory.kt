@@ -95,6 +95,14 @@ object SettingsCategoryProvider {
                 groupId = 2
             ),
             SettingsCategory(
+                id = "experimental",
+                title = context.getString(R.string.experimental_settings_title),
+                subtitle = context.getString(R.string.experimental_settings_subtitle),
+                iconResId = R.drawable.ic_beaker,
+                fragmentClass = ExperimentalSettingsFragment::class.java,
+                groupId = 2
+            ),
+            SettingsCategory(
                 id = "backup",
                 title = context.getString(R.string.backup_restore_title),
                 subtitle = context.getString(R.string.backup_restore_subtitle),
@@ -127,7 +135,7 @@ object SettingsCategoryProvider {
                     id = "developer",
                     title = context.getString(R.string.developer_options_title),
                     subtitle = context.getString(R.string.developer_options_subtitle),
-                    iconResId = R.drawable.ic_speedometer,
+                    iconResId = R.drawable.ic_code_tags,
                     fragmentClass = DeveloperOptionsFragment::class.java,
                     groupId = 3
                 )

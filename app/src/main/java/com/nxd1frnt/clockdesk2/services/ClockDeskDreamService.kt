@@ -323,6 +323,9 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
                 widgetWeatherSurfaceCollector.collect(this, dreamViews, out)
             }
         }
+        dynamicBackgroundView.onWeatherInteractionSnapshotChanged = {
+            widgetWeatherOverlay?.notifyWeatherStateChanged()
+        }
         performanceOverlay = findViewById(R.id.performance_overlay)
         smartChipContainer = findViewById(R.id.smart_chip_container)
         smartChipScrollView = findViewById(R.id.smart_chip_scrollview)

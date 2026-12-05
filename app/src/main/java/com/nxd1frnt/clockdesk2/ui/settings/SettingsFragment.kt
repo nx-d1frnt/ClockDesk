@@ -835,6 +835,19 @@ class UpdatesSettingsFragment : BaseM3SettingsFragment() {
     }
 }
 
+class ExperimentalSettingsFragment : BaseM3SettingsFragment() {
+    override fun buildSettings(): List<SettingsItem> = settings {
+        category(getString(R.string.experimental_settings_title)) {
+            switch(
+                key = "dev_widget_weather_interaction",
+                title = getString(R.string.dev_widget_weather_interaction_title),
+                summary = getString(R.string.dev_widget_weather_interaction_summary),
+                defaultValue = false
+            )
+        }
+    }
+}
+
 class DeveloperOptionsFragment : BaseM3SettingsFragment() {
     override fun buildSettings(): List<SettingsItem> = settings {
         category(getString(R.string.developer_options_title)) {
@@ -842,12 +855,6 @@ class DeveloperOptionsFragment : BaseM3SettingsFragment() {
                 key = "dev_weather_time_simulator",
                 title = getString(R.string.dev_weather_time_simulator_title),
                 summary = getString(R.string.dev_weather_time_simulator_summary),
-                defaultValue = false
-            )
-            switch(
-                key = "dev_widget_weather_interaction",
-                title = getString(R.string.dev_widget_weather_interaction_title),
-                summary = getString(R.string.dev_widget_weather_interaction_summary),
                 defaultValue = false
             )
         }

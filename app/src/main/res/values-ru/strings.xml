@@ -1043,4 +1043,6 @@
     <!-- Developer Options -->
     <string name="dev_widget_weather_interaction_title">Взаимодействие виджетов с погодой</string>
     <string name="dev_widget_weather_interaction_summary">Экспериментально: брызги дождя, снежные шапки и направленное освещение на виджетах</string>
+    <string name="experimental_settings_title">Экспериментальные настройки</string>
+    <string name="experimental_settings_subtitle">Новые функции и визуальные эффекты в тестировании</string>
 </resources>

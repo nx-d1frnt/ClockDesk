@@ -77,6 +77,8 @@ class DynamicBackgroundView @JvmOverloads constructor(
     var weatherInteractionSnapshot: WeatherInteractionSnapshot = WeatherInteractionSnapshot()
         private set
 
+    var onWeatherInteractionSnapshotChanged: (() -> Unit)? = null
+
     var onBackgroundForegroundChanged: ((Int) -> Unit)? = null
     private var backgroundSamples = intArrayOf()
     private val foregroundColorMatrix = ColorMatrix()
@@ -1827,8 +1829,16 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 )
             }
 
-            if (weatherInteractionSnapshot != next) {
+            val prev = weatherInteractionSnapshot
+            if (prev != next) {
                 weatherInteractionSnapshot = next
+                if (prev.type != next.type ||
+                    (prev.lightningAlpha <= 0.01f && next.lightningAlpha > 0.01f) ||
+                    (prev.dayFactor <= 0.1f && next.dayFactor > 0.1f) ||
+                    (prev.intensity <= 0.01f && next.intensity > 0.01f)
+                ) {
+                    post { onWeatherInteractionSnapshotChanged?.invoke() }
+                }
             }
         }
 
