@@ -23,26 +23,25 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/desk_type_timer"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="22sp"
-            android:textStyle="bold" />
+            android:textAppearance="@style/TextAppearance.ClockDesk.DeskTitle"
+            android:textColor="?attr/colorOnSurface" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_timer_custom"
-            style="@style/Widget.Material3.Button.OutlinedButton"
+            style="@style/Widget.Material3Expressive.Button.OutlinedButton"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
-            android:text="@string/timer_custom"
-            android:textSize="13sp" />
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/timer_custom" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_timer_silent"
-            style="@style/Widget.Material3.Button.OutlinedButton"
+            style="@style/Widget.Material3Expressive.Button.OutlinedButton"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_marginStart="8dp"
             android:text="@string/timer_sound"
-            android:textSize="13sp"
             app:icon="@drawable/ic_notifications"
             app:iconSize="18dp" />
     </LinearLayout>
@@ -98,10 +97,9 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="05:00"
+                        android:textAppearance="@style/TextAppearance.ClockDesk.DeskDisplay"
                         android:textColor="?attr/colorOnSurface"
-                        android:textSize="42sp"
-                        android:textStyle="bold"
-                        android:fontFamily="@font/googlesansflex" />
+                        android:textSize="42sp" />
 
                     <TextView
                         android:id="@+id/txt_timer_status"
@@ -127,9 +125,15 @@
             app:strokeColor="?attr/colorOutlineVariant"
             app:cardBackgroundColor="?attr/colorSurfaceContainer">
 
-            <LinearLayout
+            <ScrollView
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:fillViewport="true"
+                android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:gravity="center_vertical"
                 android:paddingHorizontal="16dp"
@@ -145,9 +149,10 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/chip_preset_1m"
-                        style="@style/Widget.Material3.Button.TonalButton"
+                        style="@style/Widget.Material3Expressive.Button.TonalButton"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_weight="1"
                         android:layout_marginEnd="6dp"
                         android:text="1m"
@@ -156,9 +161,10 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/chip_preset_3m"
-                        style="@style/Widget.Material3.Button.TonalButton"
+                        style="@style/Widget.Material3Expressive.Button.TonalButton"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_weight="1"
                         android:layout_marginEnd="6dp"
                         android:text="3m"
@@ -167,9 +173,10 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/chip_preset_5m"
-                        style="@style/Widget.Material3.Button.TonalButton"
+                        style="@style/Widget.Material3Expressive.Button.TonalButton"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_weight="1"
                         android:layout_marginEnd="6dp"
                         android:text="5m"
@@ -178,9 +185,10 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/chip_preset_10m"
-                        style="@style/Widget.Material3.Button.TonalButton"
+                        style="@style/Widget.Material3Expressive.Button.TonalButton"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_weight="1"
                         android:text="10m"
                         android:paddingHorizontal="0dp"
@@ -197,9 +205,10 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/chip_preset_15m"
-                        style="@style/Widget.Material3.Button.TonalButton"
+                        style="@style/Widget.Material3Expressive.Button.TonalButton"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_weight="1"
                         android:layout_marginEnd="6dp"
                         android:text="15m"
@@ -208,9 +217,10 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/chip_preset_30m"
-                        style="@style/Widget.Material3.Button.TonalButton"
+                        style="@style/Widget.Material3Expressive.Button.TonalButton"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_weight="1"
                         android:layout_marginEnd="6dp"
                         android:text="30m"
@@ -219,9 +229,10 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/chip_preset_1h"
-                        style="@style/Widget.Material3.Button.TonalButton"
+                        style="@style/Widget.Material3Expressive.Button.TonalButton"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_weight="1"
                         android:text="1h"
                         android:paddingHorizontal="0dp"
@@ -237,9 +248,10 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_timer_add_1m"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        style="@style/Widget.Material3Expressive.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="38dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_weight="1"
                         android:layout_marginEnd="8dp"
                         android:text="@string/timer_add_1m"
@@ -247,9 +259,10 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_timer_add_5m"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        style="@style/Widget.Material3Expressive.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="38dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_weight="1"
                         android:text="@string/timer_add_5m"
                         android:textSize="12sp" />
@@ -264,9 +277,10 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_timer_reset"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        style="@style/Widget.Material3Expressive.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="48dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_marginEnd="10dp"
                         android:text="@string/timer_reset"
                         android:textSize="13sp"
@@ -275,9 +289,10 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_timer_primary"
-                        style="@style/Widget.Material3.Button"
+                        style="@style/Widget.Material3Expressive.Button"
                         android:layout_width="0dp"
-                        android:layout_height="48dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_weight="1"
                         android:text="@string/timer_start"
                         android:textSize="15sp"
@@ -287,6 +302,7 @@
                 </LinearLayout>
 
             </LinearLayout>
+            </ScrollView>
         </com.google.android.material.card.MaterialCardView>
 
     </LinearLayout>

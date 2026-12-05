@@ -53,13 +53,12 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_clear_all_notifications"
-            style="@style/Widget.Material3.Button.TonalButton"
+            style="@style/Widget.Material3Expressive.Button.TonalButton"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:text="@string/notification_shade_clear_all"
-            android:textSize="12sp"
-            android:fontFamily="@font/googlesansflex"
-            app:cornerRadius="18dp" />
+            android:fontFamily="@font/googlesansflex" />
     </LinearLayout>
 
     <!-- Content Viewport (Consistent Height) -->

@@ -10,6 +10,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.loadingindicator.LoadingIndicator
+import com.google.android.material.snackbar.Snackbar
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.utils.UiMonetPalette
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
@@ -28,6 +30,7 @@ class WeatherDeskView @JvmOverloads constructor(
 
     private val txtLocation: TextView
     private val txtLocationMode: TextView
+    private val loadingIndicator: LoadingIndicator
     private val btnRefresh: MaterialButton
     private val imgHeroIcon: ImageView
     private val txtHeroTemp: TextView
@@ -45,8 +48,13 @@ class WeatherDeskView @JvmOverloads constructor(
     private val txtPrecip: TextView
     private val txtCycle: TextView
 
+    private val resetLoadingRunnable = Runnable { setRefreshing(false) }
+
     private val weatherListener: () -> Unit = {
-        post { updateWeatherData() }
+        post {
+            setRefreshing(false)
+            updateWeatherData()
+        }
     }
 
     init {
@@ -54,6 +62,7 @@ class WeatherDeskView @JvmOverloads constructor(
 
         txtLocation = findViewById(R.id.weather_location_text)
         txtLocationMode = findViewById(R.id.weather_location_mode)
+        loadingIndicator = findViewById(R.id.weather_loading_indicator)
         btnRefresh = findViewById(R.id.btn_refresh_weather)
         imgHeroIcon = findViewById(R.id.weather_hero_icon)
         txtHeroTemp = findViewById(R.id.weather_hero_temp)
@@ -72,9 +81,21 @@ class WeatherDeskView @JvmOverloads constructor(
         txtCycle = findViewById(R.id.txt_cycle_value)
 
         btnRefresh.setOnClickListener {
-            // Trigger weather update
-            updateWeatherData()
+            if (WeatherGetter.requestRefresh()) {
+                setRefreshing(true)
+                removeCallbacks(resetLoadingRunnable)
+                postDelayed(resetLoadingRunnable, 10_000L)
+            } else {
+                updateWeatherData()
+                Snackbar.make(this, R.string.weather_auto_no_data, Snackbar.LENGTH_SHORT).show()
+            }
         }
+    }
+
+    private fun setRefreshing(refreshing: Boolean) {
+        removeCallbacks(resetLoadingRunnable)
+        loadingIndicator.visibility = if (refreshing) View.VISIBLE else View.GONE
+        btnRefresh.isEnabled = !refreshing
     }
 
     fun refreshMonetTheme(palette: UiMonetPalette = UiMonetThemeManager.getPalette(context)) {
@@ -90,6 +111,7 @@ class WeatherDeskView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        setRefreshing(false)
         super.onDetachedFromWindow()
         WeatherGetter.unregisterListener(weatherListener)
     }

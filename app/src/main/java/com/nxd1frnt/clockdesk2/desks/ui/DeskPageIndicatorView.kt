@@ -5,9 +5,12 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.graphics.ColorUtils
+import com.nxd1frnt.clockdesk2.R
+import com.nxd1frnt.clockdesk2.utils.MotionUtils
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -31,6 +34,12 @@ class DeskPageIndicatorView @JvmOverloads constructor(
     var onPageClicked: ((Int) -> Unit)? = null
 
     private val fadeOutRunnable = Runnable {
+        if (!MotionUtils.areAnimatorsEnabled()) {
+            visibility = View.INVISIBLE
+            alpha = 0f
+            isFadingOut = false
+            return@Runnable
+        }
         isFadingOut = true
         animate()
             .alpha(0f)
@@ -89,7 +98,11 @@ class DeskPageIndicatorView @JvmOverloads constructor(
             animate().cancel()
             isFadingOut = false
             visibility = View.VISIBLE
-            animate().alpha(1f).setDuration(200).withEndAction(null).start()
+            if (MotionUtils.areAnimatorsEnabled()) {
+                animate().alpha(1f).setDuration(200).withEndAction(null).start()
+            } else {
+                alpha = 1f
+            }
         }
         handler.postDelayed(fadeOutRunnable, durationMs)
     }
@@ -103,6 +116,7 @@ class DeskPageIndicatorView @JvmOverloads constructor(
         for (i in 0 until pageCount) {
             val dot = View(context).apply {
                 layoutParams = LayoutParams(dotHeight + extraWidth, dotHeight)
+                contentDescription = context.getString(R.string.desk_page_indicator_dot, i + 1, pageCount)
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = dotHeight / 2f
@@ -119,15 +133,39 @@ class DeskPageIndicatorView @JvmOverloads constructor(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val contentWidth = if (childCount > 0) childCount * (dotHeight + 2 * dotMargin) + extraWidth else 0
+        val minTouchHeight = if (childCount > 0) (48 * density).roundToInt() else 0
         setMeasuredDimension(
             resolveSize(contentWidth + paddingLeft + paddingRight, widthMeasureSpec),
-            resolveSize((if (childCount > 0) dotHeight else 0) + paddingTop + paddingBottom, heightMeasureSpec)
+            resolveSize(maxOf(if (childCount > 0) dotHeight else 0, minTouchHeight) + paddingTop + paddingBottom, heightMeasureSpec)
         )
         for (i in 0 until childCount) {
             getChildAt(i).measure(
                 MeasureSpec.makeMeasureSpec(dotHeight + extraWidth, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(dotHeight, MeasureSpec.EXACTLY)
             )
+        }
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (childCount == 0) return super.onTouchEvent(event)
+        return when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> true
+            MotionEvent.ACTION_UP -> {
+                val x = event.x
+                var nearest: View? = null
+                var bestDist = Float.MAX_VALUE
+                for (i in 0 until childCount) {
+                    val child = getChildAt(i)
+                    val center = (child.left + child.right) / 2f
+                    val dist = abs(x - center)
+                    if (dist < bestDist) {
+                        bestDist = dist
+                        nearest = child
+                    }
+                }
+                nearest?.performClick() ?: false
+            }
+            else -> super.onTouchEvent(event)
         }
     }
 

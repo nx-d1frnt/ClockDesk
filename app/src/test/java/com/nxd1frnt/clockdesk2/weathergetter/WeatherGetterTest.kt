@@ -136,4 +136,15 @@ class WeatherGetterTest {
         assertEquals(12000.0, values.optionalDouble("visibility")!!, 0.0)
     }
 
+    @Test fun requestRefreshTriggersFetchWhenActiveAndReturnsFalseAfterStop() {
+        getter.startUpdates(50.0, 30.0)
+        idle()
+        assertEquals(1, getter.requests)
+        org.junit.Assert.assertTrue(WeatherGetter.requestRefresh())
+        idle()
+        assertEquals(2, getter.requests)
+        getter.stopUpdates()
+        org.junit.Assert.assertFalse(WeatherGetter.requestRefresh())
+    }
+
 }

@@ -116,13 +116,13 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_ping_device"
-                style="@style/Widget.Material3.Button.TonalButton"
+                style="@style/Widget.Material3Expressive.Button.TonalButton"
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:text="@string/device_ping"
-                android:textSize="13sp"
                 app:icon="@drawable/ic_notifications"
-                app:iconSize="16dp" />
+                app:iconSize="18dp" />
 
         </LinearLayout>
     </LinearLayout>

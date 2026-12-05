@@ -21,6 +21,7 @@ import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.desks.DeskItem
 import com.nxd1frnt.clockdesk2.desks.DeskManager
 import com.nxd1frnt.clockdesk2.desks.DeskType
+import com.nxd1frnt.clockdesk2.utils.MotionUtils
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 
 class DeskOverviewManager(
@@ -104,6 +105,12 @@ class DeskOverviewManager(
         refreshMonetTheme()
         refreshList()
         overlayView.visibility = View.VISIBLE
+        if (!MotionUtils.areAnimatorsEnabled()) {
+            overlayView.alpha = 1f
+            overlayView.scaleX = 1f
+            overlayView.scaleY = 1f
+            return
+        }
         overlayView.alpha = 0f
         overlayView.scaleX = 0.95f
         overlayView.scaleY = 0.95f
@@ -111,6 +118,7 @@ class DeskOverviewManager(
             .alpha(1f)
             .scaleX(1f)
             .scaleY(1f)
+            .setInterpolator(MotionUtils.EMPHASIZED_DECELERATE)
             .setDuration(250)
             .start()
     }
@@ -118,10 +126,15 @@ class DeskOverviewManager(
     fun hide() {
         if (!isVisible) return
         isVisible = false
+        if (!MotionUtils.areAnimatorsEnabled()) {
+            overlayView.visibility = View.GONE
+            return
+        }
         overlayView.animate()
             .alpha(0f)
             .scaleX(0.95f)
             .scaleY(0.95f)
+            .setInterpolator(MotionUtils.EMPHASIZED_ACCELERATE)
             .setDuration(200)
             .withEndAction {
                 overlayView.visibility = View.GONE

@@ -22,30 +22,36 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/desk_type_devices"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="22sp"
-            android:textStyle="bold" />
+            android:textAppearance="@style/TextAppearance.ClockDesk.DeskTitle"
+            android:textColor="?attr/colorOnSurface" />
+
+        <com.google.android.material.loadingindicator.LoadingIndicator
+            android:id="@+id/devices_loading_indicator"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="8dp"
+            android:visibility="gone" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_scan_devices"
-            style="@style/Widget.Material3.Button.TonalButton"
+            style="@style/Widget.Material3Expressive.Button.TonalButton"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_marginEnd="8dp"
             android:text="@string/device_refresh_scan"
-            android:textSize="13sp"
             app:icon="@drawable/ic_refresh"
-            app:iconSize="16dp" />
+            app:iconSize="18dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_devices_settings"
-            style="@style/Widget.Material3.Button.OutlinedButton"
+            style="@style/Widget.Material3Expressive.Button.OutlinedButton"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:text="@string/settings_title"
-            android:textSize="13sp"
             app:icon="@drawable/ic_cog"
-            app:iconSize="16dp" />
+            app:iconSize="18dp" />
     </LinearLayout>
 
     <FrameLayout

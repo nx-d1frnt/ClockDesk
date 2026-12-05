@@ -67,15 +67,14 @@
 
         <ImageView
             android:id="@+id/btn_overview_options"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:layout_gravity="top|start"
-            android:layout_margin="4dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
             android:contentDescription="@string/desk_options"
-            android:padding="10dp"
+            android:padding="12dp"
             android:src="@drawable/ic_desk_more"
             app:tint="?attr/colorOnSurfaceVariant" />
 
@@ -83,14 +82,13 @@
         <ImageView
             android:id="@+id/btn_overview_delete"
             android:contentDescription="@string/delete_desk"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:layout_gravity="top|end"
-            android:layout_margin="10dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
-            android:padding="6dp"
+            android:padding="12dp"
             android:src="@drawable/ic_close"
             app:tint="?attr/colorError" />
 
@@ -101,6 +99,7 @@
             android:layout_height="24dp"
             android:layout_gravity="bottom|center_horizontal"
             android:layout_marginBottom="8dp"
+            android:importantForAccessibility="no"
             android:src="@drawable/ic_drag_handle"
             android:alpha="0.4"
             app:tint="?attr/colorOnSurfaceVariant" />

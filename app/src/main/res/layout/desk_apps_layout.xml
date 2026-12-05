@@ -32,6 +32,7 @@
                 android:id="@+id/img_search_apps_icon"
                 android:layout_width="22dp"
                 android:layout_height="22dp"
+                android:importantForAccessibility="no"
                 android:src="@android:drawable/ic_menu_search"
                 app:tint="?attr/colorOnSurfaceVariant" />
 
@@ -52,12 +53,13 @@
 
             <ImageView
                 android:id="@+id/btn_clear_search"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:clickable="true"
+                android:contentDescription="@string/clear_search"
                 android:focusable="true"
-                android:padding="2dp"
+                android:padding="12dp"
                 android:src="@drawable/ic_close"
                 android:visibility="gone"
                 app:tint="?attr/colorOnSurfaceVariant" />
@@ -76,6 +78,13 @@
             android:layout_height="match_parent"
             android:clipToPadding="false"
             android:scrollbars="vertical" />
+
+        <com.google.android.material.loadingindicator.LoadingIndicator
+            android:id="@+id/apps_loading_indicator"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="center"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/txt_no_apps"

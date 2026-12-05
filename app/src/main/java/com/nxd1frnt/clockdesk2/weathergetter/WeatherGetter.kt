@@ -30,6 +30,9 @@ open class WeatherGetter(
         var cachedVisibility: Double? = null
 
         private val listeners = mutableSetOf<() -> Unit>()
+        private var activeRefresher: (() -> Unit)? = null
+
+        fun requestRefresh(): Boolean = activeRefresher?.let { it(); true } ?: false
 
         fun registerListener(listener: () -> Unit) {
             listeners.add(listener)
@@ -168,12 +171,20 @@ open class WeatherGetter(
         lastLongitude = longitude
         if (!updatesRequested) prefs.registerOnSharedPreferenceChangeListener(this)
         updatesRequested = true
+        activeRefresher = ::forceRefresh
         updateInterval()
+        scheduleNextUpdate()
+    }
+
+    fun forceRefresh() {
+        if (!updatesRequested || lastLatitude == null || lastLongitude == null) return
+        lastRequestAt = null
         scheduleNextUpdate()
     }
 
     fun stopUpdates() {
         updatesRequested = false
+        if (activeRefresher == ::forceRefresh) activeRefresher = null
         prefs.unregisterOnSharedPreferenceChangeListener(this)
         handler.removeCallbacks(updateRunnable)
     }

@@ -65,7 +65,6 @@ class NotificationsDeskView @JvmOverloads constructor(
         countBadge.text = notifications.size.toString()
         countBadge.visibility = if (notifications.isEmpty()) View.GONE else View.VISIBLE
         clearAllButton.isEnabled = notifications.any { it.isClearable }
-        clearAllButton.alpha = if (clearAllButton.isEnabled) 1f else 0.5f
     }
 
     fun refreshMonetTheme(palette: UiMonetPalette = UiMonetThemeManager.getPalette(context)) {

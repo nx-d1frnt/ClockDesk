@@ -33,9 +33,8 @@
                     android:id="@+id/weather_location_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:textAppearance="@style/TextAppearance.ClockDesk.DeskTitle"
                     android:textColor="?attr/colorOnSurface"
-                    android:textSize="22sp"
-                    android:textStyle="bold"
                     tools:text="Moscow" />
 
                 <TextView
@@ -48,15 +47,22 @@
                     tools:text="Auto location" />
             </LinearLayout>
 
+            <com.google.android.material.loadingindicator.LoadingIndicator
+                android:id="@+id/weather_loading_indicator"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginEnd="8dp"
+                android:visibility="gone" />
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_refresh_weather"
-                style="@style/Widget.Material3.Button.TonalButton"
+                style="@style/Widget.Material3Expressive.Button.TonalButton"
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
-                android:text="@string/kiosk_reload"
-                android:textSize="13sp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/weather_refresh"
                 app:icon="@drawable/ic_refresh"
-                app:iconSize="16dp" />
+                app:iconSize="18dp" />
         </LinearLayout>
 
         <!-- Hero Card -->
@@ -96,9 +102,9 @@
                         android:id="@+id/weather_hero_temp"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:textAppearance="@style/TextAppearance.ClockDesk.DeskDisplay"
                         android:textColor="?attr/colorOnSurface"
                         android:textSize="44sp"
-                        android:textStyle="bold"
                         android:includeFontPadding="false"
                         tools:text="21°C" />
 
@@ -207,7 +213,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/weather_desk_wind"
-                        android:textColor="?attr/colorOutline"
+                        android:textColor="?attr/colorOnSurfaceVariant"
                         android:textSize="12sp"
                         android:textStyle="bold" />
 
@@ -246,7 +252,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/weather_desk_uv"
-                        android:textColor="?attr/colorOutline"
+                        android:textColor="?attr/colorOnSurfaceVariant"
                         android:textSize="12sp"
                         android:textStyle="bold" />
 
@@ -291,7 +297,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/weather_desk_humidity"
-                        android:textColor="?attr/colorOutline"
+                        android:textColor="?attr/colorOnSurfaceVariant"
                         android:textSize="12sp"
                         android:textStyle="bold" />
 
@@ -330,7 +336,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/weather_desk_sunrise_sunset"
-                        android:textColor="?attr/colorOutline"
+                        android:textColor="?attr/colorOnSurfaceVariant"
                         android:textSize="12sp"
                         android:textStyle="bold" />
 

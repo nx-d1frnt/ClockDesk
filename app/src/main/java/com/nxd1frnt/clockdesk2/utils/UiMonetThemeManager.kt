@@ -522,6 +522,9 @@ object UiMonetThemeManager {
                 root.setIndicatorColor(palette.primary)
                 root.trackColor = palette.surfaceContainerHighest
             }
+            is com.google.android.material.loadingindicator.LoadingIndicator -> {
+                root.setIndicatorColor(palette.primary)
+            }
             is ProgressBar -> {
                 root.indeterminateTintList = ColorStateList.valueOf(palette.primary)
                 root.progressTintList = ColorStateList.valueOf(palette.primary)
@@ -718,6 +721,7 @@ object UiMonetThemeManager {
             R.id.btn_overview_done,
             R.id.btn_open_deskconnect_settings,
             R.id.btn_kiosk_setup_url,
+            R.id.btn_kiosk_error_retry,
             R.id.apply_button,
             R.id.header_apply_button,
             R.id.apply_background_button,

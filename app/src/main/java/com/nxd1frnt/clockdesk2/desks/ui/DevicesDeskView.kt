@@ -13,13 +13,14 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.loadingindicator.LoadingIndicator
+import com.google.android.material.snackbar.Snackbar
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.connect.DeskConnectManager
 import com.nxd1frnt.clockdesk2.connect.model.DeskConnectDevice
@@ -36,20 +37,22 @@ class DevicesDeskView @JvmOverloads constructor(
     private val deskConnectManager = DeskConnectManager.getInstance(context)
     private val recyclerDevices: RecyclerView
     private val layoutEmpty: LinearLayout
+    private val loadingIndicator: LoadingIndicator
     private val btnScan: MaterialButton
     private val btnSettings: MaterialButton
     private val btnOpenSettings: MaterialButton
     private val deviceAdapter: DevicesAdapter
+    private val stopScanningRunnable = Runnable { setScanning(false) }
 
     private val deviceList = mutableListOf<DeskConnectDevice>()
 
     private val deviceListener = object : DeskConnectManager.DeviceListener {
         override fun onDeviceDiscovered(device: DeskConnectDevice) {
-            post { refreshDevices() }
+            post { setScanning(false); refreshDevices() }
         }
 
         override fun onDeviceConnected(device: DeskConnectDevice) {
-            post { refreshDevices() }
+            post { setScanning(false); refreshDevices() }
         }
 
         override fun onDeviceDisconnected(device: DeskConnectDevice) {
@@ -76,6 +79,7 @@ class DevicesDeskView @JvmOverloads constructor(
 
         recyclerDevices = findViewById(R.id.recycler_devices)
         layoutEmpty = findViewById(R.id.layout_empty_devices)
+        loadingIndicator = findViewById(R.id.devices_loading_indicator)
         btnScan = findViewById(R.id.btn_scan_devices)
         btnSettings = findViewById(R.id.btn_devices_settings)
         btnOpenSettings = findViewById(R.id.btn_open_deskconnect_settings)
@@ -85,16 +89,19 @@ class DevicesDeskView @JvmOverloads constructor(
             items = deviceList,
             onPing = { device ->
                 deskConnectManager.sendPing(device.deviceId)
-                Toast.makeText(context, context.getString(R.string.device_ping_sent, device.getDisplayName()), Toast.LENGTH_SHORT).show()
+                Snackbar.make(this, context.getString(R.string.device_ping_sent, device.getDisplayName()), Snackbar.LENGTH_SHORT).show()
             }
         )
         recyclerDevices.adapter = deviceAdapter
 
         btnScan.setOnClickListener {
+            setScanning(true)
+            removeCallbacks(stopScanningRunnable)
+            postDelayed(stopScanningRunnable, 2_500L)
             deskConnectManager.refreshDiscovery()
             deskConnectManager.broadcastDiscovery()
             deskConnectManager.requestAllBatteries()
-            Toast.makeText(context, R.string.device_refresh_scan, Toast.LENGTH_SHORT).show()
+            Snackbar.make(this, R.string.device_refresh_scan, Snackbar.LENGTH_SHORT).show()
             refreshDevices()
         }
 
@@ -128,7 +135,13 @@ class DevicesDeskView @JvmOverloads constructor(
         refreshDevices()
     }
 
+    private fun setScanning(scanning: Boolean) {
+        removeCallbacks(stopScanningRunnable)
+        loadingIndicator.visibility = if (scanning) View.VISIBLE else View.GONE
+    }
+
     override fun onDetachedFromWindow() {
+        setScanning(false)
         super.onDetachedFromWindow()
         deskConnectManager.deviceListeners.remove(deviceListener)
         deskConnectManager.batteryListeners.remove(batteryListener)

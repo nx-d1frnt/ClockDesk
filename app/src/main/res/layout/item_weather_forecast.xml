@@ -23,7 +23,7 @@
             android:layout_height="wrap_content"
             android:textSize="12sp"
             android:textStyle="bold"
-            android:textColor="?attr/colorOutline"
+            android:textColor="?attr/colorOnSurfaceVariant"
             tools:text="+2h" />
 
         <ImageView
@@ -50,7 +50,7 @@
             android:textSize="11sp"
             android:maxLines="1"
             android:ellipsize="end"
-            android:textColor="?attr/colorOutline"
+            android:textColor="?attr/colorOnSurfaceVariant"
             android:layout_marginTop="2dp"
             tools:text="Rain" />
     </LinearLayout>

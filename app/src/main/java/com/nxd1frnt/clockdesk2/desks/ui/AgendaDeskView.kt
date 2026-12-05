@@ -20,12 +20,13 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.FrameLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.loadingindicator.LoadingIndicator
+import com.google.android.material.snackbar.Snackbar
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.agenda.AgendaDate
 import com.nxd1frnt.clockdesk2.agenda.AgendaEvent
@@ -48,6 +49,7 @@ class AgendaDeskView(context: Context, private val requestCalendarPermission: ()
     private val nextCard: View
     private val next: TextView
     private val state: View
+    private val loadingIndicator: LoadingIndicator
     private val message: TextView
     private val action: MaterialButton
     private val events: RecyclerView
@@ -83,6 +85,7 @@ class AgendaDeskView(context: Context, private val requestCalendarPermission: ()
         nextCard = findViewById(R.id.agenda_next_card)
         next = findViewById(R.id.agenda_next)
         state = findViewById(R.id.agenda_state)
+        loadingIndicator = findViewById(R.id.agenda_loading_indicator)
         message = findViewById(R.id.agenda_message)
         action = findViewById(R.id.agenda_action)
         events = findViewById(R.id.agenda_events)
@@ -188,6 +191,7 @@ class AgendaDeskView(context: Context, private val requestCalendarPermission: ()
         events.visibility = GONE
         nextCard.visibility = GONE
         state.visibility = VISIBLE
+        loadingIndicator.visibility = if (text == R.string.agenda_loading) VISIBLE else GONE
         message.setText(text)
         action.visibility = if (button == null) GONE else VISIBLE
         button?.let { action.setText(it) }
@@ -258,9 +262,9 @@ class AgendaDeskView(context: Context, private val requestCalendarPermission: ()
                 .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.begin)
                 .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end))
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context, R.string.agenda_no_calendar_app, Toast.LENGTH_SHORT).show()
+            Snackbar.make(this, R.string.agenda_no_calendar_app, Snackbar.LENGTH_SHORT).show()
         } catch (_: SecurityException) {
-            Toast.makeText(context, R.string.agenda_no_calendar_app, Toast.LENGTH_SHORT).show()
+            Snackbar.make(this, R.string.agenda_no_calendar_app, Snackbar.LENGTH_SHORT).show()
         }
     }
 

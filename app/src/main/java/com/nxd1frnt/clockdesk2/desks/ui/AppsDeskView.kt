@@ -26,6 +26,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.loadingindicator.LoadingIndicator
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.utils.UiMonetPalette
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
@@ -58,6 +59,7 @@ class AppsDeskView @JvmOverloads constructor(
     private val editSearch: EditText
     private val btnClearSearch: ImageView
     private val recyclerApps: RecyclerView
+    private val loadingIndicator: LoadingIndicator
     private val txtNoApps: TextView
     private val adapter: AppsAdapter
 
@@ -74,6 +76,7 @@ class AppsDeskView @JvmOverloads constructor(
         editSearch = findViewById(R.id.edit_search_apps)
         btnClearSearch = findViewById(R.id.btn_clear_search)
         recyclerApps = findViewById(R.id.recycler_apps)
+        loadingIndicator = findViewById(R.id.apps_loading_indicator)
         txtNoApps = findViewById(R.id.txt_no_apps)
 
         val spanCount = calculateSpanCount()
@@ -202,6 +205,10 @@ class AppsDeskView @JvmOverloads constructor(
 
     private fun loadInstalledApps() {
         loadJob?.cancel()
+        if (allApps.isEmpty()) {
+            loadingIndicator.visibility = View.VISIBLE
+            txtNoApps.visibility = View.GONE
+        }
         loadJob = scope.launch {
             val apps = withContext(Dispatchers.IO) {
                 val seenApps = mutableMapOf<String, AppItem>()
@@ -316,6 +323,7 @@ class AppsDeskView @JvmOverloads constructor(
             }
             allApps.clear()
             allApps.addAll(apps)
+            loadingIndicator.visibility = View.GONE
             filterApps(editSearch.text.toString().trim())
         }
     }

@@ -78,6 +78,22 @@
         <item name="android:letterSpacing">-0.01</item>
     </style>
 
+    <style name="TextAppearance.ClockDesk.DeskTitle" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="android:fontFamily">@font/googlesansflex</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="TextAppearance.ClockDesk.DeskDisplay" parent="TextAppearance.Material3.DisplayMedium">
+        <item name="android:fontFamily">@font/googlesansflex</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="TextAppearance.ClockDesk.DeskSectionTitle" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:fontFamily">@font/googlesansflex</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
     <style name="ClockDesk.Shape.Circle" parent="ShapeAppearance.Material3.Corner.Full">
         <item name="cornerSize">50%</item>
         <item name="cornerFamily">rounded</item>

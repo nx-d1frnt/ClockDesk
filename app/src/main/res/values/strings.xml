@@ -1135,4 +1135,10 @@
     <string name="cd_text_align_left">Align text left</string>
     <string name="cd_text_align_center">Align text center</string>
     <string name="cd_text_align_right">Align text right</string>
+
+    <!-- Desks M3E accessibility & feedback -->
+    <string name="clear_search">Clear search</string>
+    <string name="kiosk_error_retry">Retry</string>
+    <string name="weather_refresh">Refresh</string>
+    <string name="desk_page_indicator_dot">Desk %1$d of %2$d</string>
 </resources>

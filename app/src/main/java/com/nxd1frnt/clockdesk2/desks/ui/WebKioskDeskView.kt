@@ -20,11 +20,13 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.desks.DeskItem
+import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 
 class WebKioskDeskView @JvmOverloads constructor(
     context: Context,
@@ -35,6 +37,10 @@ class WebKioskDeskView @JvmOverloads constructor(
     private val webView: WebView
     private val progressIndicator: LinearProgressIndicator
     private val emptyLayout: LinearLayout
+    private val errorLayout: LinearLayout
+    private val txtErrorDetail: TextView
+    private val btnErrorRetry: MaterialButton
+    private val btnErrorSettings: MaterialButton
     private val btnSetupUrl: MaterialButton
     private val btnBack: ImageView
     private val btnReload: ImageView
@@ -58,12 +64,17 @@ class WebKioskDeskView @JvmOverloads constructor(
         webView = findViewById(R.id.kiosk_web_view)
         progressIndicator = findViewById(R.id.kiosk_progress)
         emptyLayout = findViewById(R.id.kiosk_empty_layout)
+        errorLayout = findViewById(R.id.kiosk_error_layout)
+        txtErrorDetail = findViewById(R.id.txt_kiosk_error_detail)
+        btnErrorRetry = findViewById(R.id.btn_kiosk_error_retry)
+        btnErrorSettings = findViewById(R.id.btn_kiosk_error_settings)
         btnSetupUrl = findViewById(R.id.btn_kiosk_setup_url)
         btnBack = findViewById(R.id.btn_kiosk_back)
         btnReload = findViewById(R.id.btn_kiosk_reload)
         btnSettings = findViewById(R.id.btn_kiosk_settings)
 
         initWebView()
+        updateBackState()
 
         btnBack.setOnClickListener {
             if (webView.canGoBack()) {
@@ -72,6 +83,8 @@ class WebKioskDeskView @JvmOverloads constructor(
         }
 
         btnReload.setOnClickListener {
+            errorLayout.visibility = View.GONE
+            webView.visibility = View.VISIBLE
             webView.reload()
         }
 
@@ -80,6 +93,16 @@ class WebKioskDeskView @JvmOverloads constructor(
         }
 
         btnSetupUrl.setOnClickListener {
+            showSettingsDialog()
+        }
+
+        btnErrorRetry.setOnClickListener {
+            errorLayout.visibility = View.GONE
+            webView.visibility = View.VISIBLE
+            webView.reload()
+        }
+
+        btnErrorSettings.setOnClickListener {
             showSettingsDialog()
         }
     }
@@ -98,11 +121,15 @@ class WebKioskDeskView @JvmOverloads constructor(
 
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                errorLayout.visibility = View.GONE
+                webView.visibility = View.VISIBLE
                 progressIndicator.visibility = View.VISIBLE
+                updateBackState()
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 progressIndicator.visibility = View.GONE
+                updateBackState()
                 restoredScroll?.let { (x, y) ->
                     restoredScroll = null
                     webView.post { if (!disposed) webView.scrollTo(x, y) }
@@ -110,12 +137,19 @@ class WebKioskDeskView @JvmOverloads constructor(
             }
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-                progressIndicator.visibility = View.GONE
+                if (request == null || request.isForMainFrame) {
+                    progressIndicator.visibility = View.GONE
+                    webView.visibility = View.GONE
+                    errorLayout.visibility = View.VISIBLE
+                    txtErrorDetail.text = error?.description?.toString().orEmpty()
+                    updateBackState()
+                }
             }
         }
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                progressIndicator.setProgressCompat(newProgress, true)
                 if (newProgress >= 100) {
                     progressIndicator.visibility = View.GONE
                 }
@@ -151,6 +185,7 @@ class WebKioskDeskView @JvmOverloads constructor(
         val url = desk.customUrl.trim()
         if (url.isNotEmpty() && (url.startsWith("http://") || url.startsWith("https://"))) {
             emptyLayout.visibility = View.GONE
+            errorLayout.visibility = View.GONE
             webView.visibility = View.VISIBLE
             if (configuredUrl != url) {
                 restoredScroll = null
@@ -158,9 +193,11 @@ class WebKioskDeskView @JvmOverloads constructor(
             }
         } else {
             emptyLayout.visibility = View.VISIBLE
+            errorLayout.visibility = View.GONE
             webView.visibility = View.GONE
         }
         configuredUrl = url
+        updateBackState()
 
         scheduleAutoRefresh()
     }
@@ -192,7 +229,7 @@ class WebKioskDeskView @JvmOverloads constructor(
         editUrl.setText(desk.customUrl)
         editInterval.setText(if (desk.autoRefreshMinutes > 0) desk.autoRefreshMinutes.toString() else "0")
 
-        MaterialAlertDialogBuilder(context)
+        val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.kiosk_url_dialog_title)
             .setView(dialogView)
             .setPositiveButton(R.string.apply) { _, _ ->
@@ -207,7 +244,15 @@ class WebKioskDeskView @JvmOverloads constructor(
                 onUpdatedCallback?.invoke(updated)
             }
             .setNegativeButton(R.string.cancel, null)
-            .show()
+            .create()
+        dialog.show()
+        UiMonetThemeManager.styleAlertDialog(dialog)
+    }
+
+    private fun updateBackState() {
+        val enabled = webView.canGoBack()
+        btnBack.isEnabled = enabled
+        btnBack.alpha = if (enabled) 1f else 0.38f
     }
 
     override fun onDetachedFromWindow() {
