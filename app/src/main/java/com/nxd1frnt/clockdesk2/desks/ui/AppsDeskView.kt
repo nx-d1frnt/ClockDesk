@@ -26,6 +26,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.loadingindicator.LoadingIndicator
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.utils.UiMonetPalette
@@ -56,12 +57,15 @@ class AppsDeskView @JvmOverloads constructor(
     private val allApps = mutableListOf<AppItem>()
     private val filteredApps = mutableListOf<AppItem>()
 
+    private val cardSearch: MaterialCardView
+    private val cardGrid: MaterialCardView
     private val editSearch: EditText
     private val btnClearSearch: ImageView
     private val recyclerApps: RecyclerView
     private val loadingIndicator: LoadingIndicator
     private val txtNoApps: TextView
     private val adapter: AppsAdapter
+    private var currentSpanCount = 7
 
     private var isReceiverRegistered = false
     private val packageReceiver = object : BroadcastReceiver() {
@@ -73,14 +77,16 @@ class AppsDeskView @JvmOverloads constructor(
     init {
         LayoutInflater.from(context).inflate(R.layout.desk_apps_layout, this, true)
 
+        cardSearch = findViewById(R.id.card_search_apps)
+        cardGrid = findViewById(R.id.card_apps_grid)
         editSearch = findViewById(R.id.edit_search_apps)
         btnClearSearch = findViewById(R.id.btn_clear_search)
         recyclerApps = findViewById(R.id.recycler_apps)
         loadingIndicator = findViewById(R.id.apps_loading_indicator)
         txtNoApps = findViewById(R.id.txt_no_apps)
 
-        val spanCount = calculateSpanCount()
-        recyclerApps.layoutManager = GridLayoutManager(context, spanCount)
+        currentSpanCount = calculateSpanCount()
+        recyclerApps.layoutManager = GridLayoutManager(context, currentSpanCount)
         // The default pool holds five items, less than one landscape row. Retain
         // a screen of cells when a cached desk detaches or its app list refreshes.
         recyclerApps.recycledViewPool.setMaxRecycledViews(0, 35)
@@ -135,12 +141,33 @@ class AppsDeskView @JvmOverloads constructor(
 
     fun refreshMonetTheme(palette: UiMonetPalette = UiMonetThemeManager.getPalette(context)) {
         UiMonetThemeManager.applyLiveToViewHierarchy(this, palette)
+        cardSearch.setCardBackgroundColor(palette.surfaceContainerHigh)
+        cardGrid.setCardBackgroundColor(palette.surfaceContainerLow)
         editSearch.setTextColor(palette.onSurface)
         editSearch.setHintTextColor(palette.onSurfaceVariant)
         btnClearSearch.imageTintList = ColorStateList.valueOf(palette.onSurfaceVariant)
         txtNoApps.setTextColor(palette.onSurfaceVariant)
         adapter.notifyDataSetChanged()
         DeskForegroundStyle.apply(this)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w <= 0) return
+        val density = resources.displayMetrics.density
+        val newSpan = ((w / density) / 108f).toInt().coerceIn(5, 9)
+        if (newSpan != currentSpanCount) {
+            currentSpanCount = newSpan
+            (recyclerApps.layoutManager as? GridLayoutManager)?.spanCount = newSpan
+        }
+        val maxSearchPx = (560f * density).toInt()
+        val horizontalMarginPx = (48f * density).toInt()
+        val targetWidth = minOf(w - horizontalMarginPx, maxSearchPx).coerceAtLeast(0)
+        val lp = cardSearch.layoutParams
+        if (lp != null && lp.width != targetWidth) {
+            lp.width = targetWidth
+            cardSearch.layoutParams = lp
+        }
     }
 
     override fun onAttachedToWindow() {
@@ -364,7 +391,7 @@ class AppsDeskView @JvmOverloads constructor(
             val app = items[position]
             holder.iconView.setImageDrawable(app.icon)
             holder.labelView.text = app.label
-            DeskForegroundStyle.applyText(holder.labelView)
+            holder.labelView.setTextColor(UiMonetThemeManager.getPalette(holder.itemView.context).onSurface)
             holder.itemView.setOnClickListener { onClick(app) }
         }
 

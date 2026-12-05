@@ -593,13 +593,16 @@ object UiMonetThemeManager {
             }
             R.id.weather_alert_banner -> {
                 card.setCardBackgroundColor(palette.errorContainer)
-                card.strokeColor = palette.error
+                card.strokeWidth = 0
             }
-            R.id.weather_hero_card,
+            R.id.weather_hero_card -> {
+                card.setCardBackgroundColor(palette.surfaceContainerHigh)
+                card.strokeWidth = 0
+            }
             R.id.card_search_apps,
             R.id.kiosk_control_pill -> {
                 card.setCardBackgroundColor(palette.surfaceContainerHighest)
-                card.strokeColor = palette.outlineVariant
+                card.strokeWidth = 0
             }
             R.id.card_desk_device -> {
                 card.setCardBackgroundColor(palette.surfaceContainer)

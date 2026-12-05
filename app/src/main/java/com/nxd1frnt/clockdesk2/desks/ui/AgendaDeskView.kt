@@ -297,6 +297,10 @@ class AgendaDeskView(context: Context, private val requestCalendarPermission: ()
             holder.itemView.setOnClickListener { openEvent(event) }
             val palette = UiMonetThemeManager.getPalette(context)
             UiMonetThemeManager.applyLiveToViewHierarchy(holder.itemView, palette)
+            (holder.itemView as? MaterialCardView)?.let { card ->
+                card.applySegmentedListShape(position, items.size)
+                card.setCardBackgroundColor(palette.surfaceContainerHigh)
+            }
             holder.time.setTextColor(palette.primary)
             holder.details.setTextColor(palette.onSurfaceVariant)
         }

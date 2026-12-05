@@ -15,11 +15,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.loadingindicator.LoadingIndicator
+import com.google.android.material.shape.ShapeAppearanceModel
 import com.google.android.material.snackbar.Snackbar
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.connect.DeskConnectManager
@@ -42,6 +43,7 @@ class DevicesDeskView @JvmOverloads constructor(
     private val btnSettings: MaterialButton
     private val btnOpenSettings: MaterialButton
     private val deviceAdapter: DevicesAdapter
+    private val gridLayoutManager: GridLayoutManager
     private val stopScanningRunnable = Runnable { setScanning(false) }
 
     private val deviceList = mutableListOf<DeskConnectDevice>()
@@ -84,9 +86,11 @@ class DevicesDeskView @JvmOverloads constructor(
         btnSettings = findViewById(R.id.btn_devices_settings)
         btnOpenSettings = findViewById(R.id.btn_open_deskconnect_settings)
 
-        recyclerDevices.layoutManager = LinearLayoutManager(context)
+        gridLayoutManager = GridLayoutManager(context, 1)
+        recyclerDevices.layoutManager = gridLayoutManager
         deviceAdapter = DevicesAdapter(
             items = deviceList,
+            spanCountProvider = { gridLayoutManager.spanCount },
             onPing = { device ->
                 deskConnectManager.sendPing(device.deviceId)
                 Snackbar.make(this, context.getString(R.string.device_ping_sent, device.getDisplayName()), Snackbar.LENGTH_SHORT).show()
@@ -135,6 +139,16 @@ class DevicesDeskView @JvmOverloads constructor(
         refreshDevices()
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w <= 0) return
+        val newSpan = if (w / resources.displayMetrics.density >= 720f) 2 else 1
+        if (gridLayoutManager.spanCount != newSpan) {
+            gridLayoutManager.spanCount = newSpan
+            deviceAdapter.notifyDataSetChanged()
+        }
+    }
+
     private fun setScanning(scanning: Boolean) {
         removeCallbacks(stopScanningRunnable)
         loadingIndicator.visibility = if (scanning) View.VISIBLE else View.GONE
@@ -167,6 +181,7 @@ class DevicesDeskView @JvmOverloads constructor(
 
     private class DevicesAdapter(
         private val items: List<DeskConnectDevice>,
+        private val spanCountProvider: () -> Int,
         private val onPing: (DeskConnectDevice) -> Unit
     ) : RecyclerView.Adapter<DevicesAdapter.ViewHolder>() {
 
@@ -193,8 +208,17 @@ class DevicesDeskView @JvmOverloads constructor(
 
             (holder.itemView as? MaterialCardView)?.let { card ->
                 card.setCardBackgroundColor(palette.surfaceContainer)
-                card.strokeColor = palette.outlineVariant
                 card.rippleColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(palette.primary, 32))
+                if (spanCountProvider() == 1) {
+                    card.applySegmentedListShape(position, items.size)
+                    (card.layoutParams as? ViewGroup.MarginLayoutParams)?.setMargins(0, 0, 0,
+                        ((if (position == items.lastIndex) 0 else 4) * context.resources.displayMetrics.density).toInt())
+                } else {
+                    card.shapeAppearanceModel = ShapeAppearanceModel.builder(context, R.style.ShapeAppearance_ClockDesk_Single, 0).build()
+                    card.strokeWidth = 0
+                    val d = context.resources.displayMetrics.density
+                    (card.layoutParams as? ViewGroup.MarginLayoutParams)?.setMargins((4 * d).toInt(), 0, (4 * d).toInt(), (8 * d).toInt())
+                }
             }
 
             holder.txtName.text = device.getDisplayName()
@@ -221,9 +245,12 @@ class DevicesDeskView @JvmOverloads constructor(
             if (batteryLevel != null && batteryLevel >= 0) {
                 holder.layoutBattery.visibility = View.VISIBLE
                 holder.txtBattery.text = context.getString(R.string.device_battery_level, batteryLevel)
-                holder.txtBattery.setTextColor(palette.onSurface)
-                holder.imgBattery.imageTintList = ColorStateList.valueOf(palette.onSurface)
-                (holder.layoutBattery.background?.mutate() as? GradientDrawable)?.setColor(palette.surfaceContainerHigh)
+                val isLow = batteryLevel <= 20 && device.isCharging != true
+                val batteryBg = if (isLow) palette.errorContainer else palette.surfaceContainerHigh
+                val batteryFg = if (isLow) palette.onErrorContainer else palette.onSurface
+                holder.txtBattery.setTextColor(batteryFg)
+                holder.imgBattery.imageTintList = ColorStateList.valueOf(batteryFg)
+                (holder.layoutBattery.background?.mutate() as? GradientDrawable)?.setColor(batteryBg)
                 if (device.isCharging == true) {
                     holder.imgBattery.setImageResource(R.drawable.ic_battery_charging)
                 } else if (batteryLevel <= 20) {

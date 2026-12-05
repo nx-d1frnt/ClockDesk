@@ -7,8 +7,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
-import android.widget.EditText
 import android.text.InputFilter
+import androidx.appcompat.app.AlertDialog
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -17,6 +17,8 @@ import androidx.core.graphics.ColorUtils
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.desks.DeskItem
 import com.nxd1frnt.clockdesk2.desks.DeskManager
@@ -49,6 +51,12 @@ class DeskOverviewManager(
             previews = previews,
             selectedDeskId = selectedDeskId,
             startDeskId = { deskManager.getStartDeskId() },
+            cardHeightProvider = {
+                val density = activity.resources.displayMetrics.density
+                val maxPx = (240f * density).toInt()
+                val h = overlayView.height
+                if (h > 0) (h - (136f * density).toInt()).coerceIn((150f * density).toInt(), maxPx) else maxPx
+            },
             onOptions = { showOptions(it) },
             onDeskClick = { position ->
                 hide()
@@ -179,26 +187,34 @@ class DeskOverviewManager(
 
     private fun showRenameDialog(desk: DeskItem) {
         val palette = UiMonetThemeManager.getPalette(activity)
-        val input = EditText(activity).apply {
+        val density = activity.resources.displayMetrics.density
+        val til = TextInputLayout(activity).apply {
+            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+            hint = activity.getString(R.string.desk_name)
+        }
+        val input = TextInputEditText(til.context).apply {
             setSingleLine(true)
             filters = arrayOf(InputFilter.LengthFilter(80))
-            hint = activity.getString(R.string.desk_name)
-            setTextColor(palette.onSurface)
-            setHintTextColor(palette.onSurfaceVariant)
             setText(desk.title)
             selectAll()
         }
-        val padding = (24 * activity.resources.displayMetrics.density).toInt()
+        til.addView(input, android.widget.LinearLayout.LayoutParams(-1, -2))
+        UiMonetThemeManager.styleTextInputLayout(til, palette)
+        val padding = (24 * density).toInt()
         val wrapper = android.widget.FrameLayout(activity).apply {
-            setPadding(padding, 0, padding, 0)
-            addView(input)
+            setPadding(padding, (8 * density).toInt(), padding, 0)
+            addView(til)
         }
         val dialog = MaterialAlertDialogBuilder(activity).setTitle(R.string.desk_rename).setView(wrapper)
             .setPositiveButton(R.string.apply, null).setNegativeButton(R.string.cancel, null).create()
         dialog.setOnShowListener {
-            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if (deskManager.renameDesk(desk.id, input.text.toString())) dialog.dismiss()
-                else input.error = activity.getString(R.string.desk_name_required)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                if (deskManager.renameDesk(desk.id, input.text?.toString().orEmpty())) {
+                    til.error = null
+                    dialog.dismiss()
+                } else {
+                    til.error = activity.getString(R.string.desk_name_required)
+                }
             }
         }
         dialog.show()
@@ -206,6 +222,7 @@ class DeskOverviewManager(
     }
 
     private fun showDeleteConfirm(desk: DeskItem) {
+        val palette = UiMonetThemeManager.getPalette(activity)
         val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.delete_desk)
             .setMessage(activity.getString(R.string.delete_desk_confirm, desk.title))
@@ -216,7 +233,8 @@ class DeskOverviewManager(
             .setNegativeButton(R.string.cancel, null)
             .create()
         dialog.show()
-        UiMonetThemeManager.styleAlertDialog(dialog)
+        UiMonetThemeManager.styleAlertDialog(dialog, palette)
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(palette.error)
     }
 
     private fun showAddDeskDialog() {
@@ -244,6 +262,7 @@ class DeskOverviewManager(
         private val previews: DeskPreviewStore,
         private val selectedDeskId: () -> String?,
         private val startDeskId: () -> String?,
+        private val cardHeightProvider: () -> Int,
         private val onOptions: (DeskItem) -> Unit,
         private val onDeskClick: (Int) -> Unit,
         private val onDeleteDesk: (DeskItem) -> Unit,
@@ -293,8 +312,15 @@ class DeskOverviewManager(
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val palette = UiMonetThemeManager.getPalette(context)
+            val cardHeight = cardHeightProvider()
+            val density = context.resources.displayMetrics.density
             if (holder is DeskViewHolder) {
                 val desk = desks[position]
+                val lp = holder.card.layoutParams
+                if (lp != null && lp.height != cardHeight) {
+                    lp.height = cardHeight
+                    holder.card.layoutParams = lp
+                }
                 holder.txtTitle.text = desk.title
                 val typeTitle = context.getString(desk.type.titleResId)
                 holder.txtType.text = if (desk.id == startDeskId()) context.getString(R.string.desk_start_label, typeTitle) else typeTitle
@@ -302,15 +328,18 @@ class DeskOverviewManager(
                 holder.preview.setImageBitmap(previews.get(desk))
                 holder.btnOptions.setOnClickListener { onOptions(desk) }
 
-                holder.card.setCardBackgroundColor(palette.surfaceContainerHigh)
-                holder.card.strokeColor = if (desk.id == selectedDeskId()) palette.primary else palette.outlineVariant
+                val isSelected = desk.id == selectedDeskId()
+                holder.card.isSelected = isSelected
+                holder.card.setCardBackgroundColor(if (isSelected) palette.primaryContainer else palette.surfaceContainerHigh)
+                holder.card.strokeWidth = if (isSelected) (2.5f * density).toInt() else 0
+                holder.card.strokeColor = if (isSelected) palette.primary else palette.outlineVariant
                 holder.card.rippleColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(palette.primary, 32))
-                holder.txtTitle.setTextColor(palette.onSurface)
-                holder.txtType.setTextColor(palette.onSurfaceVariant)
-                holder.imgIcon.imageTintList = ColorStateList.valueOf(palette.primary)
-                holder.btnOptions.imageTintList = ColorStateList.valueOf(palette.onSurfaceVariant)
+                holder.txtTitle.setTextColor(if (isSelected) palette.onPrimaryContainer else palette.onSurface)
+                holder.txtType.setTextColor(if (isSelected) palette.onPrimaryContainer else palette.onSurfaceVariant)
+                holder.imgIcon.imageTintList = ColorStateList.valueOf(if (isSelected) palette.onPrimaryContainer else palette.primary)
+                holder.btnOptions.imageTintList = ColorStateList.valueOf(if (isSelected) palette.onPrimaryContainer else palette.onSurfaceVariant)
                 holder.btnDelete.imageTintList = ColorStateList.valueOf(palette.error)
-                holder.dragHandle.imageTintList = ColorStateList.valueOf(palette.onSurfaceVariant)
+                holder.dragHandle.imageTintList = ColorStateList.valueOf(if (isSelected) palette.onPrimaryContainer else palette.onSurfaceVariant)
 
                 holder.btnDelete.visibility = if (desks.size > 1) View.VISIBLE else View.GONE
                 holder.btnDelete.setOnClickListener {
@@ -322,6 +351,11 @@ class DeskOverviewManager(
                     if (currentPosition >= 0) onDeskClick(currentPosition)
                 }
             } else if (holder is AddViewHolder) {
+                val lp = holder.card.layoutParams
+                if (lp != null && lp.height != cardHeight) {
+                    lp.height = cardHeight
+                    holder.card.layoutParams = lp
+                }
                 holder.card.setCardBackgroundColor(palette.surfaceContainer)
                 holder.card.strokeColor = palette.outline
                 holder.card.rippleColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(palette.primary, 32))

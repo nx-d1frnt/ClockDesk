@@ -3,17 +3,20 @@ package com.nxd1frnt.clockdesk2.desks.ui
 import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
+import android.text.InputFilter
+import android.text.InputType
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.NumberPicker
 import android.widget.TextView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.CircularProgressIndicator
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.timer.TimerManager
 import com.nxd1frnt.clockdesk2.timer.TimerState
@@ -123,6 +126,7 @@ class TimerDeskView @JvmOverloads constructor(
 
     private fun updateSilent(isSilent: Boolean) {
         val palette = UiMonetThemeManager.getPalette(context)
+        btnSilent.isChecked = isSilent
         if (isSilent) {
             btnSilent.setText(R.string.timer_silent)
             btnSilent.setIconResource(R.drawable.ic_notifications_off)
@@ -146,9 +150,9 @@ class TimerDeskView @JvmOverloads constructor(
         txtDigits.setTextColor(palette.onSurface)
         txtStatus.setTextColor(palette.onSurfaceVariant)
         cardDisplay.setCardBackgroundColor(palette.surfaceContainer)
-        cardDisplay.strokeColor = palette.outlineVariant
+        cardDisplay.strokeWidth = 0
         cardControls.setCardBackgroundColor(palette.surfaceContainer)
-        cardControls.strokeColor = palette.outlineVariant
+        cardControls.strokeWidth = 0
         progressCircular.trackColor = palette.surfaceContainerHighest
         updateSilent(TimerManager.isSilent)
         updateState(TimerManager.state)
@@ -183,6 +187,11 @@ class TimerDeskView @JvmOverloads constructor(
 
     private fun updateState(state: TimerState) {
         val palette = UiMonetThemeManager.getPalette(context)
+        progressCircular.waveAmplitude = if (state == TimerState.RUNNING) {
+            (3 * resources.displayMetrics.density).toInt()
+        } else {
+            0
+        }
         when (state) {
             TimerState.IDLE -> {
                 txtStatus.text = TimerManager.formatTime(TimerManager.totalDurationMillis)
@@ -227,11 +236,12 @@ class TimerDeskView @JvmOverloads constructor(
     private fun showCustomTimeDialog() {
         val activity = context as? Activity ?: return
         val palette = UiMonetThemeManager.getPalette(activity)
+        val density = resources.displayMetrics.density
 
         val layout = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            val pad = (24 * resources.displayMetrics.density).toInt()
+            val pad = (24 * density).toInt()
             setPadding(pad, pad / 2, pad, pad / 2)
         }
 
@@ -240,45 +250,38 @@ class TimerDeskView @JvmOverloads constructor(
         val initM = ((curTotal % 3600) / 60).toInt()
         val initS = (curTotal % 60).toInt()
 
-        fun createPicker(max: Int, cur: Int, label: String): NumberPicker {
-            return NumberPicker(activity).apply {
-                minValue = 0
-                maxValue = max
-                value = cur
-                wrapSelectorWheel = true
+        fun createField(label: String, initial: Int, marginEndDp: Int): Pair<TextInputLayout, TextInputEditText> {
+            val til = TextInputLayout(activity).apply {
+                boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+                hint = label
             }
+            val edit = TextInputEditText(til.context).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER
+                filters = arrayOf(InputFilter.LengthFilter(2))
+                gravity = Gravity.CENTER
+                setText(initial.toString().padStart(2, '0'))
+                selectAll()
+            }
+            til.addView(edit, LinearLayout.LayoutParams(-1, -2))
+            UiMonetThemeManager.styleTextInputLayout(til, palette)
+            layout.addView(til, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                if (marginEndDp > 0) marginEnd = (marginEndDp * density).toInt()
+            })
+            return til to edit
         }
 
-        val npH = createPicker(23, initH, activity.getString(R.string.timer_hours))
-        val npM = createPicker(59, initM, activity.getString(R.string.timer_minutes))
-        val npS = createPicker(59, initS, activity.getString(R.string.timer_seconds))
-
-        fun createColumn(picker: NumberPicker, label: String): LinearLayout {
-            return LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                val padH = (12 * resources.displayMetrics.density).toInt()
-                setPadding(padH, 0, padH, 0)
-                addView(picker)
-                addView(TextView(activity).apply {
-                    text = label
-                    setTextColor(palette.onSurfaceVariant)
-                    textSize = 12f
-                    gravity = Gravity.CENTER
-                })
-            }
-        }
-
-        layout.addView(createColumn(npH, activity.getString(R.string.timer_hours)))
-        layout.addView(createColumn(npM, activity.getString(R.string.timer_minutes)))
-        layout.addView(createColumn(npS, activity.getString(R.string.timer_seconds)))
+        val (_, edH) = createField(activity.getString(R.string.timer_hours), initH, 8)
+        val (_, edM) = createField(activity.getString(R.string.timer_minutes), initM, 8)
+        val (_, edS) = createField(activity.getString(R.string.timer_seconds), initS, 0)
 
         val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.timer_custom_title)
             .setView(layout)
             .setPositiveButton(R.string.apply) { _, _ ->
-                val totalSec = npH.value * 3600L + npM.value * 60L + npS.value
-                val totalMs = totalSec * 1000L
+                val h = (edH.text?.toString()?.toIntOrNull() ?: 0).coerceIn(0, 23)
+                val m = (edM.text?.toString()?.toIntOrNull() ?: 0).coerceIn(0, 59)
+                val s = (edS.text?.toString()?.toIntOrNull() ?: 0).coerceIn(0, 59)
+                val totalMs = (h * 3600L + m * 60L + s) * 1000L
                 if (totalMs > 0) {
                     TimerManager.setDuration(totalMs)
                 }

@@ -68,6 +68,20 @@ class NotificationsDeskViewTest {
             assertEquals(0, recycler.adapter!!.itemCount)
             activity.setContentView(desk)
             assertEquals(1, recycler.adapter!!.itemCount)
+
+            // Verify DiffUtil rebinds segmented corner shapes when list grows from 1 (Single) to 3 (Top/Middle/Bottom)
+            repository.postNotification(notification("second", true))
+            repository.postNotification(notification("third", true))
+            shadowOf(Looper.getMainLooper()).idle()
+            recycler.measure(
+                View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY)
+            )
+            recycler.layout(0, 0, 600, 400)
+            val firstCard = recycler.findViewHolderForAdapterPosition(0)!!.itemView as com.google.android.material.card.MaterialCardView
+            val bounds = android.graphics.RectF(0f, 0f, 600f, 100f)
+            assertTrue(firstCard.shapeAppearanceModel.topLeftCornerSize.getCornerSize(bounds) >
+                firstCard.shapeAppearanceModel.bottomLeftCornerSize.getCornerSize(bounds))
         } finally {
             controller.pause().stop().destroy()
             repository.getNotifications().forEach {

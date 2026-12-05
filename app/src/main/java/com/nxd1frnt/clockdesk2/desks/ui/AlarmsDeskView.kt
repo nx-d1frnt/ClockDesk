@@ -61,7 +61,6 @@ class AlarmsDeskView @JvmOverloads constructor(
     private val txtTitle: TextView
     private val btnAdd: MaterialButton
     private val cardSummary: MaterialCardView
-    private val cardList: MaterialCardView
     private val imgSummaryIcon: ImageView
     private val txtNextLabel: TextView
     private val txtNextTime: TextView
@@ -107,7 +106,6 @@ class AlarmsDeskView @JvmOverloads constructor(
         txtTitle = findViewById(R.id.txt_alarms_title)
         btnAdd = findViewById(R.id.btn_alarm_add)
         cardSummary = findViewById(R.id.card_alarm_summary)
-        cardList = findViewById(R.id.card_alarms_list)
         imgSummaryIcon = findViewById(R.id.img_alarm_summary_icon)
         txtNextLabel = findViewById(R.id.txt_alarm_next_label)
         txtNextTime = findViewById(R.id.txt_alarm_next_time)
@@ -162,14 +160,12 @@ class AlarmsDeskView @JvmOverloads constructor(
         currentPalette = palette
         UiMonetThemeManager.applyLiveToViewHierarchy(this, palette)
         txtTitle.setTextColor(palette.onSurface)
-        btnAdd.backgroundTintList = ColorStateList.valueOf(palette.primaryContainer)
-        btnAdd.setTextColor(palette.onPrimaryContainer)
-        btnAdd.iconTint = ColorStateList.valueOf(palette.onPrimaryContainer)
+        btnAdd.backgroundTintList = ColorStateList.valueOf(palette.primary)
+        btnAdd.setTextColor(palette.onPrimary)
+        btnAdd.iconTint = ColorStateList.valueOf(palette.onPrimary)
 
         cardSummary.setCardBackgroundColor(palette.surfaceContainer)
-        cardSummary.strokeColor = palette.outlineVariant
-        cardList.setCardBackgroundColor(palette.surfaceContainer)
-        cardList.strokeColor = palette.outlineVariant
+        cardSummary.strokeWidth = 0
 
         imgSummaryIcon.imageTintList = ColorStateList.valueOf(palette.primary)
         txtNextLabel.setTextColor(palette.onSurfaceVariant)
@@ -177,10 +173,14 @@ class AlarmsDeskView @JvmOverloads constructor(
         txtNextSub.setTextColor(palette.onSurfaceVariant)
         txtEmpty.setTextColor(palette.onSurfaceVariant)
 
-        listOf(btnSkip, btnPermissions, btnEditNext, btnStopLight).forEach {
-            it.setTextColor(palette.primary)
-            it.strokeColor = ColorStateList.valueOf(palette.outlineVariant)
-        }
+        btnEditNext.backgroundTintList = ColorStateList.valueOf(palette.secondaryContainer)
+        btnEditNext.setTextColor(palette.onSecondaryContainer)
+        btnStopLight.backgroundTintList = ColorStateList.valueOf(palette.secondaryContainer)
+        btnStopLight.setTextColor(palette.onSecondaryContainer)
+        btnPermissions.backgroundTintList = ColorStateList.valueOf(palette.errorContainer)
+        btnPermissions.setTextColor(palette.onErrorContainer)
+        btnSkip.setTextColor(palette.primary)
+        btnSkip.strokeColor = ColorStateList.valueOf(palette.outlineVariant)
         adapter.notifyDataSetChanged()
         DeskForegroundStyle.apply(this)
     }
@@ -410,7 +410,12 @@ class AlarmsDeskView @JvmOverloads constructor(
                     label = edtLabel.text?.toString()?.trim().orEmpty()
                 ))
             }.setNegativeButton(R.string.cancel, null)
-        if (existing != null) builder.setNeutralButton(R.string.alarm_delete) { _, _ -> DeskAlarmManager.deleteAlarm(existing.id) }
+        if (existing != null) builder.setNeutralButton(R.string.alarm_delete) { _, _ ->
+            DeskAlarmManager.deleteAlarm(existing.id)
+            Snackbar.make(this, R.string.alarm_delete, Snackbar.LENGTH_LONG)
+                .setAction(R.string.alarm_undo) { DeskAlarmManager.addOrUpdateAlarm(existing) }
+                .show()
+        }
         val dialog = builder.create()
         editorDialog = dialog
         val owner = activity as? LifecycleOwner
@@ -457,7 +462,7 @@ class AlarmsDeskView @JvmOverloads constructor(
         }
 
         override fun onBindViewHolder(holder: AlarmVH, position: Int) {
-            holder.bind(items[position])
+            holder.bind(items[position], position, items.size)
         }
 
         inner class AlarmVH(itemView: View) : RecyclerView.ViewHolder(itemView) {
@@ -468,9 +473,9 @@ class AlarmsDeskView @JvmOverloads constructor(
             private val txtMeta: TextView = itemView.findViewById(R.id.txt_item_alarm_meta)
             private val switchEnabled: MaterialSwitch = itemView.findViewById(R.id.switch_item_alarm)
 
-            fun bind(alarm: DeskAlarm) {
-                card.setCardBackgroundColor(currentPalette.surfaceContainerHigh)
-                card.strokeColor = currentPalette.outlineVariant
+            fun bind(alarm: DeskAlarm, position: Int, itemCount: Int) {
+                card.applySegmentedListShape(position, itemCount)
+                card.setCardBackgroundColor(if (alarm.enabled) currentPalette.surfaceContainerHigh else currentPalette.surfaceContainerLow)
                 txtTime.setTextColor(if (alarm.enabled) currentPalette.onSurface else currentPalette.onSurfaceVariant)
                 txtMeta.setTextColor(currentPalette.onSurfaceVariant)
                 imgSunrise.imageTintList = ColorStateList.valueOf(currentPalette.primary)

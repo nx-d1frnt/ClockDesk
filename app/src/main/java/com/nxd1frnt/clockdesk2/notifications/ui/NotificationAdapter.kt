@@ -13,11 +13,13 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.card.MaterialCardView
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.connect.DeskConnectManager
 import com.nxd1frnt.clockdesk2.connect.model.DeskNotification
 import com.nxd1frnt.clockdesk2.connect.model.AppAlertType
 import com.nxd1frnt.clockdesk2.desks.DeskType
+import com.nxd1frnt.clockdesk2.desks.ui.applySegmentedListShape
 import com.nxd1frnt.clockdesk2.ui.MainActivity
 import com.nxd1frnt.clockdesk2.connect.ui.DeskNotificationHelper
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
@@ -45,13 +47,20 @@ internal class NotificationAdapter(
             override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
                 val o = oldItems[oldItemPosition]
                 val n = newItems[newItemPosition]
-                return o == n
+                return o == n && shapeRole(oldItemPosition, oldItems.size) == shapeRole(newItemPosition, newItems.size)
             }
         }
         val diffResult = DiffUtil.calculateDiff(diffCallback)
         items.clear()
         items.addAll(newItems)
         diffResult.dispatchUpdatesTo(this)
+    }
+
+    private fun shapeRole(position: Int, size: Int): Int = when {
+        size <= 1 -> 0
+        position == 0 -> 1
+        position == size - 1 -> 2
+        else -> 3
     }
 
     fun getItem(position: Int): DeskNotification = items[position]
@@ -67,6 +76,7 @@ internal class NotificationAdapter(
         val item = items[position]
         holder.bind(item, context, deskConnectManager, onDismissClick)
         UiMonetThemeManager.applyLiveToViewHierarchy(holder.itemView)
+        (holder.itemView as? MaterialCardView)?.applySegmentedListShape(position, items.size, gapDp = 4, bottomGapDp = 8)
     }
 
     class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {

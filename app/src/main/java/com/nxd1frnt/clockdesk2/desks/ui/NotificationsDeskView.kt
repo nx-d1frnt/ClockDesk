@@ -42,8 +42,18 @@ class NotificationsDeskView @JvmOverloads constructor(
         recyclerView.layoutManager = LinearLayoutManager(context)
         recyclerView.adapter = adapter
         recyclerView.itemAnimator = DefaultItemAnimator().apply { supportsChangeAnimations = false }
-        clearAllButton.setOnClickListener { repository.clearAllNotifications() }
+        clearAllButton.setOnClickListener {
+            repository.clearAllNotifications()
+        }
         updateNotifications(repository.getNotifications())
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w <= 0) return
+        val maxWidthPx = (680f * resources.displayMetrics.density).toInt()
+        val sidePad = ((w - maxWidthPx) / 2).coerceAtLeast(0)
+        findViewById<View>(R.id.shade_root)?.setPadding(sidePad, 0, sidePad, 0)
     }
 
     override fun onAttachedToWindow() {

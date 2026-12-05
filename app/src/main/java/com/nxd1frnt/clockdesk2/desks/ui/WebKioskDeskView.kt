@@ -24,6 +24,7 @@ import android.widget.TextView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.textfield.TextInputLayout
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.desks.DeskItem
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
@@ -224,6 +225,7 @@ class WebKioskDeskView @JvmOverloads constructor(
         val desk = currentDesk ?: return
         val dialogView = LayoutInflater.from(context).inflate(R.layout.dialog_kiosk_settings, null, false)
         val editUrl = dialogView.findViewById<EditText>(R.id.edit_kiosk_url)
+        val urlLayout = editUrl.parent?.parent as? TextInputLayout
         val editInterval = dialogView.findViewById<EditText>(R.id.edit_kiosk_interval)
 
         editUrl.setText(desk.customUrl)
@@ -232,19 +234,28 @@ class WebKioskDeskView @JvmOverloads constructor(
         val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.kiosk_url_dialog_title)
             .setView(dialogView)
-            .setPositiveButton(R.string.apply) { _, _ ->
+            .setPositiveButton(R.string.apply, null)
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
                 var newUrl = editUrl.text.toString().trim()
                 if (newUrl.isNotEmpty() && !newUrl.startsWith("http://") && !newUrl.startsWith("https://")) {
                     newUrl = "https://$newUrl"
                 }
+                val valid = newUrl.isEmpty() || android.util.Patterns.WEB_URL.matcher(newUrl).matches()
+                if (!valid) {
+                    urlLayout?.error = context.getString(R.string.invalid_format)
+                    return@setOnClickListener
+                }
+                urlLayout?.error = null
                 val newInterval = (editInterval.text.toString().toIntOrNull() ?: 0).coerceIn(0, 1440)
-
                 val updated = desk.copy(customUrl = newUrl, autoRefreshMinutes = newInterval)
                 bindDesk(updated, onUpdatedCallback ?: {})
                 onUpdatedCallback?.invoke(updated)
+                dialog.dismiss()
             }
-            .setNegativeButton(R.string.cancel, null)
-            .create()
+        }
         dialog.show()
         UiMonetThemeManager.styleAlertDialog(dialog)
     }

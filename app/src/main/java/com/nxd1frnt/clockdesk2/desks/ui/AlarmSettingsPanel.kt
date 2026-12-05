@@ -215,9 +215,8 @@ internal class AlarmSettingsPanel(private val activity: Activity, initial: DeskA
         val card = MaterialCardView(activity).apply {
             radius = 20f * dp
             cardElevation = 0f
-            strokeWidth = (1 * dp).toInt()
-            strokeColor = palette.outlineVariant
-            setCardBackgroundColor(palette.surfaceContainer)
+            strokeWidth = 0
+            setCardBackgroundColor(palette.surfaceContainerLow)
         }
         val inner = column().apply {
             val pad = (16 * dp).toInt()

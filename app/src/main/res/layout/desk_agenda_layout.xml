@@ -12,7 +12,8 @@
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/agenda_calendar_card"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            app:cardCornerRadius="24dp" app:cardElevation="0dp">
+            app:cardBackgroundColor="?attr/colorSurfaceContainer"
+            app:cardCornerRadius="24dp" app:cardElevation="0dp" app:strokeWidth="0dp">
             <com.nxd1frnt.clockdesk2.desks.ui.AgendaCalendarView
                 android:id="@+id/agenda_calendar" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:padding="8dp" />
@@ -22,7 +23,8 @@
         android:layout_width="0dp" android:layout_height="match_parent"
         android:layout_weight="0.57" android:orientation="vertical">
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/desk_type_agenda" android:textSize="24sp" android:textStyle="bold" />
+            android:text="@string/desk_type_agenda"
+            android:textAppearance="@style/TextAppearance.ClockDesk.DeskTitle" />
         <TextView android:id="@+id/agenda_date" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:textSize="14sp" android:layout_marginBottom="12dp" />
         <com.google.android.material.card.MaterialCardView android:id="@+id/agenda_next_card"
