@@ -840,7 +840,15 @@ class DynamicBackgroundView @JvmOverloads constructor(
         private var pointProgram = 0
         private var lineProgram = 0
         private var uPointGlobalAlphaLoc = 0
+        private var uPointMatrixLoc = 0
+        private var pointAPosLoc = -1
+        private var pointASizeLoc = -1
+        private var pointAColorLoc = -1
         private var uLineGlobalAlphaLoc = 0
+        private var uLineMatrixLoc = 0
+        private var lineAPosLoc = -1
+        private var lineAColorLoc = -1
+        private val weatherProjMatrix = FloatArray(16)
 
         private lateinit var pointDataBuffer: FloatBuffer
         private lateinit var lineDataBuffer: FloatBuffer
@@ -849,7 +857,9 @@ class DynamicBackgroundView @JvmOverloads constructor(
         private val LINE_STRIDE = 6
 
         private var lightningAlpha = 0f
-        private var nextLightningFrame = 0
+        private var nextLightningDelaySec = 2.5f + Random.nextFloat() * 6.67f
+        private var weatherTimeSec = 0f
+        private var fogScrollX = 0f
 
         private var glassRainProgram = 0
         private var rainShowerProgram = 0
@@ -873,13 +883,14 @@ class DynamicBackgroundView @JvmOverloads constructor(
         private var uSnowTimeLoc = 0; private var uSnowResLoc = 0; private var uSnowTexLoc = 0
         private var uSnowHasTexLoc = 0; private var uSnowFgTexLoc = 0; private var uSnowHasFgTexLoc = 0
         private var uSnowIntensityLoc = 0; private var uSnowAspectLoc = 0; private var uSnowGlobalAlphaLoc = 0
+        private var uSnowWindFactorLoc = 0
         private var snowAPos = -1
 
         private var uFogTimeLoc = 0; private var uFogResLoc = 0; private var uFogTexLoc = 0
         private var uFogHasTexLoc = 0; private var uFogFgTexLoc = 0; private var uFogHasFgTexLoc = 0
         private var uFogIntensityLoc = 0; private var uFogNoiseTexLoc = 0; private var uCloudsNoiseTexLoc = 0
         private var uHasFogTexLoc = 0; private var uFogGlobalAlphaLoc = 0
-        private var uFogIsCloudyLoc = 0
+        private var uFogIsCloudyLoc = 0; private var uFogWindOffsetLoc = 0
         private var fogAPos = -1
 
         private var uSunTimeLoc = 0; private var uSunResLoc = 0; private var uSunTexLoc = 0
@@ -1129,10 +1140,21 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 .order(ByteOrder.nativeOrder()).asFloatBuffer()
 
             pointProgram = createProgram(POINT_VERTEX_SHADER, POINT_FRAGMENT_SHADER)
-            uPointGlobalAlphaLoc = GLES20.glGetUniformLocation(pointProgram, "u_globalAlpha")
+            if (pointProgram != 0) {
+                uPointGlobalAlphaLoc = GLES20.glGetUniformLocation(pointProgram, "u_globalAlpha")
+                uPointMatrixLoc = GLES20.glGetUniformLocation(pointProgram, "u_Matrix")
+                pointAPosLoc = GLES20.glGetAttribLocation(pointProgram, "a_Position")
+                pointASizeLoc = GLES20.glGetAttribLocation(pointProgram, "a_PointSize")
+                pointAColorLoc = GLES20.glGetAttribLocation(pointProgram, "a_Color")
+            }
 
             lineProgram = createProgram(LINE_VERTEX_SHADER, LINE_FRAGMENT_SHADER)
-            uLineGlobalAlphaLoc = GLES20.glGetUniformLocation(lineProgram, "u_globalAlpha")
+            if (lineProgram != 0) {
+                uLineGlobalAlphaLoc = GLES20.glGetUniformLocation(lineProgram, "u_globalAlpha")
+                uLineMatrixLoc = GLES20.glGetUniformLocation(lineProgram, "u_Matrix")
+                lineAPosLoc = GLES20.glGetAttribLocation(lineProgram, "a_Position")
+                lineAColorLoc = GLES20.glGetAttribLocation(lineProgram, "a_Color")
+            }
 
             // --- GLASS RAIN ---
             glassRainProgram = createProgram(GLASS_RAIN_VERTEX_SHADER, GLASS_RAIN_FRAGMENT_SHADER)
@@ -1174,6 +1196,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
             uSnowIntensityLoc = GLES20.glGetUniformLocation(snowProgram, "u_intensity")
             uSnowAspectLoc = GLES20.glGetUniformLocation(snowProgram, "u_screenAspectRatio")
             uSnowGlobalAlphaLoc = GLES20.glGetUniformLocation(snowProgram, "u_globalAlpha")
+            uSnowWindFactorLoc = GLES20.glGetUniformLocation(snowProgram, "u_windFactor")
             snowAPos = GLES20.glGetAttribLocation(snowProgram, "a_Position")
 
             // --- FOG ---
@@ -1190,6 +1213,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
             uHasFogTexLoc = GLES20.glGetUniformLocation(fogProgram, "u_hasFogTex")
             uFogGlobalAlphaLoc = GLES20.glGetUniformLocation(fogProgram, "u_globalAlpha")
             uFogIsCloudyLoc = GLES20.glGetUniformLocation(fogProgram, "u_isCloudy")
+            uFogWindOffsetLoc = GLES20.glGetUniformLocation(fogProgram, "u_windOffset")
             fogAPos = GLES20.glGetAttribLocation(fogProgram, "a_Position")
 
             // --- SUN (CLEAR DAY) ---
@@ -1523,6 +1547,11 @@ class DynamicBackgroundView @JvmOverloads constructor(
             }
 
             val hasWeather = currentState.type != WeatherType.NONE || isTransitioning
+            val weatherDt = if (areAnimationsPaused) 0f else clampWeatherDt(dt)
+            if (hasWeather) {
+                weatherTimeSec = advanceWrappedTime(weatherTimeSec, weatherDt)
+                fogScrollX = advanceFogScroll(fogScrollX, weatherDt, currentState.windFactor)
+            }
 
             val finalRenderScale = if (hasWeather) minOf(currentRenderScale, weatherResolutionScale) else currentRenderScale
             val useFbo = finalRenderScale < 0.99f || hasWeather
@@ -1572,7 +1601,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 if (hasWeather) {
                     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, weatherFboId)
                     // Viewport is still targetFboWidth / targetFboHeight
-                    renderWeather(fboTexId, targetFboWidth, targetFboHeight)
+                    renderWeather(fboTexId, targetFboWidth, targetFboHeight, weatherDt)
 
                     // Determine transition alpha for the FBO screen composition pass
                     val isTransitioningToOrFromNone = isTransitioning && 
@@ -1672,7 +1701,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
             }
         }
 
-        private fun renderWeather(backgroundTexId: Int, w: Int, h: Int) {
+        private fun renderWeather(backgroundTexId: Int, w: Int, h: Int, dt: Float) {
             GLES20.glEnable(GLES20.GL_BLEND)
             GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
 
@@ -1683,16 +1712,11 @@ class DynamicBackgroundView @JvmOverloads constructor(
             }
 
             if (currentState.type == WeatherType.THUNDERSTORM || previousState.type == WeatherType.THUNDERSTORM) {
-                updateLightning()
+                updateLightning(dt)
             }
 
-            if (lightningAlpha > 0f) {
-                GLES20.glClearColor(0.9f * lightningAlpha, 0.9f * lightningAlpha, 1f * lightningAlpha, lightningAlpha)
-                lightningAlpha *= 0.88f
-                if (lightningAlpha < 0.01f) lightningAlpha = 0f
-            } else {
-                GLES20.glClearColor(0f, 0f, 0f, 0f)
-            }
+            lightningAlpha = decayLightningAlpha(lightningAlpha, dt)
+            GLES20.glClearColor(0f, 0f, 0f, 0f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
             // Pre-fill FBO 2 with 100% background texture first
@@ -1712,38 +1736,38 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 val easeProgress = progress * progress * (3f - 2f * progress)
 
                 if (previousState.type != WeatherType.NONE) {
-                    drawWeatherState(previousState, 1.0f - easeProgress, backgroundTexId, w, h, dimensionsChanged)
+                    drawWeatherState(previousState, 1.0f - easeProgress, backgroundTexId, w, h, dimensionsChanged, dt)
                 }
                 if (currentState.type != WeatherType.NONE) {
-                    drawWeatherState(currentState, easeProgress, backgroundTexId, w, h, dimensionsChanged)
+                    drawWeatherState(currentState, easeProgress, backgroundTexId, w, h, dimensionsChanged, dt)
                 }
             } else {
                 if (currentState.type != WeatherType.NONE) {
-                    drawWeatherState(currentState, 1.0f, backgroundTexId, w, h, dimensionsChanged)
+                    drawWeatherState(currentState, 1.0f, backgroundTexId, w, h, dimensionsChanged, dt)
                 }
             }
         }
 
-        private fun drawWeatherState(state: WeatherState, alpha: Float, backgroundTexId: Int, w: Int, h: Int, dimensionsChanged: Boolean) {
+        private fun drawWeatherState(state: WeatherState, alpha: Float, backgroundTexId: Int, w: Int, h: Int, dimensionsChanged: Boolean, dt: Float) {
             if (alpha <= 0.001f) return
 
             when (state.type) {
                 WeatherType.RAIN, WeatherType.THUNDERSTORM -> {
                     drawRainShower(state.intensity, state.windFactor, alpha, backgroundTexId, w, h)
-                    updateAndDrawParticles(state, alpha, w, h, dimensionsChanged)
+                    updateAndDrawParticles(state, alpha, w, h, dimensionsChanged, dt)
                     drawGlassRain(state.intensity, state.windFactor, alpha, backgroundTexId, w, h)
                 }
                 WeatherType.SNOW -> {
-                    drawSnowLayer(state.intensity, alpha, backgroundTexId, w, h)
-                    updateAndDrawParticles(state, alpha, w, h, dimensionsChanged)
+                    drawSnowLayer(state.intensity, state.windFactor, alpha, backgroundTexId, w, h)
+                    updateAndDrawParticles(state, alpha, w, h, dimensionsChanged, dt)
                 }
                 WeatherType.FOG -> {
                     drawFogLayer(state.intensity, alpha, false, backgroundTexId, w, h, state.dayFactor)
-                    updateAndDrawParticles(state, alpha, w, h, dimensionsChanged)
+                    updateAndDrawParticles(state, alpha, w, h, dimensionsChanged, dt)
                 }
                 WeatherType.CLOUDY -> {
                     drawFogLayer(state.intensity, alpha, true, backgroundTexId, w, h, state.dayFactor)
-                    updateAndDrawParticles(state, alpha, w, h, dimensionsChanged)
+                    updateAndDrawParticles(state, alpha, w, h, dimensionsChanged, dt)
                 }
                 WeatherType.CLEAR -> {
                     val sunAlpha = alpha * state.dayFactor
@@ -1755,7 +1779,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
                     if (nightAlpha > 0.005f) {
                         drawClearBackground(nightAlpha, backgroundTexId, w, h)
                     }
-                    updateAndDrawParticles(state, alpha, w, h, dimensionsChanged)
+                    updateAndDrawParticles(state, alpha, w, h, dimensionsChanged, dt)
                 }
                 else -> {}
             }
@@ -1784,6 +1808,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
             GLES20.glUniform1f(uFogIntensityLoc, 0f)
             GLES20.glUniform1f(uFogGlobalAlphaLoc, alpha)
             GLES20.glUniform1f(uFogIsCloudyLoc, 0f)
+            GLES20.glUniform1f(uFogWindOffsetLoc, 0f)
 
             bindBaseTextures(uFogTexLoc, uFogHasTexLoc, uFogFgTexLoc, uFogHasFgTexLoc, backgroundTexId)
             GLES20.glUniform1i(uHasFogTexLoc, 0)
@@ -1799,8 +1824,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
             if (sunProgram == 0) return
             GLES20.glUseProgram(sunProgram)
 
-            val time = (System.currentTimeMillis() - startTime) / 1000f
-            GLES20.glUniform1f(uSunTimeLoc, time)
+            GLES20.glUniform1f(uSunTimeLoc, weatherTimeSec)
             GLES20.glUniform2f(uSunResLoc, w.toFloat(), h.toFloat())
             GLES20.glUniform1f(uSunIntensityLoc, (intensityMult * 0.8f).coerceIn(0f, 1f))
             GLES20.glUniform1f(uSunAspectLoc, w.toFloat() / h.toFloat())
@@ -1819,13 +1843,13 @@ class DynamicBackgroundView @JvmOverloads constructor(
             if (fogProgram == 0) return
             GLES20.glUseProgram(fogProgram)
 
-            val time = (System.currentTimeMillis() - startTime) / 1000f
-            GLES20.glUniform1f(uFogTimeLoc, time)
+            GLES20.glUniform1f(uFogTimeLoc, weatherTimeSec)
             GLES20.glUniform2f(uFogResLoc, w.toFloat(), h.toFloat())
-            val adjustedIntensity = intensityMult.coerceIn(0f, 1f) * (0.35f + 0.65f * dayFactor)
+            val adjustedIntensity = (intensityMult.coerceIn(0f, 1.6f) * (0.35f + 0.65f * dayFactor)).coerceIn(0f, 1.35f)
             GLES20.glUniform1f(uFogIntensityLoc, adjustedIntensity)
             GLES20.glUniform1f(uFogGlobalAlphaLoc, alpha)
             GLES20.glUniform1f(uFogIsCloudyLoc, if (isCloudy) 1.0f else 0.0f)
+            GLES20.glUniform1f(uFogWindOffsetLoc, fogScrollX)
 
             bindBaseTextures(uFogTexLoc, uFogHasTexLoc, uFogFgTexLoc, uFogHasFgTexLoc, backgroundTexId)
 
@@ -1850,16 +1874,16 @@ class DynamicBackgroundView @JvmOverloads constructor(
             GLES20.glDisableVertexAttribArray(fogAPos)
         }
 
-        private fun drawSnowLayer(intensityMult: Float, alpha: Float, backgroundTexId: Int, w: Int, h: Int) {
+        private fun drawSnowLayer(intensityMult: Float, windFactor: Float, alpha: Float, backgroundTexId: Int, w: Int, h: Int) {
             if (snowProgram == 0) return
             GLES20.glUseProgram(snowProgram)
 
-            val time = (System.currentTimeMillis() - startTime) / 1000f
-            GLES20.glUniform1f(uSnowTimeLoc, time)
+            GLES20.glUniform1f(uSnowTimeLoc, weatherTimeSec)
             GLES20.glUniform2f(uSnowResLoc, w.toFloat(), h.toFloat())
-            GLES20.glUniform1f(uSnowIntensityLoc, intensityMult.coerceIn(0f, 1f))
+            GLES20.glUniform1f(uSnowIntensityLoc, intensityMult.coerceIn(0f, 1.6f))
             GLES20.glUniform1f(uSnowAspectLoc, w.toFloat() / h.toFloat())
             GLES20.glUniform1f(uSnowGlobalAlphaLoc, alpha)
+            GLES20.glUniform1f(uSnowWindFactorLoc, windFactor)
 
             bindBaseTextures(uSnowTexLoc, uSnowHasTexLoc, uSnowFgTexLoc, uSnowHasFgTexLoc, backgroundTexId)
 
@@ -1874,10 +1898,9 @@ class DynamicBackgroundView @JvmOverloads constructor(
             if (glassRainProgram == 0) return
             GLES20.glUseProgram(glassRainProgram)
 
-            val time = (System.currentTimeMillis() - startTime) / 1000f
-            GLES20.glUniform1f(uTimeLoc, time)
+            GLES20.glUniform1f(uTimeLoc, weatherTimeSec)
             GLES20.glUniform1f(uGlassAspectLoc, w.toFloat() / h.toFloat())
-            GLES20.glUniform1f(uIntensityLoc, intensityMult.coerceIn(0f, 1f))
+            GLES20.glUniform1f(uIntensityLoc, intensityMult.coerceIn(0f, 1.6f))
             GLES20.glUniform2f(uResLoc, w.toFloat(), h.toFloat())
             GLES20.glUniform1f(uLightningLoc, lightningAlpha)
             GLES20.glUniform1f(uGlassGlobalAlphaLoc, alpha)
@@ -1896,10 +1919,9 @@ class DynamicBackgroundView @JvmOverloads constructor(
             if (rainShowerProgram == 0) return
             GLES20.glUseProgram(rainShowerProgram)
 
-            val time = (System.currentTimeMillis() - startTime) / 1000f
-            GLES20.glUniform1f(uShowerTimeLoc, time)
+            GLES20.glUniform1f(uShowerTimeLoc, weatherTimeSec)
             GLES20.glUniform2f(uShowerResLoc, w.toFloat(), h.toFloat())
-            GLES20.glUniform1f(uShowerIntensityLoc, intensityMult.coerceIn(0f, 1f))
+            GLES20.glUniform1f(uShowerIntensityLoc, intensityMult.coerceIn(0f, 1.6f))
             GLES20.glUniform1f(uShowerAspectLoc, w.toFloat() / h.toFloat())
             GLES20.glUniform1f(uShowerGlobalAlphaLoc, alpha)
             GLES20.glUniform1f(uShowerWindFactorLoc, windFactor)
@@ -1913,7 +1935,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
             GLES20.glDisableVertexAttribArray(showerAPos)
         }
 
-        private fun updateAndDrawParticles(state: WeatherState, alpha: Float, w: Int, h: Int, dimensionsChanged: Boolean) {
+        private fun updateAndDrawParticles(state: WeatherState, alpha: Float, w: Int, h: Int, dimensionsChanged: Boolean, dt: Float) {
             val isLineMode = state.type == WeatherType.RAIN || state.type == WeatherType.THUNDERSTORM
             val activeLimit = getActiveLimit(state)
 
@@ -1934,7 +1956,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 }
 
                 if (!p.active) p.reset(w, h, state)
-                updateParticle(p, state, w, h)
+                updateParticle(p, state, w, h, dt)
 
                 if (p.isVisible(w, h)) {
                     drawCount++
@@ -1947,33 +1969,39 @@ class DynamicBackgroundView @JvmOverloads constructor(
             }
         }
 
-        private fun updateParticle(p: Particle, state: WeatherState, w: Int, h: Int) {
+        private fun updateParticle(p: Particle, state: WeatherState, w: Int, h: Int, dt: Float) {
+            val frameScale = dt * 60f
             when (state.type) {
                 WeatherType.RAIN, WeatherType.THUNDERSTORM -> {
                     val effectiveWind = state.windFactor + BASE_WIND_FACTOR
-                    p.x += effectiveWind; p.y += p.speedY
+                    p.x += effectiveWind * frameScale
+                    p.y += p.speedY * frameScale
                 }
                 WeatherType.SNOW -> {
-                    p.x += state.windFactor; p.y += p.speedY; p.angle += 0.03f; p.x += sin(p.angle) * 1.5f
+                    p.x += state.windFactor * frameScale
+                    p.y += p.speedY * frameScale
+                    p.angle += 0.03f * frameScale
+                    p.x += sin(p.angle) * 1.5f * frameScale
                 }
                 WeatherType.FOG, WeatherType.CLOUDY -> {
-                    p.x += p.speedX * state.intensity; p.y += p.speedY * state.intensity
+                    p.x += p.speedX * state.intensity * frameScale
+                    p.y += p.speedY * state.intensity * frameScale
                     val margin = p.size * 2
                     if (p.x > w + margin) p.x = -margin
                     if (p.x < -margin) p.x = w + margin
                 }
                 WeatherType.CLEAR -> {
                     if (state.isNight) {
-                        p.angle += p.alphaSpeed * state.intensity
+                        p.angle += p.alphaSpeed * state.intensity * frameScale
                         val blink = (sin(p.angle) * 0.5f + 0.5f)
                         p.alpha = (0.2f + (blink * 0.8f)) * p.baseAlpha
                     } else {
-                        p.angle += p.alphaSpeed * state.intensity
+                        p.angle += p.alphaSpeed * state.intensity * frameScale
                         val blink = (sin(p.angle) * 0.5f + 0.5f)
                         p.alpha = (0.4f + (blink * 0.6f)) * p.baseAlpha
 
-                        p.x += p.speedX * state.intensity
-                        p.y += p.speedY * state.intensity
+                        p.x += p.speedX * state.intensity * frameScale
+                        p.y += p.speedY * state.intensity * frameScale
                         val margin = p.size
                         if (p.x > w + margin) p.x = -margin
                         if (p.x < -margin) p.x = w + margin
@@ -2015,77 +2043,68 @@ class DynamicBackgroundView @JvmOverloads constructor(
         }
 
         private fun renderPoints(count: Int, globalAlpha: Float, w: Int, h: Int) {
+            if (pointProgram == 0) return
             GLES20.glUseProgram(pointProgram)
             pointDataBuffer.position(0)
-            
+
             // Build dynamic ortho matrix for current FBO dimensions
-            val weatherProj = FloatArray(16)
-            Matrix.orthoM(weatherProj, 0, 0f, w.toFloat(), h.toFloat(), 0f, -1f, 1f)
-            
-            val uMatrixLoc = GLES20.glGetUniformLocation(pointProgram, "u_Matrix")
-            GLES20.glUniformMatrix4fv(uMatrixLoc, 1, false, weatherProj, 0)
+            Matrix.orthoM(weatherProjMatrix, 0, 0f, w.toFloat(), h.toFloat(), 0f, -1f, 1f)
+
+            GLES20.glUniformMatrix4fv(uPointMatrixLoc, 1, false, weatherProjMatrix, 0)
             GLES20.glUniform1f(uPointGlobalAlphaLoc, globalAlpha)
 
-            val aPosLoc = GLES20.glGetAttribLocation(pointProgram, "a_Position")
-            val aSizeLoc = GLES20.glGetAttribLocation(pointProgram, "a_PointSize")
-            val aColorLoc = GLES20.glGetAttribLocation(pointProgram, "a_Color")
-
             pointDataBuffer.position(0)
-            GLES20.glVertexAttribPointer(aPosLoc, 2, GLES20.GL_FLOAT, false, POINT_STRIDE * 4, pointDataBuffer)
-            GLES20.glEnableVertexAttribArray(aPosLoc)
+            GLES20.glVertexAttribPointer(pointAPosLoc, 2, GLES20.GL_FLOAT, false, POINT_STRIDE * 4, pointDataBuffer)
+            GLES20.glEnableVertexAttribArray(pointAPosLoc)
 
             pointDataBuffer.position(2)
-            GLES20.glVertexAttribPointer(aSizeLoc, 1, GLES20.GL_FLOAT, false, POINT_STRIDE * 4, pointDataBuffer)
-            GLES20.glEnableVertexAttribArray(aSizeLoc)
+            GLES20.glVertexAttribPointer(pointASizeLoc, 1, GLES20.GL_FLOAT, false, POINT_STRIDE * 4, pointDataBuffer)
+            GLES20.glEnableVertexAttribArray(pointASizeLoc)
 
             pointDataBuffer.position(3)
-            GLES20.glVertexAttribPointer(aColorLoc, 4, GLES20.GL_FLOAT, false, POINT_STRIDE * 4, pointDataBuffer)
-            GLES20.glEnableVertexAttribArray(aColorLoc)
+            GLES20.glVertexAttribPointer(pointAColorLoc, 4, GLES20.GL_FLOAT, false, POINT_STRIDE * 4, pointDataBuffer)
+            GLES20.glEnableVertexAttribArray(pointAColorLoc)
 
             GLES20.glDrawArrays(GLES20.GL_POINTS, 0, count)
 
-            GLES20.glDisableVertexAttribArray(aPosLoc)
-            GLES20.glDisableVertexAttribArray(aSizeLoc)
-            GLES20.glDisableVertexAttribArray(aColorLoc)
+            GLES20.glDisableVertexAttribArray(pointAPosLoc)
+            GLES20.glDisableVertexAttribArray(pointASizeLoc)
+            GLES20.glDisableVertexAttribArray(pointAColorLoc)
         }
 
         private fun renderLines(count: Int, globalAlpha: Float, w: Int, h: Int) {
+            if (lineProgram == 0) return
             GLES20.glUseProgram(lineProgram)
             lineDataBuffer.position(0)
-            
+
             // Build dynamic ortho matrix for current FBO dimensions
-            val weatherProj = FloatArray(16)
-            Matrix.orthoM(weatherProj, 0, 0f, w.toFloat(), h.toFloat(), 0f, -1f, 1f)
-            
-            val uMatrixLoc = GLES20.glGetUniformLocation(lineProgram, "u_Matrix")
-            GLES20.glUniformMatrix4fv(uMatrixLoc, 1, false, weatherProj, 0)
+            Matrix.orthoM(weatherProjMatrix, 0, 0f, w.toFloat(), h.toFloat(), 0f, -1f, 1f)
+
+            GLES20.glUniformMatrix4fv(uLineMatrixLoc, 1, false, weatherProjMatrix, 0)
             GLES20.glUniform1f(uLineGlobalAlphaLoc, globalAlpha)
 
             GLES20.glLineWidth(2f * weatherResolutionScale)
 
-            val aPosLoc = GLES20.glGetAttribLocation(lineProgram, "a_Position")
-            val aColorLoc = GLES20.glGetAttribLocation(lineProgram, "a_Color")
-
             lineDataBuffer.position(0)
-            GLES20.glVertexAttribPointer(aPosLoc, 2, GLES20.GL_FLOAT, false, LINE_STRIDE * 4, lineDataBuffer)
-            GLES20.glEnableVertexAttribArray(aPosLoc)
+            GLES20.glVertexAttribPointer(lineAPosLoc, 2, GLES20.GL_FLOAT, false, LINE_STRIDE * 4, lineDataBuffer)
+            GLES20.glEnableVertexAttribArray(lineAPosLoc)
 
             lineDataBuffer.position(2)
-            GLES20.glVertexAttribPointer(aColorLoc, 4, GLES20.GL_FLOAT, false, LINE_STRIDE * 4, lineDataBuffer)
-            GLES20.glEnableVertexAttribArray(aColorLoc)
+            GLES20.glVertexAttribPointer(lineAColorLoc, 4, GLES20.GL_FLOAT, false, LINE_STRIDE * 4, lineDataBuffer)
+            GLES20.glEnableVertexAttribArray(lineAColorLoc)
 
             GLES20.glDrawArrays(GLES20.GL_LINES, 0, count * 2)
 
-            GLES20.glDisableVertexAttribArray(aPosLoc)
-            GLES20.glDisableVertexAttribArray(aColorLoc)
+            GLES20.glDisableVertexAttribArray(lineAPosLoc)
+            GLES20.glDisableVertexAttribArray(lineAColorLoc)
         }
 
-        private fun updateLightning() {
-            if (nextLightningFrame > 0) {
-                nextLightningFrame--
+        private fun updateLightning(dt: Float) {
+            if (nextLightningDelaySec > 0f) {
+                nextLightningDelaySec -= dt
             } else {
                 lightningAlpha = 0.15f + Random.nextFloat() * 0.20f
-                nextLightningFrame = 150 + Random.nextInt(400)
+                nextLightningDelaySec = 2.5f + Random.nextFloat() * 6.67f
             }
         }
 
@@ -2767,6 +2786,34 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 crop[3] + (crop[1] - height) * 0.5f)
         }
 
+        internal fun clampWeatherDt(dtSeconds: Float): Float =
+            if (dtSeconds.isFinite()) dtSeconds.coerceIn(0f, 0.1f) else 0f
+
+        internal fun decayLightningAlpha(currentAlpha: Float, dtSeconds: Float): Float {
+            if (currentAlpha <= 0f) return 0f
+            val next = currentAlpha * kotlin.math.exp(-7.67f * clampWeatherDt(dtSeconds))
+            return if (next < 0.01f) 0f else next
+        }
+
+        internal fun advanceWrappedTime(
+            currentSec: Float,
+            dtSeconds: Float,
+            periodSec: Float = 7200f
+        ): Float {
+            val next = currentSec + clampWeatherDt(dtSeconds)
+            return ((next % periodSec) + periodSec) % periodSec
+        }
+
+        internal fun advanceFogScroll(
+            currentScroll: Float,
+            dtSeconds: Float,
+            windFactor: Float
+        ): Float {
+            val safeWind = if (windFactor.isFinite()) windFactor.coerceIn(-4f, 4f) else 0f
+            val next = currentScroll + clampWeatherDt(dtSeconds) * (0.0015f + safeWind * 0.003f)
+            return ((next % 100f) + 100f) % 100f
+        }
+
         internal fun computeCenterCrop(
             imgW: Int, imgH: Int, vw: Int, vh: Int,
             isGradient: Boolean,
@@ -3086,6 +3133,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
             uniform float     u_globalAlpha;
             uniform vec2      u_screenSize;
             uniform float     u_isCloudy;
+            uniform float     u_windOffset;
 
             void main() {
                 vec2 uv = gl_FragCoord.xy / u_screenSize;
@@ -3101,8 +3149,8 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 float dynamicFogAlpha = 0.0;
                 if (u_hasFogTex == 1) {
                     vec2 scaleMult = mix(vec2(1.0), vec2(0.6), u_isCloudy);
-                    vec2 fogUv1 = (uv * 0.6 * scaleMult) + vec2(u_time * 0.0015, u_time * 0.0008);
-                    vec2 fogUv2 = (uv * 0.4 * scaleMult) + vec2(-u_time * 0.0012, u_time * 0.0015);
+                    vec2 fogUv1 = (uv * 0.6 * scaleMult) + vec2(-u_windOffset, u_time * 0.0008);
+                    vec2 fogUv2 = (uv * 0.4 * scaleMult) + vec2(-u_windOffset * 0.65 - u_time * 0.0008, u_time * 0.0015);
                     vec3 noise1 = texture2D(u_fogTex, fogUv1).rgb;
                     vec3 noise2 = texture2D(u_cloudsTex, fogUv2).rgb;
                     float combinedNoise = (noise1.r + noise2.g) * 0.5;
@@ -3111,7 +3159,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
                     float smoothMax = mix(0.9, 0.7, u_isCloudy);
                     dynamicFogAlpha = smoothstep(smoothMin, smoothMax, combinedNoise) * 0.6 * u_intensity;
                 } else {
-                    float wave = sin(uv.x * 1.5 + u_time * 0.015) + sin(uv.y * 1.8 - u_time * 0.012);
+                    float wave = sin(uv.x * 1.5 - u_windOffset * 8.0 + u_time * 0.015) + sin(uv.y * 1.8 - u_time * 0.012);
                     wave = (wave / 2.0) * 0.5 + 0.5; 
                     wave = mix(wave, smoothstep(0.3, 0.7, wave), u_isCloudy);
                     dynamicFogAlpha = 0.5 * u_intensity * wave;
@@ -3166,7 +3214,8 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 vec2 cellUv = fract(gridUv) - 0.5;
 
                 float intensity2 = idGenerator(floor(vec2(cellId * 8.16, 27.2)));
-                if (intensity2 < 1.0 - rainIntensity) return Rain(0.0, cellUv);
+                float spawnIntensity = clamp(rainIntensity, 0.0, 1.0);
+                if (intensity2 < 1.0 - spawnIntensity) return Rain(0.0, cellUv);
 
                 float scaleVariation  = 1.0 - 0.3 * cellId;
 
@@ -3382,7 +3431,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
             const float farthestSnowLayerWiggleSpeed = 5.8;
             const float closestSnowLayerWiggleSpeed = 2.6;
 
-            float generateSnow(vec2 uv, float screenAspectRatio, float time, vec2 snowGridSize, float layerIndex, float minLayerIndex, float maxLayerIndex, float intensity) {
+            float generateSnow(vec2 uv, float screenAspectRatio, float time, vec2 snowGridSize, float layerIndex, float minLayerIndex, float maxLayerIndex, float intensity, float windFactor) {
                 float normalizedLayerIndex = map(layerIndex, minLayerIndex, maxLayerIndex, 0.0, 1.0);
 
                 float depth = 0.65 + layerIndex * 0.41;
@@ -3394,7 +3443,8 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 float cellAspectRatio = snowGridSize.x / snowGridSize.y;
                 snowGridSize.y /= screenAspectRatio;
 
-                uv.x += uv.y * (0.8 * layerR - 0.4);
+                float windSlant = -clamp(windFactor, -4.0, 4.0) * 0.05;
+                uv.x += uv.y * (0.35 * (layerR - 0.5) + windSlant);
                 vec2 gridUv = uv * snowGridSize;
                 gridUv.y = 1.0 - gridUv.y;
                 gridUv += vec2(10.0); 
@@ -3410,14 +3460,16 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 cellUv.y *= -1.0;
 
                 float cellIntensity = idGenerator(floor(vec2(cellId * 856.16, 272.2)));
-                if (cellIntensity < 1.0 - intensity) return 0.0;
+                float spawnIntensity = clamp(intensity, 0.0, 1.0);
+                if (cellIntensity < 1.0 - spawnIntensity) return 0.0;
 
-                float visibilityFactor = smoothstep(cellIntensity, max(cellIntensity - (0.02 + 0.18 * intensity), 0.0), 1.0 - intensity);
+                float visibilityFactor = smoothstep(cellIntensity, max(cellIntensity - (0.02 + 0.18 * spawnIntensity), 0.0), 1.0 - spawnIntensity);
                 float decreaseFactor = 2.0 + map(cellId, 0.0, 1.0, -0.1, 2.8) + 5.0 * (1.0 - visibilityFactor);
 
                 float farLayerFadeOut = map(normalizedLayerIndex, 0.7, 1.0, 1.0, 0.4);
                 float closeLayerFadeOut = map(normalizedLayerIndex, 0.0, 0.2, 0.6, 1.0);
-                float opacityVariation = (1.0 - 0.9 * cellId) * visibilityFactor * closeLayerFadeOut * farLayerFadeOut;
+                float heavyBoost = mix(1.0, 1.25, clamp((intensity - 1.0) / 0.6, 0.0, 1.0));
+                float opacityVariation = (1.0 - 0.9 * cellId) * visibilityFactor * closeLayerFadeOut * farLayerFadeOut * heavyBoost;
 
                 float wiggleSpeed = map(normalizedLayerIndex, 0.2, 0.7, closestSnowLayerWiggleSpeed, farthestSnowLayerWiggleSpeed);
                 float wiggleAmp = 0.6 + 0.4 * smoothstep(0.5, 2.5, layerIndex);
@@ -3468,9 +3520,11 @@ class DynamicBackgroundView @JvmOverloads constructor(
                     baseColor.rgb *= baseColor.a; 
                 }
 
+                float vis = rainVisibility * (0.85 + 0.35 * clamp(u_intensity / 1.5, 0.0, 1.0));
+
                 float farMask = 0.0;
                 Rain rain1 = generateRain(uv, u_screenAspectRatio, u_time * 18.0, vec2(20.0, 2.0), u_intensity);
-                farMask += rain1.dropMask * rainVisibility;
+                farMask += rain1.dropMask * vis;
                 farMask = clamp(farMask, 0.0, 1.0);
                 vec4 farLayer = vec4(highlightColor * farMask, farMask);
                 baseColor = farLayer + baseColor * (1.0 - farLayer.a);
@@ -3483,7 +3537,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
 
                 float nearMask = 0.0;
                 Rain rain2 = generateRain(uv, u_screenAspectRatio, u_time * 21.4, vec2(30.0, 4.0), u_intensity);
-                nearMask += rain2.dropMask * rainVisibility * 0.8;
+                nearMask += rain2.dropMask * vis * 0.8;
                 nearMask = clamp(nearMask, 0.0, 1.0);
                 vec4 nearLayer = vec4(highlightColor * nearMask, nearMask);
                 
@@ -3503,6 +3557,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
             uniform float     u_globalAlpha;
             uniform vec2      u_screenSize;
             uniform float     u_screenAspectRatio;
+            uniform float     u_windFactor;
 
             void main() {
                 vec2 uv = gl_FragCoord.xy / u_screenSize;
@@ -3516,8 +3571,8 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 }
 
                 float farMask = 0.0;
-                farMask += generateSnow(uv, u_screenAspectRatio, u_time, vec2(7.0, 1.5), 2.0, 0.0, 2.0, u_intensity);
-                farMask += generateSnow(uv, u_screenAspectRatio, u_time, vec2(7.0, 1.5), 1.0, 0.0, 2.0, u_intensity);
+                farMask += generateSnow(uv, u_screenAspectRatio, u_time, vec2(7.0, 1.5), 2.0, 0.0, 2.0, u_intensity, u_windFactor);
+                farMask += generateSnow(uv, u_screenAspectRatio, u_time, vec2(7.0, 1.5), 1.0, 0.0, 2.0, u_intensity, u_windFactor);
                 farMask = clamp(farMask, 0.0, 1.0);
                 vec4 farLayer = vec4(vec3(1.0) * farMask, farMask);
                 baseColor = farLayer + baseColor * (1.0 - farLayer.a);
@@ -3528,7 +3583,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
                     baseColor = fgColor + baseColor * (1.0 - fgColor.a);
                 }
 
-                float nearMask = generateSnow(uv, u_screenAspectRatio, u_time, vec2(7.0, 1.5), 0.0, 0.0, 2.0, u_intensity);
+                float nearMask = generateSnow(uv, u_screenAspectRatio, u_time, vec2(7.0, 1.5), 0.0, 0.0, 2.0, u_intensity, u_windFactor);
                 nearMask = clamp(nearMask, 0.0, 1.0);
                 vec4 nearLayer = vec4(vec3(1.0) * nearMask, nearMask);
                 

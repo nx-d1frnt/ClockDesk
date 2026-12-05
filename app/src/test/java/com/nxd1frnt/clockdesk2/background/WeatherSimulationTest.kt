@@ -1,0 +1,55 @@
+package com.nxd1frnt.clockdesk2.background
+
+import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WeatherSimulationTest {
+
+    @Test
+    fun clampWeatherDt_clampsInvalidAndSpikeValues() {
+        assertEquals(0f, DynamicBackgroundView.clampWeatherDt(-0.05f), 0.0001f)
+        assertEquals(0f, DynamicBackgroundView.clampWeatherDt(Float.NaN), 0.0001f)
+        assertEquals(0f, DynamicBackgroundView.clampWeatherDt(Float.POSITIVE_INFINITY), 0.0001f)
+        assertEquals(0.1f, DynamicBackgroundView.clampWeatherDt(1.5f), 0.0001f)
+        assertEquals(1f / 60f, DynamicBackgroundView.clampWeatherDt(1f / 60f), 0.00001f)
+    }
+
+    @Test
+    fun decayLightningAlpha_isFrameRateIndependentAndSnapsToZero() {
+        val start = 0.35f
+        val one60HzStep = DynamicBackgroundView.decayLightningAlpha(start, 1f / 60f)
+
+        var two120HzSteps = DynamicBackgroundView.decayLightningAlpha(start, 1f / 120f)
+        two120HzSteps = DynamicBackgroundView.decayLightningAlpha(two120HzSteps, 1f / 120f)
+
+        assertEquals(one60HzStep, two120HzSteps, 0.0001f)
+        assertEquals(0f, DynamicBackgroundView.decayLightningAlpha(0.011f, 0.05f), 0.0001f)
+        assertEquals(0f, DynamicBackgroundView.decayLightningAlpha(0f, 1f / 60f), 0.0001f)
+    }
+
+    @Test
+    fun advanceWrappedTime_wrapsCleanlyAtPeriod() {
+        val wrapped = DynamicBackgroundView.advanceWrappedTime(7199.95f, 0.1f, 7200f)
+        assertEquals(0.05f, wrapped, 0.001f)
+        assertTrue(wrapped >= 0f && wrapped < 7200f)
+    }
+
+    @Test
+    fun advanceFogScroll_isFrameRateIndependentAndWrapsBothDirections() {
+        val dt60 = 1f / 60f
+        val dt120 = 1f / 120f
+
+        val oneStep = DynamicBackgroundView.advanceFogScroll(0f, dt60, 2.0f)
+        var twoSteps = DynamicBackgroundView.advanceFogScroll(0f, dt120, 2.0f)
+        twoSteps = DynamicBackgroundView.advanceFogScroll(twoSteps, dt120, 2.0f)
+        assertEquals(oneStep, twoSteps, 0.000001f)
+
+        val negativeWrap = DynamicBackgroundView.advanceFogScroll(0f, 0.1f, -4.0f)
+        assertTrue(negativeWrap >= 99f && negativeWrap < 100f)
+
+        val positiveWrap = DynamicBackgroundView.advanceFogScroll(99.9999f, 0.1f, 4.0f)
+        assertTrue(positiveWrap >= 0f && positiveWrap < 1f)
+    }
+}
