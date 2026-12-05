@@ -37,6 +37,8 @@ import com.nxd1frnt.clockdesk2.ui.view.TurbulenceView
 import android.graphics.Bitmap
 import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView
 import com.nxd1frnt.clockdesk2.ui.view.PerformanceOverlayView
+import com.nxd1frnt.clockdesk2.ui.view.weather.WidgetWeatherOverlayView
+import com.nxd1frnt.clockdesk2.ui.view.weather.WidgetWeatherSurfaceCollector
 import com.nxd1frnt.clockdesk2.ui.WidgetMover
 import com.nxd1frnt.clockdesk2.utils.BurnInProtectionManager
 import com.nxd1frnt.clockdesk2.utils.calculateWeatherIntensity
@@ -65,6 +67,8 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
     private lateinit var backgroundImageView: ImageView
     private lateinit var turbulenceOverlay: TurbulenceView
     private lateinit var dynamicBackgroundView: DynamicBackgroundView
+    private var widgetWeatherOverlay: WidgetWeatherOverlayView? = null
+    private val widgetWeatherSurfaceCollector = WidgetWeatherSurfaceCollector()
     private lateinit var performanceOverlay: PerformanceOverlayView
     private lateinit var smartChipContainer: ConstraintLayout
     private lateinit var smartChipScrollView: ScrollView
@@ -276,6 +280,7 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
         if (::dynamicBackgroundView.isInitialized) {
             dynamicBackgroundView.onPause()
         }
+        widgetWeatherOverlay?.isPaused = true
 
         if (::clockManager.isInitialized) clockManager.stopUpdates()
         if (::gradientManager.isInitialized) gradientManager.stopUpdates()
@@ -311,6 +316,13 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
         backgroundImageView = findViewById(R.id.background_image_view)
         turbulenceOverlay = findViewById(R.id.turbulence_overlay)
         dynamicBackgroundView = findViewById(R.id.dynamic_background_view)
+        widgetWeatherOverlay = findViewById<WidgetWeatherOverlayView?>(R.id.widget_weather_overlay)?.apply {
+            weatherSnapshotProvider = { dynamicBackgroundView.weatherInteractionSnapshot }
+            surfaceProvider = { out ->
+                val dreamViews = listOfNotNull(timeText, dateText, weatherLayout, lastfmLayout, smartChipScrollView)
+                widgetWeatherSurfaceCollector.collect(this, dreamViews, out)
+            }
+        }
         performanceOverlay = findViewById(R.id.performance_overlay)
         smartChipContainer = findViewById(R.id.smart_chip_container)
         smartChipScrollView = findViewById(R.id.smart_chip_scrollview)
@@ -480,6 +492,7 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
         backgroundImageView.visibility = View.GONE
         dynamicBackgroundView.visibility = View.VISIBLE
         updateBackgroundFilters()
+        updateWidgetWeatherInteractionState()
     }
 
     /**
@@ -580,6 +593,7 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
             )
         }
         updateBackgroundFilters()
+        updateWidgetWeatherInteractionState()
     }
 
     // endregion
@@ -631,6 +645,28 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
             if (::smartPixelManager.isInitialized) {
                 if (policy.enableSmartPixels) smartPixelManager.start() else smartPixelManager.stop()
             }
+        }
+        updateWidgetWeatherInteractionState()
+    }
+
+    private fun updateWidgetWeatherInteractionState() {
+        val overlay = widgetWeatherOverlay ?: return
+        val prefs = getSharedPreferences("ClockDeskPrefs", MODE_PRIVATE)
+        val devEnabled = prefs.getBoolean("dev_widget_weather_interaction", false)
+        val policy = PowerSavePolicy.read(prefs, isPowerSavingMode)
+        val weatherEnabled = (backgroundManager.isWeatherEffectsEnabled() && !policy.suspendWeather) ||
+            backgroundManager.isManualWeatherEnabled()
+        val active = devEnabled &&
+            weatherEnabled &&
+            ::dynamicBackgroundView.isInitialized &&
+            dynamicBackgroundView.visibility == View.VISIBLE
+
+        overlay.maxFps = policy.maxFps
+        overlay.isPaused = !isDreaming || policy.pauseAnimations
+        overlay.isInteractionEnabled = active
+        overlay.visibility = if (active) View.VISIBLE else View.GONE
+        if (active) {
+            overlay.notifyWeatherStateChanged()
         }
     }
 

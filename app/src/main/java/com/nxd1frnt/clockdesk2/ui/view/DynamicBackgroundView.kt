@@ -61,6 +61,22 @@ class DynamicBackgroundView @JvmOverloads constructor(
         EASE_OUT
     }
 
+    data class WeatherInteractionSnapshot(
+        val type: WeatherType = WeatherType.NONE,
+        val intensity: Float = 0f,
+        val windFactor: Float = 0f,
+        val dayFactor: Float = 0f,
+        val sunProgress: Float = 0.5f,
+        val isDrizzle: Boolean = false,
+        val lightningAlpha: Float = 0f,
+        val lightningCenterX: Float = 0.5f,
+        val lightningCenterY: Float = 0.2f
+    )
+
+    @Volatile
+    var weatherInteractionSnapshot: WeatherInteractionSnapshot = WeatherInteractionSnapshot()
+        private set
+
     var onBackgroundForegroundChanged: ((Int) -> Unit)? = null
     private var backgroundSamples = intArrayOf()
     private val foregroundColorMatrix = ColorMatrix()
@@ -1777,6 +1793,45 @@ class DynamicBackgroundView @JvmOverloads constructor(
             }
         }
 
+        private fun publishWeatherInteractionSnapshot() {
+            val activeState: WeatherState
+            val alphaScale: Float
+            if (isTransitioning) {
+                val progress = ((System.currentTimeMillis() - transitionStartTime) / TRANSITION_DURATION_MS.toFloat()).coerceIn(0f, 1f)
+                val ease = progress * progress * (3f - 2f * progress)
+                if (currentState.type != WeatherType.NONE) {
+                    activeState = currentState
+                    alphaScale = ease
+                } else {
+                    activeState = previousState
+                    alphaScale = 1f - ease
+                }
+            } else {
+                activeState = currentState
+                alphaScale = if (activeState.type == WeatherType.NONE) 0f else 1f
+            }
+
+            val next = if (activeState.type == WeatherType.NONE || alphaScale <= 0.001f) {
+                WeatherInteractionSnapshot()
+            } else {
+                WeatherInteractionSnapshot(
+                    type = activeState.type,
+                    intensity = activeState.intensity * alphaScale,
+                    windFactor = activeState.windFactor,
+                    dayFactor = activeState.dayFactor,
+                    sunProgress = activeState.sunProgress,
+                    isDrizzle = activeState.isDrizzle,
+                    lightningAlpha = lightningAlpha,
+                    lightningCenterX = lightningCenterX,
+                    lightningCenterY = lightningCenterY
+                )
+            }
+
+            if (weatherInteractionSnapshot != next) {
+                weatherInteractionSnapshot = next
+            }
+        }
+
         private fun renderWeather(backgroundTexId: Int, w: Int, h: Int, dt: Float) {
             GLES20.glEnable(GLES20.GL_BLEND)
             GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
@@ -1792,6 +1847,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
             }
 
             lightningAlpha = decayLightningAlpha(lightningAlpha, dt)
+            publishWeatherInteractionSnapshot()
             GLES20.glClearColor(0f, 0f, 0f, 0f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 

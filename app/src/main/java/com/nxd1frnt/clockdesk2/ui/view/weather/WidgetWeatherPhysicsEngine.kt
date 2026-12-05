@@ -1,0 +1,281 @@
+package com.nxd1frnt.clockdesk2.ui.view.weather
+
+import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView.WeatherInteractionSnapshot
+import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView.WeatherType
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+import kotlin.random.Random
+
+/**
+ * Pure-Kotlin physics and lighting simulation for widget-weather interaction.
+ * Keeps fixed-size particle pools and reusable lists to avoid per-frame allocations.
+ */
+class WidgetWeatherPhysicsEngine(
+    private val random: Random = Random.Default
+) {
+    companion object {
+        const val MAX_PARTICLES = 64
+        const val MAX_SUN_STRENGTH = 0.18f
+        const val MAX_LIGHTNING_STRENGTH = 0.55f
+    }
+
+    data class SurfaceSnowState(
+        val id: String,
+        var depth: Float = 0f,
+        var lastLeft: Float = Float.NaN,
+        var lastTop: Float = Float.NaN,
+        val seed: Int,
+        var lastSeenFrame: Long = 0L
+    )
+
+    class WeatherOverlayParticle {
+        var active: Boolean = false
+        var isSnow: Boolean = false
+        var x: Float = 0f
+        var y: Float = 0f
+        var vx: Float = 0f
+        var vy: Float = 0f
+        var radius: Float = 0f
+        var alpha: Float = 0f
+        var life: Float = 0f
+        var maxLife: Float = 0.5f
+    }
+
+    data class SurfaceLighting(
+        val surface: WidgetWeatherSurface,
+        val dirX: Float,
+        val dirY: Float,
+        val lightningStrength: Float,
+        val sunStrength: Float
+    )
+
+    val snowStates = LinkedHashMap<String, SurfaceSnowState>()
+    val particles = Array(MAX_PARTICLES) { WeatherOverlayParticle() }
+    val lightingResults = ArrayList<SurfaceLighting>(12)
+
+    private val splashBudgets = HashMap<String, Float>()
+    private var frameCounter: Long = 0L
+
+    fun clear() {
+        snowStates.clear()
+        splashBudgets.clear()
+        lightingResults.clear()
+        for (p in particles) p.active = false
+    }
+
+    fun hasActiveEffects(snapshot: WeatherInteractionSnapshot): Boolean {
+        if (snapshot.type == WeatherType.RAIN ||
+            snapshot.type == WeatherType.THUNDERSTORM ||
+            snapshot.type == WeatherType.SNOW
+        ) {
+            return true
+        }
+        if (snapshot.type == WeatherType.CLEAR && snapshot.dayFactor > 0.1f && snapshot.intensity > 0.01f) {
+            return true
+        }
+        if (snapshot.lightningAlpha > 0.01f) return true
+        for (state in snowStates.values) {
+            if (state.depth > 0.001f) return true
+        }
+        for (p in particles) {
+            if (p.active) return true
+        }
+        return false
+    }
+
+    fun step(
+        dtSec: Float,
+        density: Float,
+        viewportW: Float,
+        viewportH: Float,
+        snapshot: WeatherInteractionSnapshot,
+        surfaces: List<WidgetWeatherSurface>
+    ) {
+        val dt = dtSec.coerceIn(0f, 0.1f)
+        if (dt <= 0f || viewportW <= 0f || viewportH <= 0f) return
+        frameCounter++
+
+        val safeDensity = density.coerceAtLeast(0.5f)
+        val shakeThresholdPx = 3f * safeDensity
+
+        // 1. Snow accumulation, melting, and movement-based shedding
+        for (i in surfaces.indices) {
+            val s = surfaces[i]
+            if (!s.supportsPrecipitation) continue
+
+            val state = snowStates.getOrPut(s.id) {
+                SurfaceSnowState(id = s.id, seed = s.id.hashCode())
+            }
+
+            if (!state.lastLeft.isNaN()) {
+                val dx = s.left - state.lastLeft
+                val dy = s.top - state.lastTop
+                val dist = hypot(dx, dy)
+                if (dist > shakeThresholdPx && state.depth > 0.05f) {
+                    val shedFraction = (dist / (24f * safeDensity)).coerceIn(0.15f, 0.85f)
+                    val count = (3 + (shedFraction * 8f).toInt()).coerceIn(3, 10)
+                    spawnShedSnow(s, dx, count, safeDensity)
+                    state.depth = (state.depth * (1f - shedFraction)).coerceAtLeast(0f)
+                }
+            }
+
+            state.lastLeft = s.left
+            state.lastTop = s.top
+            state.lastSeenFrame = frameCounter
+
+            if (snapshot.type == WeatherType.SNOW && snapshot.intensity > 0.01f) {
+                val growRate = 0.025f + 0.035f * snapshot.intensity.coerceIn(0f, 1.5f)
+                state.depth = (state.depth + dt * growRate).coerceIn(0f, 1f)
+            } else if (state.depth > 0f) {
+                val meltRate = if (snapshot.type == WeatherType.CLEAR && snapshot.dayFactor > 0.3f) 0.12f else 0.07f
+                state.depth = (state.depth - dt * meltRate).coerceAtLeast(0f)
+            }
+        }
+
+        // Prune stale or completely melted snow states
+        val iter = snowStates.entries.iterator()
+        while (iter.hasNext()) {
+            val entry = iter.next().value
+            if (entry.lastSeenFrame != frameCounter || (entry.depth <= 0f && snapshot.type != WeatherType.SNOW)) {
+                iter.remove()
+            }
+        }
+
+        // 2. Rain splashes along precipitation-supporting top edges
+        if ((snapshot.type == WeatherType.RAIN || snapshot.type == WeatherType.THUNDERSTORM) && snapshot.intensity > 0.01f) {
+            val effIntensity = if (snapshot.isDrizzle) snapshot.intensity * 0.45f else snapshot.intensity
+            for (i in surfaces.indices) {
+                val s = surfaces[i]
+                if (!s.supportsPrecipitation) continue
+                val width = (s.right - s.left).coerceAtLeast(1f)
+                val budget = (splashBudgets[s.id] ?: 0f) + (width / (160f * safeDensity)) * effIntensity * dt * 14f
+                val impacts = budget.toInt().coerceAtMost(4)
+                splashBudgets[s.id] = budget - impacts
+                for (k in 0 until impacts) {
+                    spawnRainSplash(s, snapshot.windFactor, safeDensity)
+                }
+            }
+        } else if (splashBudgets.isNotEmpty()) {
+            splashBudgets.clear()
+        }
+
+        // 3. Particle integration
+        val rainGravity = 420f * safeDensity
+        val snowGravity = 160f * safeDensity
+        for (p in particles) {
+            if (!p.active) continue
+            p.life += dt
+            if (p.life >= p.maxLife || p.y > viewportH + 20f * safeDensity) {
+                p.active = false
+                continue
+            }
+            p.vy += (if (p.isSnow) snowGravity else rainGravity) * dt
+            p.x += p.vx * dt
+            p.y += p.vy * dt
+        }
+
+        // 4. Directional lighting for all visible surfaces
+        lightingResults.clear()
+        val hasLightning = snapshot.lightningAlpha > 0.01f
+        val hasSun = snapshot.type == WeatherType.CLEAR && snapshot.dayFactor > 0.1f && snapshot.intensity > 0.01f
+        if (!hasLightning && !hasSun) return
+
+        val lx = snapshot.lightningCenterX * viewportW
+        val ly = snapshot.lightningCenterY * viewportH
+
+        val sp = snapshot.sunProgress.coerceIn(0f, 1f)
+        val sunArc = sin(sp * PI).toFloat()
+        val sunX = (0.5f + mix(-0.65f, 0.65f, sp)) * viewportW
+        val sunY = (0.5f + mix(-0.58f, -0.86f, sunArc)) * viewportH
+
+        for (i in surfaces.indices) {
+            val s = surfaces[i]
+            val cx = (s.left + s.right) * 0.5f
+            val cy = (s.top + s.bottom) * 0.5f
+
+            var dirX = 0f
+            var dirY = -1f
+            var lightningStrength = 0f
+            var sunStrength = 0f
+
+            if (hasLightning) {
+                val vx = lx - cx
+                val vy = ly - cy
+                val len = hypot(vx, vy).coerceAtLeast(1f)
+                dirX = vx / len
+                dirY = vy / len
+                lightningStrength = (snapshot.lightningAlpha * 0.65f * s.alpha).coerceIn(0f, MAX_LIGHTNING_STRENGTH)
+            }
+
+            if (hasSun) {
+                val vx = sunX - cx
+                val vy = sunY - cy
+                val len = hypot(vx, vy).coerceAtLeast(1f)
+                if (!hasLightning) {
+                    dirX = vx / len
+                    dirY = vy / len
+                }
+                sunStrength = (snapshot.intensity * snapshot.dayFactor * MAX_SUN_STRENGTH * s.alpha)
+                    .coerceIn(0f, MAX_SUN_STRENGTH)
+            }
+
+            if (lightningStrength > 0.005f || sunStrength > 0.005f) {
+                lightingResults.add(SurfaceLighting(s, dirX, dirY, lightningStrength, sunStrength))
+            }
+        }
+    }
+
+    private fun spawnRainSplash(s: WidgetWeatherSurface, windFactor: Float, density: Float) {
+        val inset = if (s.isClockGlyph) 4f * density else (s.cornerRadius * 0.72f).coerceAtMost((s.right - s.left) * 0.28f)
+        val span = ((s.right - inset) - (s.left + inset)).coerceAtLeast(2f)
+        val hitX = s.left + inset + random.nextFloat() * span
+        val hitY = s.top
+        val dropletCount = 3 + random.nextInt(2)
+        val windBias = windFactor * 14f * density
+
+        for (i in 0 until dropletCount) {
+            val p = acquireParticle() ?: return
+            val angle = -PI.toFloat() * (0.18f + random.nextFloat() * 0.64f)
+            val speed = (55f + random.nextFloat() * 70f) * density
+            p.active = true
+            p.isSnow = false
+            p.x = hitX
+            p.y = hitY
+            p.vx = cos(angle) * speed + windBias
+            p.vy = sin(angle) * speed
+            p.radius = (1.4f + random.nextFloat() * 0.9f) * density
+            p.alpha = (0.65f + random.nextFloat() * 0.30f) * s.alpha
+            p.life = 0f
+            p.maxLife = 0.25f + random.nextFloat() * 0.17f
+        }
+    }
+
+    private fun spawnShedSnow(s: WidgetWeatherSurface, surfaceDx: Float, count: Int, density: Float) {
+        val span = (s.right - s.left).coerceAtLeast(4f)
+        val counterVx = (-surfaceDx * 3.5f).coerceIn(-120f * density, 120f * density)
+        for (i in 0 until count) {
+            val p = acquireParticle() ?: return
+            p.active = true
+            p.isSnow = true
+            p.x = s.left + random.nextFloat() * span
+            p.y = s.top + random.nextFloat() * 3f * density
+            p.vx = counterVx + (random.nextFloat() - 0.5f) * 45f * density
+            p.vy = (-15f + random.nextFloat() * 35f) * density
+            p.radius = (1.6f + random.nextFloat() * 2.0f) * density
+            p.alpha = (0.65f + random.nextFloat() * 0.3f) * s.alpha
+            p.life = 0f
+            p.maxLife = 0.45f + random.nextFloat() * 0.35f
+        }
+    }
+
+    private fun acquireParticle(): WeatherOverlayParticle? {
+        for (p in particles) {
+            if (!p.active) return p
+        }
+        return null
+    }
+
+    private fun mix(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+}

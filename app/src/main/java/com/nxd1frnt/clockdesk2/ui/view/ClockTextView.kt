@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
 import android.util.AttributeSet
@@ -677,5 +678,66 @@ class ClockTextView @JvmOverloads constructor(
             baseColor
         }
         return lightTint to accent
+    }
+
+    private val weatherGlyphRect = Rect()
+
+    /**
+     * Populates [outRect] with tight visual bounds (in local view coordinates) of the clock's
+     * top surface for weather interactions, and returns the corner radius in px (or -1f if invalid).
+     */
+    fun getWeatherTopSurfaceBounds(outRect: RectF): Float {
+        if (width <= 0 || height <= 0 || !isShown) return -1f
+
+        if (isAnalogMode) {
+            val cx = width / 2f
+            val cy = height / 2f
+            val r = minOf(cx, cy) * 0.95f * 0.88f
+            outRect.set(cx - r, cy - r, cx + r, cy + r)
+            return r
+        }
+
+        if (isNumberOverlapMode || isInflateMode) {
+            outRect.set(
+                paddingLeft.toFloat(),
+                height * 0.08f,
+                (width - paddingRight).toFloat(),
+                height * 0.92f
+            )
+            return 0f
+        }
+
+        val textLayout = layout
+        val currentText = text
+        if (textLayout != null && !currentText.isNullOrEmpty() && textLayout.lineCount > 0) {
+            val start = textLayout.getLineStart(0).coerceIn(0, currentText.length)
+            val end = textLayout.getLineEnd(0).coerceIn(start, currentText.length)
+            val line0 = currentText.substring(start, end).trim()
+            if (line0.isNotEmpty()) {
+                paint.getTextBounds(line0, 0, line0.length, weatherGlyphRect)
+                val top = (totalPaddingTop + textLayout.getLineBaseline(0) + weatherGlyphRect.top)
+                    .toFloat()
+                    .coerceIn(0f, height.toFloat())
+                val left = (totalPaddingLeft + textLayout.getLineLeft(0))
+                    .coerceIn(0f, width.toFloat())
+                val right = (totalPaddingLeft + textLayout.getLineRight(0))
+                    .coerceIn(left, width.toFloat())
+                val bottom = (totalPaddingTop + textLayout.getLineBaseline(textLayout.lineCount - 1) + weatherGlyphRect.bottom)
+                    .toFloat()
+                    .coerceIn(top, height.toFloat())
+                if (right > left && bottom > top) {
+                    outRect.set(left, top, right, bottom)
+                    return 0f
+                }
+            }
+        }
+
+        outRect.set(
+            paddingLeft.toFloat(),
+            paddingTop.toFloat(),
+            (width - paddingRight).toFloat(),
+            (height - paddingBottom).toFloat()
+        )
+        return 0f
     }
 }

@@ -98,6 +98,8 @@ import com.nxd1frnt.clockdesk2.ui.touch.EditModeTouchGuard
 import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView
 import com.nxd1frnt.clockdesk2.ui.view.PerformanceOverlayView
 import com.nxd1frnt.clockdesk2.ui.view.TurbulenceView
+import com.nxd1frnt.clockdesk2.ui.view.weather.WidgetWeatherOverlayView
+import com.nxd1frnt.clockdesk2.ui.view.weather.WidgetWeatherSurfaceCollector
 import com.nxd1frnt.clockdesk2.utils.BurnInProtectionManager
 import com.nxd1frnt.clockdesk2.utils.ClockManager
 import com.nxd1frnt.clockdesk2.utils.ColorExtractor
@@ -136,6 +138,8 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     private lateinit var backgroundLayout: LinearLayout
     private lateinit var backgroundImageView: ImageView
     private lateinit var dynamicBackgroundView: DynamicBackgroundView
+    private var widgetWeatherOverlay: WidgetWeatherOverlayView? = null
+    private val widgetWeatherSurfaceCollector = WidgetWeatherSurfaceCollector()
     private lateinit var turbulenceOverlay: TurbulenceView
     private lateinit var performanceOverlay: PerformanceOverlayView
     private lateinit var settingsButton: Button
@@ -587,6 +591,19 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 desksPagerAdapter.refreshMonetTheme()
             }
         }
+        widgetWeatherOverlay = findViewById<WidgetWeatherOverlayView?>(R.id.widget_weather_overlay)?.apply {
+            weatherSnapshotProvider = { dynamicBackgroundView.weatherInteractionSnapshot }
+            surfaceProvider = { out ->
+                val isWidgetDesk = ::deskManager.isInitialized && ::desksViewPager.isInitialized &&
+                    deskManager.getDesks().getOrNull(desksViewPager.currentItem)?.type ==
+                    com.nxd1frnt.clockdesk2.desks.DeskType.WIDGETS
+                if (isWidgetDesk && ::desktopWidgetManager.isInitialized) {
+                    widgetWeatherSurfaceCollector.collect(this, desktopWidgetManager.getViews(), out)
+                } else {
+                    out.clear()
+                }
+            }
+        }
         turbulenceOverlay = findViewById(R.id.turbulence_overlay)
         performanceOverlay = findViewById(R.id.performance_overlay)
         settingsButton = findViewById(R.id.settings_button)
@@ -897,6 +914,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 } else {
                     pendingDeskPosition = position
                 }
+                updateWidgetWeatherInteractionState()
             }
 
             override fun onPageScrollStateChanged(state: Int) {
@@ -909,6 +927,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                     val targetPos = pendingDeskPosition ?: desksViewPager.currentItem
                     pendingDeskPosition = null
                     desksPagerAdapter.selectDesk(targetPos)
+                    updateWidgetWeatherInteractionState()
                 }
             }
         })
@@ -1750,6 +1769,9 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                     }
                     checkAndApplyTurbulenceState(prefs)
                 }
+                "dev_widget_weather_interaction", "power_saver_disable_weather", "power_saver_disable_animations" -> runOnUiThread {
+                    updateWidgetWeatherInteractionState()
+                }
                 "graphics_enable_transitions" -> {
                     isGraphicsTransitionsEnabled = prefs.getBoolean("graphics_enable_transitions", true)
                 }
@@ -2337,10 +2359,12 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                     isPartlyCloudy = simState.isPartlyCloudy,
                     isDrizzle = simState.isDrizzle
                 )
+                updateWidgetWeatherInteractionState(forceActive = true)
                 updateBackgroundFilters(force = true)
             },
             onTriggerLightning = {
                 dynamicBackgroundView.triggerLightningFlash()
+                widgetWeatherOverlay?.notifyWeatherStateChanged()
             },
             onTriggerShootingStar = {
                 dynamicBackgroundView.triggerShootingStar()
@@ -2349,6 +2373,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 clockManager.setExternalSimulationTime(null)
                 gradientManager.toggleDebugMode(false)
                 restoreSavedWeatherState()
+                updateWidgetWeatherInteractionState()
                 updateBackgroundFilters(force = true)
                 if (isEditMode) {
                     handler.removeCallbacks(editModeTimeoutRunnable)
@@ -2391,6 +2416,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 windUnit, precipUnit, dayFactor, sunProgress
             )
         }
+        updateWidgetWeatherInteractionState()
     }
 
     private fun showLocationRationaleDialog() {
@@ -4064,6 +4090,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             isScaleAnimating = false
             dynamicBackgroundView.onPause()
         }
+        widgetWeatherOverlay?.isPaused = true
         burnInProtectionManager.stop()
         smartPixelManager.stop()
         stopUpdates()
@@ -4110,6 +4137,34 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         }
         if (::dynamicBackgroundView.isInitialized && dynamicBackgroundView.visibility == View.VISIBLE) {
             updateBackgroundFilters()
+        }
+        updateWidgetWeatherInteractionState()
+    }
+
+    private fun updateWidgetWeatherInteractionState(forceActive: Boolean = false) {
+        val overlay = widgetWeatherOverlay ?: return
+        val prefs = getSharedPreferences("ClockDeskPrefs", MODE_PRIVATE)
+        val devEnabled = prefs.getBoolean("dev_widget_weather_interaction", false)
+        val policy = PowerSavePolicy.read(prefs, isPowerSavingMode)
+        val weatherEnabled = forceActive ||
+            (backgroundManager.isWeatherEffectsEnabled() && !policy.suspendWeather) ||
+            backgroundManager.isManualWeatherEnabled() ||
+            weatherTimeSimulatorOverlay?.isShowing == true
+        val isWidgetDesk = ::deskManager.isInitialized && ::desksViewPager.isInitialized &&
+            deskManager.getDesks().getOrNull(desksViewPager.currentItem)?.type ==
+            com.nxd1frnt.clockdesk2.desks.DeskType.WIDGETS
+        val active = devEnabled &&
+            weatherEnabled &&
+            isWidgetDesk &&
+            ::dynamicBackgroundView.isInitialized &&
+            dynamicBackgroundView.visibility == View.VISIBLE
+
+        overlay.maxFps = policy.maxFps
+        overlay.isPaused = !isResumed || policy.pauseAnimations
+        overlay.isInteractionEnabled = active
+        overlay.visibility = if (active) View.VISIBLE else View.GONE
+        if (active) {
+            overlay.notifyWeatherStateChanged()
         }
     }
 

@@ -844,6 +844,12 @@ class DeveloperOptionsFragment : BaseM3SettingsFragment() {
                 summary = getString(R.string.dev_weather_time_simulator_summary),
                 defaultValue = false
             )
+            switch(
+                key = "dev_widget_weather_interaction",
+                title = getString(R.string.dev_widget_weather_interaction_title),
+                summary = getString(R.string.dev_widget_weather_interaction_summary),
+                defaultValue = false
+            )
         }
     }
 }

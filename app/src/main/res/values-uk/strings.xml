@@ -1025,4 +1025,8 @@
     <string name="edit_color">Змінити колір</string>
     <string name="add_background_desc">Додати власне зображення</string>
     <string name="background_selected_desc">Вибрано</string>
+
+    <!-- Developer Options -->
+    <string name="dev_widget_weather_interaction_title">Взаємодія віджетів із погодою</string>
+    <string name="dev_widget_weather_interaction_summary">Експериментально: бризки дощу, снігові шапки та спрямоване освітлення на віджетах</string>
 </resources>

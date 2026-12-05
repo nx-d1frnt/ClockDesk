@@ -94,6 +94,16 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent" />
 
+        <com.nxd1frnt.clockdesk2.ui.view.weather.WidgetWeatherOverlayView
+            android:id="@+id/widget_weather_overlay"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent" />
+
         <com.nxd1frnt.clockdesk2.desks.ui.DeskPageIndicatorView
             android:id="@+id/desk_page_indicator"
             android:layout_width="wrap_content"

@@ -1088,6 +1088,8 @@
     <string name="developer_options_subtitle">Experimental testing &amp; simulation tools</string>
     <string name="dev_weather_time_simulator_title">Weather &amp; Time Simulator</string>
     <string name="dev_weather_time_simulator_summary">Replace the Edit Mode Demo button with an interactive 24-hour weather and time-of-day simulator</string>
+    <string name="dev_widget_weather_interaction_title">Widget Weather Interaction</string>
+    <string name="dev_widget_weather_interaction_summary">Experimental: rain splashes, snow caps, and directional weather lighting on widgets</string>
     <string name="dev_options_steps_remaining">%1$d taps away from unlocking Developer Options</string>
     <string name="dev_options_unlocked">Developer Options unlocked!</string>
     <string name="dev_options_already_unlocked">Developer Options already unlocked</string>
