@@ -411,7 +411,7 @@ class ClockTextView @JvmOverloads constructor(
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
-                val varSettings = customFontVariationSettings ?: fontVariationSettings
+                val varSettings = resolveFontVariationSettings()
                 if (!varSettings.isNullOrEmpty()) {
                     numberPaint.fontVariationSettings = varSettings
                 }
@@ -461,6 +461,15 @@ class ClockTextView @JvmOverloads constructor(
         canvas.restore()
     }
 
+    private fun resolveFontVariationSettings(): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        return customFontVariationSettings ?: try {
+            fontVariationSettings
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     private fun drawNumberOverlap(canvas: Canvas) {
         // View.alpha is applied by the RenderNode; multiplying it in onDraw bakes 0 alpha during entrance animations.
         val primaryColor = currentTextColor
@@ -469,7 +478,7 @@ class ClockTextView @JvmOverloads constructor(
         val layerId = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
         drawOverlappedDigitGrid(
             typefaceToUse = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD,
-            variationToUse = customFontVariationSettings ?: fontVariationSettings,
+            variationToUse = resolveFontVariationSettings(),
             stepXRatio = 0.78f,
             stepYRatio = 0.78f,
             strokeWidthRatio = 0.085f,

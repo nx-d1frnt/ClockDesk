@@ -161,4 +161,40 @@ class ClockTextViewTest {
         val numberPaint = ReflectionHelpers.getField<android.graphics.Paint>(view, "numberPaint")
         assertEquals(255, android.graphics.Color.alpha(numberPaint.color))
     }
+
+    @Test
+    @Config(sdk = [23], application = Application::class)
+    fun customClockModesDrawSafelyOnApi23() {
+        val wrapW = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        val wrapH = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        view.customFontVariationSettings = null
+        view.text = "09\n30"
+
+        val cases = listOf(
+            Triple(true, false, false), // Number Overlap 2-line grid
+            Triple(true, false, true),  // Number Overlap single-line grid
+            Triple(false, true, false), // Inflate 2-line grid
+            Triple(false, true, true),  // Inflate single-line grid
+            Triple(false, false, false) // Analog mode
+        )
+
+        for ((overlap, inflate, singleLineGrid) in cases) {
+            view.isNumberOverlapMode = overlap
+            view.isInflateMode = inflate
+            view.isAnalogMode = !overlap && !inflate
+            view.isSingleLineGridMode = singleLineGrid
+            view.customFontVariationSettings = null
+
+            view.measure(wrapW, wrapH)
+            assertTrue(view.measuredWidth > 0)
+            assertTrue(view.measuredHeight > 0)
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            val bitmap = Bitmap.createBitmap(view.measuredWidth, view.measuredHeight, Bitmap.Config.ARGB_8888)
+            try {
+                view.draw(Canvas(bitmap))
+            } finally {
+                bitmap.recycle()
+            }
+        }
+    }
 }
