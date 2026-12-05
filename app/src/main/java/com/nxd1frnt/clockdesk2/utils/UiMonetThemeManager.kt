@@ -35,6 +35,7 @@ import com.google.android.material.bottomsheet.BottomSheetDragHandleView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.chip.Chip
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.DynamicColorsOptions
 import com.google.android.material.color.MaterialColors
@@ -413,10 +414,8 @@ object UiMonetThemeManager {
 
         // 3. Customization Side Sheet
         activity.findViewById<ViewGroup>(R.id.side_sheet)?.let { sheet ->
-            sheet.setBackgroundColor(palette.surface)
-            if (sheet.childCount > 0) {
-                sheet.getChildAt(0)?.setBackgroundColor(palette.surface)
-            }
+            (sheet.background?.mutate() as? GradientDrawable)?.setColor(palette.surface)
+                ?: sheet.setBackgroundColor(palette.surface)
             applyLiveToViewHierarchy(sheet, palette)
         }
 
@@ -445,6 +444,11 @@ object UiMonetThemeManager {
         when (root.id) {
             R.id.buttons_container -> {
                 root.setBackgroundColor(palette.surfaceContainer)
+            }
+            R.id.header_divider,
+            R.id.footer_divider -> {
+                root.setBackgroundColor(palette.outlineVariant)
+                return
             }
             R.id.transparency_preview -> {
                 // Keep transparency preview white
@@ -528,6 +532,7 @@ object UiMonetThemeManager {
                 }
             }
             is ImageView -> styleImageView(root, palette)
+            is Chip -> styleChip(root, palette)
             is TextView -> styleTextView(root, palette)
             is RecyclerView -> {
                 root.adapter?.notifyDataSetChanged()
@@ -684,6 +689,28 @@ object UiMonetThemeManager {
         }
     }
 
+    fun styleChip(chip: Chip, palette: UiMonetPalette) {
+        val checkedStates = arrayOf(
+            intArrayOf(android.R.attr.state_checked),
+            intArrayOf(-android.R.attr.state_checked)
+        )
+        chip.chipBackgroundColor = ColorStateList(
+            checkedStates,
+            intArrayOf(palette.secondaryContainer, palette.surfaceContainerHigh)
+        )
+        chip.setTextColor(
+            ColorStateList(
+                checkedStates,
+                intArrayOf(palette.onSecondaryContainer, palette.onSurfaceVariant)
+            )
+        )
+        chip.chipStrokeColor = ColorStateList(
+            checkedStates,
+            intArrayOf(Color.TRANSPARENT, palette.outlineVariant)
+        )
+        chip.rippleColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(palette.primary, 32))
+    }
+
     fun styleMaterialButton(btn: MaterialButton, palette: UiMonetPalette) {
         when (btn.id) {
             // Filled Primary Buttons
@@ -691,6 +718,8 @@ object UiMonetThemeManager {
             R.id.btn_overview_done,
             R.id.btn_open_deskconnect_settings,
             R.id.btn_kiosk_setup_url,
+            R.id.apply_button,
+            R.id.header_apply_button,
             R.id.apply_background_button,
             R.id.crop_apply_btn,
             R.id.about_btn_github,
@@ -724,7 +753,6 @@ object UiMonetThemeManager {
             R.id.btn_refresh_weather,
             R.id.btn_scan_devices,
             R.id.btn_ping_device,
-            R.id.apply_button,
             R.id.cancel_background_button,
             R.id.crop_position_button,
             R.id.bg_action_edit_color,
@@ -808,6 +836,10 @@ object UiMonetThemeManager {
             R.id.btn_refresh_devices -> {
                 btn.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
                 btn.iconTint = ColorStateList.valueOf(palette.primary)
+            }
+            R.id.header_cancel_button -> {
+                btn.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+                btn.iconTint = ColorStateList.valueOf(palette.onSurface)
             }
             // Text Buttons (settings_button, demo_button, btn_reset_layout, cancel_button, crop_reset_btn, crop_cancel_btn, etc.)
             R.id.update_card_cancel -> {
@@ -1033,9 +1065,10 @@ object UiMonetThemeManager {
             R.id.weather_auto_detail,
             R.id.size_value,
             R.id.max_width_value,
-            R.id.var_weight_value,
-            R.id.var_width_value,
-            R.id.var_roundness_value,
+            R.id.transparency_value,
+            R.id.block_appearance_title,
+            R.id.block_positioning_title,
+            R.id.block_formats_title,
             R.id.item_summary,
             R.id.category_subtitle,
             R.id.item_value_label,

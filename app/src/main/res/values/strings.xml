@@ -1122,4 +1122,17 @@
     <string name="sim_weather_rain">Rain</string>
     <string name="sim_weather_snow">Snow</string>
     <string name="sim_weather_storm">Storm</string>
+
+    <!-- Customization sheet navigation & accessibility -->
+    <string name="section_style">Style</string>
+    <string name="invalid_format">Invalid format</string>
+    <string name="cd_align_left">Align left</string>
+    <string name="cd_align_center_horizontal">Align center horizontally</string>
+    <string name="cd_align_right">Align right</string>
+    <string name="cd_align_top">Align top</string>
+    <string name="cd_align_center_vertical">Align center vertically</string>
+    <string name="cd_align_bottom">Align bottom</string>
+    <string name="cd_text_align_left">Align text left</string>
+    <string name="cd_text_align_center">Align text center</string>
+    <string name="cd_text_align_right">Align text right</string>
 </resources>

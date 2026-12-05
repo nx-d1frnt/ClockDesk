@@ -93,6 +93,9 @@ class WidgetMover(
     private var prefs: SharedPreferences =
         context.getSharedPreferences(positionPreferencesName, Context.MODE_PRIVATE)
 
+    val positionPreferences: SharedPreferences
+        get() = prefs
+
     fun setPositionPreferences(name: String, andRestore: Boolean = false) {
         parentView.removeCallbacks(restoreRunnable)
         pendingPostApplyRunnable?.let { parentView.removeCallbacks(it) }

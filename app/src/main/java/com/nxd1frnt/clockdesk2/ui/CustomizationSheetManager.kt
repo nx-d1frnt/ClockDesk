@@ -1,6 +1,8 @@
 package com.nxd1frnt.clockdesk2.ui
 
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.Editable
 import android.text.TextWatcher
@@ -10,20 +12,26 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import com.nxd1frnt.clockdesk2.utils.MotionUtils
 import android.widget.Button
-import androidx.transition.AutoTransition
-import androidx.transition.TransitionManager
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.NestedScrollView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.transition.AutoTransition
+import androidx.transition.TransitionManager
 import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
-import com.skydoves.colorpickerview.ColorPickerDialog
-import com.skydoves.colorpickerview.listeners.ColorEnvelopeListener
 import com.google.android.material.sidesheet.SideSheetBehavior
 import com.google.android.material.sidesheet.SideSheetCallback
 import com.google.android.material.slider.Slider
@@ -32,26 +40,29 @@ import com.google.android.material.textfield.TextInputLayout
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.daytimegetter.DayTimeGetter
 import com.nxd1frnt.clockdesk2.ui.adapters.ClockStyleAdapter
+import com.nxd1frnt.clockdesk2.ui.adapters.ColorAdapter
 import com.nxd1frnt.clockdesk2.ui.adapters.DateStyleAdapter
+import com.nxd1frnt.clockdesk2.ui.adapters.FontAdapter
 import com.nxd1frnt.clockdesk2.ui.adapters.LyricsStyleAdapter
 import com.nxd1frnt.clockdesk2.ui.adapters.MediaStyleAdapter
-import com.nxd1frnt.clockdesk2.ui.adapters.ColorAdapter
-import com.nxd1frnt.clockdesk2.ui.adapters.FontAdapter
-import com.nxd1frnt.clockdesk2.utils.ClockManager
+import com.nxd1frnt.clockdesk2.ui.view.ClockTextView
 import com.nxd1frnt.clockdesk2.utils.ClockDigitAnimation
+import com.nxd1frnt.clockdesk2.utils.ClockManager
 import com.nxd1frnt.clockdesk2.utils.ClockStyle
-import com.nxd1frnt.clockdesk2.utils.DateStyle
-import com.nxd1frnt.clockdesk2.utils.LyricsStyle
-import com.nxd1frnt.clockdesk2.utils.MediaStyle
 import com.nxd1frnt.clockdesk2.utils.ColorItem
+import com.nxd1frnt.clockdesk2.utils.DateStyle
 import com.nxd1frnt.clockdesk2.utils.FontAxis
 import com.nxd1frnt.clockdesk2.utils.FontManager
+import com.nxd1frnt.clockdesk2.utils.LyricsStyle
+import com.nxd1frnt.clockdesk2.utils.MediaStyle
+import com.nxd1frnt.clockdesk2.utils.MotionUtils
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetManager
 import com.nxd1frnt.clockdesk2.widgets.WidgetFeature
 import com.nxd1frnt.clockdesk2.widgets.impl.DateDesktopWidget
 import com.nxd1frnt.clockdesk2.widgets.impl.LyricsDesktopWidget
 import com.nxd1frnt.clockdesk2.widgets.impl.MediaDesktopWidget
+import com.skydoves.colorpickerview.listeners.ColorEnvelopeListener
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -75,12 +86,36 @@ class CustomizationSheetManager(
     private var focusedView: View? = null
     private var isEditingBackground = false
     private var isUpdatingUIFromSettings = false
+    private var isProgrammaticScroll = false
+    private var isCompactHeight = false
+    private var lastInsetsBars: Insets = Insets.NONE
+    private var editSnapshot: CustomizationEditSnapshot? = null
     private val animationDuration = 350L
 
     private var calculatedTargetTx = 0f
     private var dynamicTargetScale = 0.65f
 
+    private val bsHeader by lazy { sideSheetView.findViewById<View>(R.id.customization_header) }
+    private val bsHeaderCancelButton by lazy { sideSheetView.findViewById<Button>(R.id.header_cancel_button) }
+    private val bsHeaderApplyButton by lazy { sideSheetView.findViewById<Button>(R.id.header_apply_button) }
+    private val bsHeaderDivider by lazy { sideSheetView.findViewById<View>(R.id.header_divider) }
+    private val bsFooterDivider by lazy { sideSheetView.findViewById<View>(R.id.footer_divider) }
     private val bsTitle by lazy { sideSheetView.findViewById<TextView>(R.id.customization_title) }
+    private val bsSectionNavScroll by lazy { sideSheetView.findViewById<HorizontalScrollView>(R.id.section_nav_scroll) }
+    private val bsSectionNavChipGroup by lazy { sideSheetView.findViewById<ChipGroup>(R.id.section_nav_chip_group) }
+    private val bsChipStyle by lazy { sideSheetView.findViewById<Chip>(R.id.chip_nav_style) }
+    private val bsChipAppearance by lazy { sideSheetView.findViewById<Chip>(R.id.chip_nav_appearance) }
+    private val bsChipPositioning by lazy { sideSheetView.findViewById<Chip>(R.id.chip_nav_positioning) }
+    private val bsChipFormats by lazy { sideSheetView.findViewById<Chip>(R.id.chip_nav_formats) }
+
+    private val bsScrollView by lazy { sideSheetView.findViewById<NestedScrollView>(R.id.customization_scroll_view) }
+    private val bsButtonsContainer by lazy { sideSheetView.findViewById<View>(R.id.buttons_container) }
+
+    private val bsSectionStyleAnchor by lazy { sideSheetView.findViewById<View>(R.id.section_style_anchor) }
+    private val bsSectionAppearanceAnchor by lazy { sideSheetView.findViewById<View>(R.id.section_appearance_anchor) }
+    private val bsSectionPositioningAnchor by lazy { sideSheetView.findViewById<View>(R.id.section_positioning_anchor) }
+    private val bsSectionFormatsAnchor by lazy { sideSheetView.findViewById<View>(R.id.section_formats_anchor) }
+
     private val bsSizeSeekBar by lazy { sideSheetView.findViewById<Slider>(R.id.size_seekbar) }
     private val bsSizeValue by lazy { sideSheetView.findViewById<TextView>(R.id.size_value) }
 
@@ -89,6 +124,7 @@ class CustomizationSheetManager(
     private val bsMaxWidthValue by lazy { sideSheetView.findViewById<TextView>(R.id.max_width_value) }
 
     private val bsTransparencySeekBar by lazy { sideSheetView.findViewById<Slider>(R.id.transparency_seekbar) }
+    private val bsTransparencyValue by lazy { sideSheetView.findViewById<TextView>(R.id.transparency_value) }
     private val bsTransparencyPreview by lazy { sideSheetView.findViewById<View>(R.id.transparency_preview) }
 
     private val bsFontRecyclerView by lazy { sideSheetView.findViewById<RecyclerView>(R.id.font_recycler_view) }
@@ -96,7 +132,7 @@ class CustomizationSheetManager(
     private val bsClockStyleRecyclerView by lazy { sideSheetView.findViewById<RecyclerView>(R.id.clock_style_recycler_view) }
     private val bsClockStyleCard by lazy { sideSheetView.findViewById<View>(R.id.card_clock_style) }
     private val bsClockAnimationsSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.clock_digit_animations_switch) }
-    private val bsClockAnimationStyleGroup by lazy { sideSheetView.findViewById<RadioGroup>(R.id.clock_animation_style_group) }
+    private val bsClockAnimationStyleGroup by lazy { sideSheetView.findViewById<MaterialButtonToggleGroup>(R.id.clock_animation_style_group) }
     private var clockStyleAdapter: ClockStyleAdapter? = null
 
     private val bsDateStyleRecyclerView by lazy { sideSheetView.findViewById<RecyclerView>(R.id.date_style_recycler_view) }
@@ -122,12 +158,15 @@ class CustomizationSheetManager(
     private val bsChipStackOverflowCard by lazy { sideSheetView.findViewById<View>(R.id.card_chip_stack_overflow) }
     private val bsChipStackOverflowSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.chip_stack_overflow_switch) }
 
-    private val bsTimeFormatGroup by lazy { sideSheetView.findViewById<RadioGroup>(R.id.time_format_radio_group) }
+    private val bsTimeFormatGroup by lazy { sideSheetView.findViewById<MaterialButtonToggleGroup>(R.id.time_format_toggle_group) }
     private val bsShowAMPMSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.show_am_pm_switch) }
     private val bsTimeCustomInputLayout by lazy { sideSheetView.findViewById<TextInputLayout>(R.id.time_custom_input_layout) }
     private val bsTimeCustomEditText by lazy { sideSheetView.findViewById<TextInputEditText>(R.id.time_custom_edit_text) }
 
     private val bsDateFormatGroup by lazy { sideSheetView.findViewById<RadioGroup>(R.id.date_format_radio_group) }
+    private val bsDateFormat1Radio by lazy { sideSheetView.findViewById<RadioButton>(R.id.date_format_1) }
+    private val bsDateFormat2Radio by lazy { sideSheetView.findViewById<RadioButton>(R.id.date_format_2) }
+    private val bsDateFormat3Radio by lazy { sideSheetView.findViewById<RadioButton>(R.id.date_format_3) }
     private val bsDateCustomInputLayout by lazy { sideSheetView.findViewById<TextInputLayout>(R.id.date_custom_input_layout) }
     private val bsDateCustomEditText by lazy { sideSheetView.findViewById<TextInputEditText>(R.id.date_custom_edit_text) }
 
@@ -152,27 +191,30 @@ class CustomizationSheetManager(
 
     var onRemoveWidgetRequested: ((View) -> Unit)? = null
 
+    private val bsVarCard by lazy { sideSheetView.findViewById<MaterialCardView>(R.id.card_variable_properties) }
     private val bsVarTitle by lazy { sideSheetView.findViewById<TextView>(R.id.variable_properties_title) }
+    private val dynamicAxesContainer by lazy { sideSheetView.findViewById<LinearLayout>(R.id.dynamic_axes_container) }
 
-    private val dynamicAxesContainer: LinearLayout by lazy {
-        val container = LinearLayout(sideSheetView.context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        }
-        val parent = bsVarTitle.parent as LinearLayout
-        val index = parent.indexOfChild(bsVarTitle)
-        parent.addView(container, index + 1)
+    private val appearanceGroupCards by lazy {
+        listOfNotNull(
+            sideSheetView.findViewById<MaterialCardView>(R.id.card_size_transparency),
+            sideSheetView.findViewById<MaterialCardView>(R.id.card_font),
+            bsVarCard,
+            sideSheetView.findViewById<MaterialCardView>(R.id.card_color),
+            sideSheetView.findViewById<MaterialCardView>(R.id.card_effects)
+        )
+    }
 
-        try {
-            sideSheetView.findViewById<View>(R.id.var_weight_container)?.visibility = View.GONE
-            sideSheetView.findViewById<View>(R.id.var_width_container)?.visibility = View.GONE
-            sideSheetView.findViewById<View>(R.id.var_roundness_container)?.visibility = View.GONE
-        } catch (e: Exception) {}
-
-        container
+    private val positioningGroupCards by lazy {
+        listOfNotNull(
+            sideSheetView.findViewById<MaterialCardView>(R.id.card_alignment),
+            sideSheetView.findViewById<MaterialCardView>(R.id.card_vertical_alignment),
+            sideSheetView.findViewById<MaterialCardView>(R.id.card_gravity),
+            sideSheetView.findViewById<MaterialCardView>(R.id.card_widget_order),
+            sideSheetView.findViewById<MaterialCardView>(R.id.card_free_mode),
+            sideSheetView.findViewById<MaterialCardView>(R.id.card_grid_snap),
+            sideSheetView.findViewById<MaterialCardView>(R.id.card_ignore_collision)
+        )
     }
 
     private fun preventSheetDragForSlider(slider: Slider) {
@@ -204,6 +246,25 @@ class CustomizationSheetManager(
         initControls()
     }
 
+    private fun dpToPx(dp: Float): Float {
+        return TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            dp,
+            sideSheetView.resources.displayMetrics
+        )
+    }
+
+    private fun updateAdaptiveSheetWidth() {
+        val metrics = sideSheetView.resources.displayMetrics
+        val maxSheetWidthPx = dpToPx(380f).toInt()
+        val targetWidth = computeAdaptiveSheetWidthPx(metrics.widthPixels, maxSheetWidthPx)
+        val lp = sideSheetView.layoutParams
+        if (lp != null && lp.width != targetWidth) {
+            lp.width = targetWidth
+            sideSheetView.layoutParams = lp
+        }
+    }
+
     private fun calculateHorizontalFocus(view: View) {
         val metrics = sideSheetView.resources.displayMetrics
         val screenW = metrics.widthPixels.toFloat()
@@ -211,7 +272,11 @@ class CustomizationSheetManager(
 
         dynamicTargetScale = if (isTablet) 0.85f else 0.65f
 
-        val sheetW = if (sideSheetView.width > 0) sideSheetView.width.toFloat() else (380f * metrics.density)
+        val sheetW = when {
+            sideSheetView.width > 0 -> sideSheetView.width.toFloat()
+            sideSheetView.layoutParams?.width ?: 0 > 0 -> sideSheetView.layoutParams.width.toFloat()
+            else -> computeAdaptiveSheetWidthPx(metrics.widthPixels, dpToPx(380f).toInt()).toFloat()
+        }
 
         var cx = view.width / 2f
         var currentView = view
@@ -278,6 +343,7 @@ class CustomizationSheetManager(
                     highlightFocusedView(false)
                     resizeOverlay?.clearTarget()
                     focusedView = null
+                    editSnapshot = null
                     onSheetStateChanged(true)
                 } else if (newState == SideSheetBehavior.STATE_EXPANDED) {
                     dockView?.visibility = View.GONE
@@ -329,6 +395,11 @@ class CustomizationSheetManager(
     }
 
     private fun initControls() {
+        updateAdaptiveSheetWidth()
+        setupInsets()
+        updateAdaptiveLayoutMode()
+        setupSectionNavigation()
+
         bsFontRecyclerView.layoutManager = LinearLayoutManager(sideSheetView.context, LinearLayoutManager.HORIZONTAL, false)
         bsFontRecyclerView.isNestedScrollingEnabled = false
         preventSheetDragForRecyclerView(bsFontRecyclerView)
@@ -350,11 +421,138 @@ class CustomizationSheetManager(
         setupLyricsStyleAdapter()
     }
 
+    private fun setupInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(sideSheetView) { _, insets ->
+            lastInsetsBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            applyInsetsAndCompactPadding()
+            insets
+        }
+        ViewCompat.requestApplyInsets(sideSheetView)
+    }
+
+    private fun updateAdaptiveLayoutMode() {
+        val screenHeightDp = sideSheetView.resources.configuration.screenHeightDp
+        isCompactHeight = isCompactSheetHeight(screenHeightDp)
+
+        bsHeaderCancelButton.visibility = if (isCompactHeight) View.VISIBLE else View.GONE
+        bsHeaderApplyButton.visibility = if (isCompactHeight) View.VISIBLE else View.GONE
+        bsFooterDivider.visibility = if (isCompactHeight) View.GONE else View.VISIBLE
+        bsButtonsContainer.visibility = if (isCompactHeight) View.GONE else View.VISIBLE
+
+        applyInsetsAndCompactPadding()
+    }
+
+    private fun applyInsetsAndCompactPadding() {
+        val headerBaseRight = dpToPx(20f).toInt()
+        val scrollBaseRight = 0
+        val buttonsBaseHoriz = dpToPx(20f).toInt()
+        val buttonsBaseVert = dpToPx(12f).toInt()
+
+        val headerTop = dpToPx(if (isCompactHeight) 10f else 20f).toInt()
+        val headerBottom = dpToPx(if (isCompactHeight) 6f else 10f).toInt()
+        val navTop = dpToPx(if (isCompactHeight) 2f else 10f).toInt()
+        val scrollTop = dpToPx(if (isCompactHeight) 8f else 12f).toInt()
+        val scrollBottom = dpToPx(24f).toInt() + if (isCompactHeight) lastInsetsBars.bottom else 0
+
+        bsHeader.setPadding(
+            bsHeader.paddingLeft,
+            headerTop + lastInsetsBars.top,
+            headerBaseRight + lastInsetsBars.right,
+            headerBottom
+        )
+        bsSectionNavScroll.setPadding(
+            bsSectionNavScroll.paddingLeft,
+            navTop,
+            bsSectionNavScroll.paddingRight,
+            bsSectionNavScroll.paddingBottom
+        )
+        bsScrollView.setPadding(
+            bsScrollView.paddingLeft,
+            scrollTop,
+            scrollBaseRight + lastInsetsBars.right,
+            scrollBottom
+        )
+        bsButtonsContainer.setPadding(
+            buttonsBaseHoriz,
+            buttonsBaseVert,
+            buttonsBaseHoriz + lastInsetsBars.right,
+            buttonsBaseVert + lastInsetsBars.bottom
+        )
+    }
+
+    private fun setupSectionNavigation() {
+        bsSectionNavScroll.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> v.parent?.requestDisallowInterceptTouchEvent(true)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.parent?.requestDisallowInterceptTouchEvent(false)
+            }
+            false
+        }
+
+        bsSectionNavChipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
+            if (isUpdatingUIFromSettings || checkedIds.isEmpty()) return@setOnCheckedStateChangeListener
+            val targetAnchor = when (checkedIds.first()) {
+                R.id.chip_nav_style -> bsSectionStyleAnchor
+                R.id.chip_nav_appearance -> bsSectionAppearanceAnchor
+                R.id.chip_nav_positioning -> bsSectionPositioningAnchor
+                R.id.chip_nav_formats -> bsSectionFormatsAnchor
+                else -> null
+            } ?: return@setOnCheckedStateChangeListener
+
+            val targetY = (targetAnchor.top - dpToPx(4f).toInt()).coerceAtLeast(0)
+            isProgrammaticScroll = true
+            if (MotionUtils.areAnimatorsEnabled()) {
+                bsScrollView.smoothScrollTo(0, targetY)
+                bsScrollView.postDelayed({ isProgrammaticScroll = false }, 350L)
+            } else {
+                bsScrollView.scrollTo(0, targetY)
+                isProgrammaticScroll = false
+            }
+        }
+
+        bsScrollView.setOnScrollChangeListener(NestedScrollView.OnScrollChangeListener { _, _, scrollY, _, _ ->
+            bsHeaderDivider.visibility = if (scrollY > 0) View.VISIBLE else View.INVISIBLE
+            if (isProgrammaticScroll || isUpdatingUIFromSettings) return@OnScrollChangeListener
+
+            val anchors = listOf(
+                bsChipStyle to bsSectionStyleAnchor,
+                bsChipAppearance to bsSectionAppearanceAnchor,
+                bsChipPositioning to bsSectionPositioningAnchor,
+                bsChipFormats to bsSectionFormatsAnchor
+            ).filter { (chip, _) -> chip.visibility == View.VISIBLE }
+
+            if (anchors.isEmpty()) return@OnScrollChangeListener
+            val threshold = scrollY + dpToPx(24f).toInt()
+            val activeChip = anchors.lastOrNull { (_, anchor) -> anchor.top <= threshold }?.first
+                ?: anchors.first().first
+
+            if (bsSectionNavChipGroup.checkedChipId != activeChip.id) {
+                isUpdatingUIFromSettings = true
+                try {
+                    bsSectionNavChipGroup.check(activeChip.id)
+                } finally {
+                    isUpdatingUIFromSettings = false
+                }
+            }
+        })
+    }
+
     fun showForView(viewToCustomize: View) {
         dockView?.animate()?.cancel()
+        updateAdaptiveSheetWidth()
+        updateAdaptiveLayoutMode()
         focusedView = viewToCustomize
         isEditingBackground = false
-        bsColorModeGroup.check(R.id.btn_sheet_color_mode_text)
+        editSnapshot = captureEditSnapshot()
+
+        isUpdatingUIFromSettings = true
+        try {
+            bsColorModeGroup.check(R.id.btn_sheet_color_mode_text)
+        } finally {
+            isUpdatingUIFromSettings = false
+        }
 
         highlightFocusedView(true)
         configureVisibilityForView(viewToCustomize)
@@ -404,48 +602,66 @@ class CustomizationSheetManager(
     }
 
     private fun updateVariationVisibility() {
-        if (focusedView == null) return
+        val view = focusedView ?: return
         dynamicAxesContainer.removeAllViews()
-        val axes = try { fontManager.getFontAxesDetails(focusedView!!) } catch (e: Exception) { emptyList<FontAxis>() }
+        val axes = try { fontManager.getFontAxesDetails(view) } catch (e: Exception) { emptyList<FontAxis>() }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && axes.isNotEmpty()) {
+            bsVarCard.visibility = View.VISIBLE
             bsVarTitle.visibility = View.VISIBLE
             dynamicAxesContainer.visibility = View.VISIBLE
             axes.forEach { axis ->
-                val currentValue = try { fontManager.getCurrentAxisValue(focusedView!!, axis.tag) } catch (e: Exception) { axis.defaultValue }
+                val currentValue = try { fontManager.getCurrentAxisValue(view, axis.tag) } catch (e: Exception) { axis.defaultValue }
                 val sliderView = createDynamicSlider(axis, currentValue ?: axis.defaultValue)
                 dynamicAxesContainer.addView(sliderView)
             }
         } else {
-            bsVarTitle.visibility = View.GONE
-            dynamicAxesContainer.visibility = View.GONE
+            bsVarCard.visibility = View.GONE
         }
+        applyGroupedCardShapes(appearanceGroupCards)
     }
 
     private fun createDynamicSlider(axis: FontAxis, initialValue: Float): View {
         val context = sideSheetView.context
+        val palette = UiMonetThemeManager.getPalette(context)
+
         val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            setPadding(0, dpToPx(6f).toInt(), 0, dpToPx(4f).toInt())
+        }
+
+        val headerRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            setPadding(0, 16, 0, 16)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
             gravity = Gravity.CENTER_VERTICAL
         }
 
         val nameText = TextView(context).apply {
             text = getAxisDisplayName(axis.tag)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f)
+            setTextColor(palette.onSurface)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
         val valueText = TextView(context).apply {
-            text = String.format("%.1f", initialValue)
+            text = String.format(Locale.getDefault(), "%.1f", initialValue)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(palette.onSurfaceVariant)
             gravity = Gravity.END
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f)
         }
 
         val slider = Slider(context).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
             val min = axis.minValue
             val max = axis.maxValue
             if (max > min) {
@@ -458,7 +674,7 @@ class CustomizationSheetManager(
 
             addOnChangeListener { _, sliderValue, fromUser ->
                 if (fromUser && focusedView != null) {
-                    valueText.text = String.format("%.1f", sliderValue)
+                    valueText.text = String.format(Locale.getDefault(), "%.1f", sliderValue)
                     fontManager.setVariationAxis(focusedView!!, axis.tag, sliderValue)
                     applyRealTimeFocusUpdate(false)
                 }
@@ -466,12 +682,51 @@ class CustomizationSheetManager(
         }
 
         preventSheetDragForSlider(slider)
-        container.addView(nameText); container.addView(slider); container.addView(valueText)
-        val palette = UiMonetThemeManager.getPalette(context)
-        nameText.setTextColor(palette.onSurfaceVariant)
-        valueText.setTextColor(palette.primary)
+        headerRow.addView(nameText)
+        headerRow.addView(valueText)
+        container.addView(headerRow)
+        container.addView(slider)
         UiMonetThemeManager.applyLiveToViewHierarchy(slider, palette)
         return container
+    }
+
+    private fun applyGroupedCardShapes(cards: List<MaterialCardView>, lastBottomMarginDp: Float = 16f) {
+        val positions = computeCardGroupPositions(cards.map { it.visibility == View.VISIBLE })
+        val largePx = dpToPx(24f)
+        val smallPx = dpToPx(4f)
+        val innerMarginPx = dpToPx(4f).toInt()
+        val lastMarginPx = dpToPx(lastBottomMarginDp).toInt()
+
+        cards.forEachIndexed { index, card ->
+            val pos = positions[index] ?: return@forEachIndexed
+            val (topPx, bottomPx, marginBottom) = when (pos) {
+                CardGroupPosition.SINGLE -> Triple(largePx, largePx, lastMarginPx)
+                CardGroupPosition.TOP -> Triple(largePx, smallPx, innerMarginPx)
+                CardGroupPosition.MIDDLE -> Triple(smallPx, smallPx, innerMarginPx)
+                CardGroupPosition.BOTTOM -> Triple(smallPx, largePx, lastMarginPx)
+            }
+            card.shapeAppearanceModel = card.shapeAppearanceModel.toBuilder()
+                .setTopLeftCornerSize(topPx)
+                .setTopRightCornerSize(topPx)
+                .setBottomLeftCornerSize(bottomPx)
+                .setBottomRightCornerSize(bottomPx)
+                .build()
+            (card.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                if (lp.bottomMargin != marginBottom) {
+                    lp.bottomMargin = marginBottom
+                    card.layoutParams = lp
+                }
+            }
+        }
+    }
+
+    private fun supportsLayoutControls(view: View): Boolean {
+        val features = widgetManager?.getControllerForView(view)?.definition?.supportedFeatures
+        return if (features != null) {
+            features.contains(WidgetFeature.HORIZONTAL_ALIGNMENT) || features.contains(WidgetFeature.VERTICAL_ALIGNMENT)
+        } else {
+            view.id == R.id.time_text || view.id == R.id.date_text || view.id == R.id.lastfm_layout || view.id == R.id.weather_layout
+        }
     }
 
     private fun getAxisDisplayName(tag: String): String {
@@ -535,26 +790,41 @@ class CustomizationSheetManager(
                 }
             )
 
-        bsClockStyleCard.visibility = if (features?.contains(WidgetFeature.CLOCK_STYLE) ?: isTime) View.VISIBLE else View.GONE
+        val isClockStyleVisible = features?.contains(WidgetFeature.CLOCK_STYLE) ?: isTime
+        val isDateStyleVisible = features?.contains(WidgetFeature.DATE_STYLE) ?: isDate
+        val isMediaStyleVisible = features?.contains(WidgetFeature.MEDIA_STYLE) ?: isLastFm
+        val isLyricsStyleVisible = features?.contains(WidgetFeature.LYRICS_STYLE) == true || view.id == R.id.lyrics_layout
+        val isMediaIconVisible = features?.contains(WidgetFeature.MEDIA_ICON) ?: isLastFm
+        val isChipStackVisible = features?.contains(WidgetFeature.CHIP_STACK_OVERFLOW) ?: isSmartChip
+
+        bsClockStyleCard.visibility = if (isClockStyleVisible) View.VISIBLE else View.GONE
         updateClockAnimationsVisibility(fontManager.getClockStyle())
-        bsDateStyleCard.visibility = if (features?.contains(WidgetFeature.DATE_STYLE) ?: isDate) View.VISIBLE else View.GONE
-        bsMediaStyleCard.visibility = if (features?.contains(WidgetFeature.MEDIA_STYLE) ?: isLastFm) View.VISIBLE else View.GONE
-        bsLyricsStyleCard.visibility = if (features?.contains(WidgetFeature.LYRICS_STYLE) == true || view.id == R.id.lyrics_layout) View.VISIBLE else View.GONE
+        bsDateStyleCard.visibility = if (isDateStyleVisible) View.VISIBLE else View.GONE
+        bsMediaStyleCard.visibility = if (isMediaStyleVisible) View.VISIBLE else View.GONE
+        bsLyricsStyleCard.visibility = if (isLyricsStyleVisible) View.VISIBLE else View.GONE
+        sideSheetView.findViewById<View>(R.id.card_show_media_icon)?.visibility = if (isMediaIconVisible) View.VISIBLE else View.GONE
+        bsChipStackOverflowCard.visibility = if (isChipStackVisible) View.VISIBLE else View.GONE
+
+        val hasStyleSection = isClockStyleVisible || isDateStyleVisible || isMediaStyleVisible || isLyricsStyleVisible || isMediaIconVisible || isChipStackVisible
+        bsSectionStyleAnchor.visibility = if (hasStyleSection) View.VISIBLE else View.GONE
+
         bsTimeFormatGroup.visibility = if (isTime) View.VISIBLE else View.GONE
         bsTimeFormatLabel.visibility = if (isTime) View.VISIBLE else View.GONE
-        bsTimeCustomInputLayout.visibility = if (isTime && bsTimeFormatGroup.checkedRadioButtonId == R.id.time_custom_radio) View.VISIBLE else View.GONE
-        bsShowAMPMSwitch.visibility = if (isTime && bsTimeFormatGroup.checkedRadioButtonId != R.id.time_custom_radio) View.VISIBLE else View.GONE
+        val isCustomTime = bsTimeFormatGroup.checkedButtonId == R.id.time_custom_button
+        bsTimeCustomInputLayout.visibility = if (isTime && isCustomTime) View.VISIBLE else View.GONE
+        bsShowAMPMSwitch.visibility = if (isTime && !isCustomTime) View.VISIBLE else View.GONE
 
         val currentStyle = fontManager.getDateStyle()
         val showDateFormat = isDate && (currentStyle == DateStyle.STANDARD || currentStyle == DateStyle.TWO_LINE || currentStyle == DateStyle.CHIP_PILL)
         bsDateFormatGroup.visibility = if (showDateFormat) View.VISIBLE else View.GONE
         bsDateFormatLabel.visibility = if (showDateFormat) View.VISIBLE else View.GONE
-        sideSheetView.findViewById<View>(R.id.card_date_format)?.visibility = if (showDateFormat) View.VISIBLE else View.GONE
+        bsDateFormatCard.visibility = if (showDateFormat) View.VISIBLE else View.GONE
         bsDateCustomInputLayout.visibility = if (showDateFormat && bsDateFormatGroup.checkedRadioButtonId == R.id.date_custom_radio) View.VISIBLE else View.GONE
 
         val positioningVisibility = if (showLayoutControls) View.VISIBLE else View.GONE
+        bsSectionPositioningAnchor.visibility = positioningVisibility
         sideSheetView.findViewById<View>(R.id.block_positioning_title)?.visibility = positioningVisibility
-        listOf(R.id.card_alignment, R.id.card_vertical_alignment, R.id.card_gravity, R.id.card_widget_order).forEach { cardId ->
+        listOf(R.id.card_alignment, R.id.card_vertical_alignment, R.id.card_gravity, R.id.card_widget_order, R.id.card_free_mode).forEach { cardId ->
             sideSheetView.findViewById<View>(cardId)?.let { card ->
                 card.visibility = positioningVisibility
                 if (positioningVisibility == View.GONE) {
@@ -562,21 +832,131 @@ class CustomizationSheetManager(
                 }
             }
         }
+        if (!showLayoutControls) {
+            sideSheetView.findViewById<View>(R.id.card_grid_snap)?.visibility = View.GONE
+            sideSheetView.findViewById<View>(R.id.card_ignore_collision)?.visibility = View.GONE
+        }
 
-        sideSheetView.findViewById<View>(R.id.block_additional_title)?.visibility = if (showLayoutControls) View.VISIBLE else View.GONE
-        sideSheetView.findViewById<View>(R.id.card_free_mode)?.visibility = if (showLayoutControls) View.VISIBLE else View.GONE
-        sideSheetView.findViewById<View>(R.id.card_grid_snap)?.visibility = if (showLayoutControls) View.VISIBLE else View.GONE
-        sideSheetView.findViewById<View>(R.id.card_ignore_collision)?.visibility = if (showLayoutControls) View.VISIBLE else View.GONE
-
-        // Last.fm / Media Specific
-        sideSheetView.findViewById<View>(R.id.card_show_media_icon)?.visibility = if (features?.contains(WidgetFeature.MEDIA_ICON) ?: isLastFm) View.VISIBLE else View.GONE
-        bsChipStackOverflowCard.visibility = if (features?.contains(WidgetFeature.CHIP_STACK_OVERFLOW) ?: isSmartChip) View.VISIBLE else View.GONE
         bsMaxWidthContainer.visibility = if (features?.contains(WidgetFeature.MAX_WIDTH) ?: isLastFm) View.VISIBLE else View.GONE
-        bsBlockFormatsTitle.visibility = if (isTime || showDateFormat) View.VISIBLE else View.GONE
-        bsDateFormatCard.visibility = if (showDateFormat) View.VISIBLE else View.GONE
+        val hasFormatsSection = isTime || showDateFormat
+        bsSectionFormatsAnchor.visibility = if (hasFormatsSection) View.VISIBLE else View.GONE
+        bsBlockFormatsTitle.visibility = if (hasFormatsSection) View.VISIBLE else View.GONE
         bsTimeFormatCard.visibility = if (isTime) View.VISIBLE else View.GONE
         bsColorModeGroup.visibility = if (features?.contains(WidgetFeature.BACKGROUND_COLOR) ?: (isSmartChip || isLastFm)) View.VISIBLE else View.GONE
         bsRemoveWidgetCard.visibility = View.VISIBLE
+
+        updateSectionNavVisibility(hasStyleSection, showLayoutControls, hasFormatsSection)
+        applyGroupedCardShapes(appearanceGroupCards)
+        if (showLayoutControls) {
+            applyGroupedCardShapes(positioningGroupCards)
+        }
+    }
+
+    private fun updateSectionNavVisibility(
+        hasStyleSection: Boolean,
+        hasPositioningSection: Boolean,
+        hasFormatsSection: Boolean
+    ) {
+        bsChipStyle.visibility = if (hasStyleSection) View.VISIBLE else View.GONE
+        bsChipAppearance.visibility = View.VISIBLE
+        bsChipPositioning.visibility = if (hasPositioningSection) View.VISIBLE else View.GONE
+        bsChipFormats.visibility = if (hasFormatsSection) View.VISIBLE else View.GONE
+
+        val visibleChips = listOf(bsChipStyle, bsChipAppearance, bsChipPositioning, bsChipFormats)
+            .filter { it.visibility == View.VISIBLE }
+        bsSectionNavScroll.visibility = if (visibleChips.size > 1) View.VISIBLE else View.GONE
+
+        isUpdatingUIFromSettings = true
+        try {
+            visibleChips.firstOrNull()?.let { firstChip ->
+                bsSectionNavChipGroup.check(firstChip.id)
+            }
+        } finally {
+            isUpdatingUIFromSettings = false
+        }
+        bsScrollView.scrollTo(0, 0)
+        bsHeaderDivider.visibility = View.INVISIBLE
+    }
+
+    private fun updateTransparencyPreviewColor(view: View) {
+        val settings = fontManager.getSettings(view) ?: return
+        val resolvedColor = if (settings.useDynamicColor) {
+            fontManager.getColorfromRole(settings.dynamicColorRole)
+        } else {
+            settings.color
+        }
+        bsTransparencyPreview.setBackgroundColor(resolvedColor)
+    }
+
+    private fun updateDateFormatPreviews() {
+        val now = clockManager.getCurrentTime()
+        val formats = listOf(
+            bsDateFormat1Radio to "MMM dd",
+            bsDateFormat2Radio to "EEE, MMM dd",
+            bsDateFormat3Radio to "EEEE, MMMM dd, yyyy"
+        )
+        formats.forEach { (radio, pattern) ->
+            val preview = try {
+                SimpleDateFormat(pattern, Locale.getDefault()).format(now)
+            } catch (_: Exception) {
+                pattern
+            }
+            radio.text = "$preview · $pattern"
+        }
+    }
+
+    private fun captureEditSnapshot(): CustomizationEditSnapshot {
+        val prefs = fontManager.appearancePreferences
+        return CustomizationEditSnapshot(
+            appearancePrefs = clonePreferencesMap(prefs.all),
+            positionPrefs = clonePreferencesMap(widgetMover.positionPreferences.all),
+            clockDigitAnimations = prefs.getBoolean("clock_digit_animations", false),
+            clockDigitAnimationStyle = prefs.getString("clock_digit_animation_style", null),
+            gridSnapEnabled = widgetMover.isGridSnapEnabled(),
+            collisionCheckEnabled = widgetMover.isCollisionCheckEnabled()
+        )
+    }
+
+    private fun restoreEditSnapshot() {
+        val snapshot = editSnapshot ?: return
+        val view = focusedView
+
+        restorePreferencesSnapshot(fontManager.appearancePreferences, snapshot.appearancePrefs)
+        restorePreferencesSnapshot(widgetMover.positionPreferences, snapshot.positionPrefs)
+
+        fontManager.loadFont()
+        fontManager.applyNightShiftTransition(clockManager.getCurrentTime(), dayTimeGetter, true)
+
+        clockManager.updateTimeText()
+        clockManager.updateDateText()
+
+        if (view != null) {
+            (view as? ClockTextView)?.let { clockView ->
+                clockView.digitAnimationsEnabled = snapshot.clockDigitAnimations
+                clockView.digitAnimation = ClockDigitAnimation.fromId(snapshot.clockDigitAnimationStyle)
+            }
+            (widgetManager?.getControllerForView(view) as? DateDesktopWidget)?.updateDate(clockManager.getCurrentTime())
+            (widgetManager?.getControllerForView(view) as? MediaDesktopWidget)?.updateMediaStyle(fontManager.getMediaStyle())
+            (widgetManager?.getControllerForView(view) as? LyricsDesktopWidget)?.updateLyricsStyle(fontManager.getLyricsStyle())
+            widgetMover.setTextGravity(view, widgetMover.getInternalGravity(view))
+        }
+
+        widgetMover.setGridSnapEnabled(snapshot.gridSnapEnabled)
+        widgetMover.setCollisionCheckEnabled(snapshot.collisionCheckEnabled)
+        widgetMover.restoreOrderAndPositions()
+        editSnapshot = null
+    }
+
+    private fun updateFreeModeCardsVisibility(view: View, isEnabled: Boolean) {
+        if (!supportsLayoutControls(view)) return
+        sideSheetView.findViewById<View>(R.id.card_grid_snap)?.visibility = if (isEnabled) View.VISIBLE else View.GONE
+        sideSheetView.findViewById<View>(R.id.card_ignore_collision)?.visibility = if (isEnabled) View.VISIBLE else View.GONE
+
+        applyGroupedCardShapes(positioningGroupCards)
+
+        setCardEnabled(sideSheetView.findViewById(R.id.card_alignment), !isEnabled)
+        setCardEnabled(sideSheetView.findViewById(R.id.card_vertical_alignment), !isEnabled)
+        setCardEnabled(sideSheetView.findViewById(R.id.card_widget_order), !isEnabled)
     }
 
     private fun loadSettingsForView(view: View) {
@@ -586,172 +966,122 @@ class CustomizationSheetManager(
         val maxvalue = (metrics.widthPixels / metrics.density * 0.3f)
         val safeMax = (maxvalue - sizeOffset).coerceAtLeast(1f)
 
-        bsSizeSeekBar.apply {
-            valueFrom = 0f; valueTo = safeMax
-            value = (settings.size - sizeOffset).coerceIn(0f, safeMax)
-        }
-        bsSizeValue.text = sideSheetView.context.getString(R.string.size_value_format, settings.size.toInt())
-
-        bsMaxWidthSeekBar.apply {
-            valueFrom = 0f; valueTo = 100f
-            value = settings.maxWidthPercent.toFloat().coerceIn(0f, 100f)
-        }
-        bsMaxWidthValue.text = "${settings.maxWidthPercent}%"
-
-        bsTransparencySeekBar.apply {
-            valueFrom = 0f; valueTo = 100f
-            value = (settings.alpha * 100).coerceIn(0f, 100f)
-        }
-        bsTransparencyPreview.alpha = settings.alpha
-
-        (bsFontRecyclerView.adapter as? FontAdapter)?.apply {
-            selectedPosition = settings.fontIndex
-            notifyDataSetChanged()
-            if (settings.fontIndex != -1 && settings.fontIndex < itemCount) {
-                bsFontRecyclerView.scrollToPosition(settings.fontIndex)
-            }
-        }
-
-        updateVariationVisibility()
-        bsColorRecyclerView.adapter = createColorAdapter(view)
-
-        // Загрузка формата времени
-        if (view.id == R.id.time_text) {
-            clockStyleAdapter?.setSelectedStyle(fontManager.getClockStyle())
-            val timePattern = fontManager.getTimeFormatPattern()
-            bsTimeFormatGroup.setOnCheckedChangeListener(null)
-            when (timePattern) {
-                "HH:mm" -> {
-                    bsTimeFormatGroup.check(R.id.time_24_radio)
-                    bsShowAMPMSwitch.isChecked = false
-                }
-                "hh:mm a", "hh:mm" -> {
-                    bsTimeFormatGroup.check(R.id.time_12_radio)
-                    bsShowAMPMSwitch.isChecked = timePattern.contains("a")
-                }
-                else -> {
-                    bsTimeFormatGroup.check(R.id.time_custom_radio)
-                    bsTimeCustomEditText.setText(timePattern)
-                }
-            }
-            setupSwitchesAndToggles() // Перепривязываем листенеры
-        }
-
-        // Загрузка формата даты
-        if (view.id == R.id.date_text) {
-            dateStyleAdapter?.setSelectedStyle(fontManager.getDateStyle())
-            val datePattern = fontManager.getDateFormatPattern()
-            bsDateFormatGroup.setOnCheckedChangeListener(null)
-            when (datePattern) {
-                "MMM dd" -> bsDateFormatGroup.check(R.id.date_format_1)
-                "EEE, MMM dd" -> bsDateFormatGroup.check(R.id.date_format_2)
-                "EEEE, MMMM dd, yyyy" -> bsDateFormatGroup.check(R.id.date_format_3)
-                else -> {
-                    bsDateFormatGroup.check(R.id.date_custom_radio)
-                    bsDateCustomEditText.setText(datePattern)
-                }
-            }
-            setupSwitchesAndToggles() // Перепривязываем листенеры
-        }
-
-        // Загрузка стиля Now Playing
-        if (view.id == R.id.lastfm_layout) {
-            mediaStyleAdapter?.setSelectedStyle(fontManager.getMediaStyle())
-        }
-        if (view.id == R.id.lyrics_layout) {
-            lyricsStyleAdapter?.setSelectedStyle(fontManager.getLyricsStyle())
-        }
-
-        bsNightShiftSwitch.setOnCheckedChangeListener(null)
-        bsNightShiftSwitch.isChecked = fontManager.isNightShiftEnabledForView(view)
-        bsNightShiftSwitch.setOnCheckedChangeListener { _, isChecked ->
-            fontManager.setNightShiftEnabledForView(view, isChecked)
-            fontManager.applyNightShiftTransition(clockManager.getCurrentTime(), dayTimeGetter, true)
-        }
-
-        bsFreeModeSwitch.setOnCheckedChangeListener(null)
-        val isFreeMode = widgetMover.isFreeMovementEnabled(view)
-        bsFreeModeSwitch.isChecked = isFreeMode
-
-        val updateAdditionalCardsVisibility = { isEnabled: Boolean ->
-            val showLayoutControls = view.id == R.id.time_text || view.id == R.id.date_text || view.id == R.id.lastfm_layout
-            if (showLayoutControls) {
-                sideSheetView.findViewById<View>(R.id.card_grid_snap)?.visibility = if (isEnabled) View.VISIBLE else View.GONE
-                sideSheetView.findViewById<View>(R.id.card_ignore_collision)?.visibility = if (isEnabled) View.VISIBLE else View.GONE
-
-                val freeModeCard = sideSheetView.findViewById<com.google.android.material.card.MaterialCardView>(R.id.card_free_mode)
-                freeModeCard?.let { card ->
-                    val radiusBottom = if (isEnabled) 4f else 24f
-                    val pxBottom = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, radiusBottom, sideSheetView.resources.displayMetrics)
-                    card.shapeAppearanceModel = card.shapeAppearanceModel.toBuilder()
-                        .setBottomLeftCornerSize(pxBottom)
-                        .setBottomRightCornerSize(pxBottom)
-                        .build()
-                }
-
-                val cardAlignment = sideSheetView.findViewById<View>(R.id.card_alignment)
-                val cardVerticalAlignment = sideSheetView.findViewById<View>(R.id.card_vertical_alignment)
-                val cardWidgetOrder = sideSheetView.findViewById<View>(R.id.card_widget_order)
-
-                setCardEnabled(cardAlignment, !isEnabled)
-                setCardEnabled(cardVerticalAlignment, !isEnabled)
-                setCardEnabled(cardWidgetOrder, !isEnabled)
-            }
-        }
-
-        updateAdditionalCardsVisibility(isFreeMode)
-
-        bsFreeModeSwitch.setOnCheckedChangeListener { _, isChecked ->
-            widgetMover.setFreeMovementEnabled(view, isChecked)
-            updateAdditionalCardsVisibility(isChecked)
-        }
-
-        bsGridSnapSwitch.isChecked = widgetMover.isGridSnapEnabled()
-        bsIgnoreCollisionSwitch.isChecked = widgetMover.isCollisionCheckEnabled()
-
-        val prefs = fontManager.appearancePreferences
-        bsClockAnimationsSwitch.setOnCheckedChangeListener(null)
-        bsClockAnimationsSwitch.isChecked = prefs.getBoolean("clock_digit_animations", false)
-        bsClockAnimationsSwitch.setOnCheckedChangeListener { _, checked ->
-            prefs.edit().putBoolean("clock_digit_animations", checked).apply()
-            updateClockAnimationsVisibility(fontManager.getClockStyle())
-            (focusedView as? com.nxd1frnt.clockdesk2.ui.view.ClockTextView)?.digitAnimationsEnabled = checked
-        }
-
-        bsClockAnimationStyleGroup.setOnCheckedChangeListener(null)
-        val animation = ClockDigitAnimation.fromId(prefs.getString("clock_digit_animation_style", null))
-        bsClockAnimationStyleGroup.check(when (animation) {
-            ClockDigitAnimation.SLIDE -> R.id.clock_animation_slide
-            ClockDigitAnimation.FADE -> R.id.clock_animation_fade
-            ClockDigitAnimation.FLIP -> R.id.clock_animation_flip
-        })
-        bsClockAnimationStyleGroup.setOnCheckedChangeListener { _, checkedId ->
-            val selected = when (checkedId) {
-                R.id.clock_animation_fade -> ClockDigitAnimation.FADE
-                R.id.clock_animation_flip -> ClockDigitAnimation.FLIP
-                else -> ClockDigitAnimation.SLIDE
-            }
-            prefs.edit().putString("clock_digit_animation_style", selected.id).apply()
-            (focusedView as? com.nxd1frnt.clockdesk2.ui.view.ClockTextView)?.digitAnimation = selected
-        }
-        updateClockAnimationsVisibility(fontManager.getClockStyle())
-        bsShowMediaIconSwitch.setOnCheckedChangeListener(null)
-        bsShowMediaIconSwitch.isChecked = prefs.getBoolean("show_media_icon", true)
-        bsShowMediaIconSwitch.setOnCheckedChangeListener { _, isChecked ->
-            prefs.edit().putBoolean("show_media_icon", isChecked).apply()
-        }
-
-        bsChipStackOverflowSwitch.setOnCheckedChangeListener(null)
-        bsChipStackOverflowSwitch.isChecked = prefs.getBoolean("smart_chips_stack_overflow", false)
-        bsChipStackOverflowSwitch.setOnCheckedChangeListener { _, isChecked ->
-            prefs.edit().putBoolean("smart_chips_stack_overflow", isChecked).apply()
-        }
-        bsChipStackOverflowCard.setOnClickListener {
-            bsChipStackOverflowSwitch.toggle()
-        }
-
         isUpdatingUIFromSettings = true
         try {
+            bsSizeSeekBar.apply {
+                valueFrom = 0f; valueTo = safeMax
+                value = (settings.size - sizeOffset).coerceIn(0f, safeMax)
+            }
+            bsSizeValue.text = sideSheetView.context.getString(R.string.size_value_format, settings.size.toInt())
+
+            bsMaxWidthSeekBar.apply {
+                valueFrom = 0f; valueTo = 100f
+                value = settings.maxWidthPercent.toFloat().coerceIn(0f, 100f)
+            }
+            bsMaxWidthValue.text = "${settings.maxWidthPercent}%"
+
+            val alphaPercent = (settings.alpha * 100).toInt().coerceIn(0, 100)
+            bsTransparencySeekBar.apply {
+                valueFrom = 0f; valueTo = 100f
+                value = alphaPercent.toFloat()
+            }
+            bsTransparencyValue.text = "$alphaPercent%"
+            bsTransparencyPreview.alpha = settings.alpha
+            updateTransparencyPreviewColor(view)
+
+            (bsFontRecyclerView.adapter as? FontAdapter)?.apply {
+                selectedPosition = settings.fontIndex
+                notifyDataSetChanged()
+                if (settings.fontIndex != -1 && settings.fontIndex < itemCount) {
+                    bsFontRecyclerView.scrollToPosition(settings.fontIndex)
+                }
+            }
+
+            updateVariationVisibility()
+            bsColorRecyclerView.adapter = createColorAdapter(view)
+
+            if (view.id == R.id.time_text) {
+                clockStyleAdapter?.setSelectedStyle(fontManager.getClockStyle())
+                val timePattern = fontManager.getTimeFormatPattern()
+                when (timePattern) {
+                    "HH:mm" -> {
+                        bsTimeFormatGroup.check(R.id.time_24_button)
+                        bsShowAMPMSwitch.isChecked = false
+                        bsShowAMPMSwitch.isEnabled = false
+                        bsShowAMPMSwitch.visibility = View.VISIBLE
+                        bsTimeCustomInputLayout.visibility = View.GONE
+                    }
+                    "hh:mm a", "hh:mm" -> {
+                        bsTimeFormatGroup.check(R.id.time_12_button)
+                        bsShowAMPMSwitch.isChecked = timePattern.contains("a")
+                        bsShowAMPMSwitch.isEnabled = true
+                        bsShowAMPMSwitch.visibility = View.VISIBLE
+                        bsTimeCustomInputLayout.visibility = View.GONE
+                    }
+                    else -> {
+                        bsTimeFormatGroup.check(R.id.time_custom_button)
+                        bsTimeCustomEditText.setText(timePattern)
+                        bsTimeCustomInputLayout.visibility = View.VISIBLE
+                        bsShowAMPMSwitch.visibility = View.GONE
+                    }
+                }
+            }
+
+            if (view.id == R.id.date_text) {
+                dateStyleAdapter?.setSelectedStyle(fontManager.getDateStyle())
+                updateDateFormatPreviews()
+                val datePattern = fontManager.getDateFormatPattern()
+                when (datePattern) {
+                    "MMM dd" -> {
+                        bsDateFormatGroup.check(R.id.date_format_1)
+                        bsDateCustomInputLayout.visibility = View.GONE
+                    }
+                    "EEE, MMM dd" -> {
+                        bsDateFormatGroup.check(R.id.date_format_2)
+                        bsDateCustomInputLayout.visibility = View.GONE
+                    }
+                    "EEEE, MMMM dd, yyyy" -> {
+                        bsDateFormatGroup.check(R.id.date_format_3)
+                        bsDateCustomInputLayout.visibility = View.GONE
+                    }
+                    else -> {
+                        bsDateFormatGroup.check(R.id.date_custom_radio)
+                        bsDateCustomEditText.setText(datePattern)
+                        bsDateCustomInputLayout.visibility = View.VISIBLE
+                    }
+                }
+            }
+
+            if (view.id == R.id.lastfm_layout) {
+                mediaStyleAdapter?.setSelectedStyle(fontManager.getMediaStyle())
+            }
+            if (view.id == R.id.lyrics_layout) {
+                lyricsStyleAdapter?.setSelectedStyle(fontManager.getLyricsStyle())
+            }
+
+            bsNightShiftSwitch.isChecked = fontManager.isNightShiftEnabledForView(view)
+
+            val isFreeMode = widgetMover.isFreeMovementEnabled(view)
+            bsFreeModeSwitch.isChecked = isFreeMode
+            updateFreeModeCardsVisibility(view, isFreeMode)
+
+            bsGridSnapSwitch.isChecked = widgetMover.isGridSnapEnabled()
+            bsIgnoreCollisionSwitch.isChecked = widgetMover.isCollisionCheckEnabled()
+
+            val prefs = fontManager.appearancePreferences
+            bsClockAnimationsSwitch.isChecked = prefs.getBoolean("clock_digit_animations", false)
+
+            val animation = ClockDigitAnimation.fromId(prefs.getString("clock_digit_animation_style", null))
+            bsClockAnimationStyleGroup.check(when (animation) {
+                ClockDigitAnimation.SLIDE -> R.id.clock_animation_slide
+                ClockDigitAnimation.FADE -> R.id.clock_animation_fade
+                ClockDigitAnimation.FLIP -> R.id.clock_animation_flip
+            })
+            updateClockAnimationsVisibility(fontManager.getClockStyle())
+
+            bsShowMediaIconSwitch.isChecked = prefs.getBoolean("show_media_icon", true)
+            bsChipStackOverflowSwitch.isChecked = prefs.getBoolean("smart_chips_stack_overflow", false)
+
             val savedGravity = widgetMover.getInternalGravity(view)
             bsTextGravityGroup.check(when (savedGravity) {
                 widgetMover.GRAVITY_START -> R.id.gravity_left_button
@@ -800,7 +1130,9 @@ class CustomizationSheetManager(
 
         bsTransparencySeekBar.addOnChangeListener { _, value, fromUser ->
             if (!fromUser || focusedView == null) return@addOnChangeListener
-            val alpha = value / 100f
+            val percent = value.toInt().coerceIn(0, 100)
+            val alpha = percent / 100f
+            bsTransparencyValue.text = "$percent%"
             bsTransparencyPreview.alpha = alpha
             fontManager.setFontAlpha(focusedView!!, alpha)
         }
@@ -832,14 +1164,65 @@ class CustomizationSheetManager(
 
     private fun setupSwitchesAndToggles() {
         bsColorModeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isChecked) {
-                isEditingBackground = (checkedId == R.id.btn_sheet_color_mode_bg)
-                focusedView?.let { bsColorRecyclerView.adapter = createColorAdapter(it) }
-            }
+            if (isUpdatingUIFromSettings || !isChecked) return@addOnButtonCheckedListener
+            isEditingBackground = (checkedId == R.id.btn_sheet_color_mode_bg)
+            focusedView?.let { bsColorRecyclerView.adapter = createColorAdapter(it) }
         }
 
-        bsGridSnapSwitch.setOnCheckedChangeListener { _, isChecked -> widgetMover.setGridSnapEnabled(isChecked) }
-        bsIgnoreCollisionSwitch.setOnCheckedChangeListener { _, isChecked -> widgetMover.setCollisionCheckEnabled(isChecked) }
+        bsNightShiftSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (isUpdatingUIFromSettings) return@setOnCheckedChangeListener
+            val view = focusedView ?: return@setOnCheckedChangeListener
+            fontManager.setNightShiftEnabledForView(view, isChecked)
+            fontManager.applyNightShiftTransition(clockManager.getCurrentTime(), dayTimeGetter, true)
+        }
+
+        bsFreeModeSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (isUpdatingUIFromSettings) return@setOnCheckedChangeListener
+            val view = focusedView ?: return@setOnCheckedChangeListener
+            widgetMover.setFreeMovementEnabled(view, isChecked)
+            updateFreeModeCardsVisibility(view, isChecked)
+        }
+
+        bsGridSnapSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (isUpdatingUIFromSettings) return@setOnCheckedChangeListener
+            widgetMover.setGridSnapEnabled(isChecked)
+        }
+
+        bsIgnoreCollisionSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (isUpdatingUIFromSettings) return@setOnCheckedChangeListener
+            widgetMover.setCollisionCheckEnabled(isChecked)
+        }
+
+        bsClockAnimationsSwitch.setOnCheckedChangeListener { _, checked ->
+            if (isUpdatingUIFromSettings) return@setOnCheckedChangeListener
+            fontManager.appearancePreferences.edit().putBoolean("clock_digit_animations", checked).apply()
+            updateClockAnimationsVisibility(fontManager.getClockStyle())
+            (focusedView as? ClockTextView)?.digitAnimationsEnabled = checked
+        }
+
+        bsClockAnimationStyleGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isUpdatingUIFromSettings || !isChecked) return@addOnButtonCheckedListener
+            val selected = when (checkedId) {
+                R.id.clock_animation_fade -> ClockDigitAnimation.FADE
+                R.id.clock_animation_flip -> ClockDigitAnimation.FLIP
+                else -> ClockDigitAnimation.SLIDE
+            }
+            fontManager.appearancePreferences.edit().putString("clock_digit_animation_style", selected.id).apply()
+            (focusedView as? ClockTextView)?.digitAnimation = selected
+        }
+
+        bsShowMediaIconSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (isUpdatingUIFromSettings) return@setOnCheckedChangeListener
+            fontManager.appearancePreferences.edit().putBoolean("show_media_icon", isChecked).apply()
+        }
+
+        bsChipStackOverflowSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (isUpdatingUIFromSettings) return@setOnCheckedChangeListener
+            fontManager.appearancePreferences.edit().putBoolean("smart_chips_stack_overflow", isChecked).apply()
+        }
+        bsChipStackOverflowCard.setOnClickListener {
+            bsChipStackOverflowSwitch.toggle()
+        }
 
         bsHorizontalAlignGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isUpdatingUIFromSettings || !isChecked || focusedView == null) return@addOnButtonCheckedListener
@@ -870,18 +1253,20 @@ class CustomizationSheetManager(
             applyRealTimeFocusUpdate(true)
         }
 
-        bsTimeFormatGroup.setOnCheckedChangeListener { _, checkedId ->
+        bsTimeFormatGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isUpdatingUIFromSettings || !isChecked) return@addOnButtonCheckedListener
             if (focusedView?.id == R.id.time_text) {
-                if (checkedId == R.id.time_custom_radio) {
+                if (checkedId == R.id.time_custom_button) {
                     bsTimeCustomInputLayout.visibility = View.VISIBLE
                     bsShowAMPMSwitch.visibility = View.GONE
                     val pattern = bsTimeCustomEditText.text?.toString()?.takeIf { it.isNotBlank() } ?: "HH:mm"
                     fontManager.setTimeFormatPattern(pattern)
                 } else {
                     bsTimeCustomInputLayout.visibility = View.GONE
+                    bsTimeCustomInputLayout.error = null
                     bsShowAMPMSwitch.visibility = View.VISIBLE
-                    val pattern = if (checkedId == R.id.time_24_radio) "HH:mm" else if (bsShowAMPMSwitch.isChecked) "hh:mm a" else "hh:mm"
-                    bsShowAMPMSwitch.isEnabled = (checkedId != R.id.time_24_radio)
+                    val pattern = if (checkedId == R.id.time_24_button) "HH:mm" else if (bsShowAMPMSwitch.isChecked) "hh:mm a" else "hh:mm"
+                    bsShowAMPMSwitch.isEnabled = (checkedId != R.id.time_24_button)
                     fontManager.setTimeFormatPattern(pattern)
                 }
                 clockManager.updateTimeText()
@@ -890,7 +1275,8 @@ class CustomizationSheetManager(
         }
 
         bsShowAMPMSwitch.setOnCheckedChangeListener { _, isChecked ->
-            if (focusedView?.id == R.id.time_text && bsTimeFormatGroup.checkedRadioButtonId != R.id.time_custom_radio) {
+            if (isUpdatingUIFromSettings) return@setOnCheckedChangeListener
+            if (focusedView?.id == R.id.time_text && bsTimeFormatGroup.checkedButtonId != R.id.time_custom_button) {
                 fontManager.setTimeFormatPattern(if (isChecked) "hh:mm a" else "hh:mm")
                 clockManager.updateTimeText()
                 applyRealTimeFocusUpdate(true)
@@ -901,22 +1287,24 @@ class CustomizationSheetManager(
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                if (focusedView?.id == R.id.time_text && bsTimeFormatGroup.checkedRadioButtonId == R.id.time_custom_radio) {
+                if (isUpdatingUIFromSettings) return
+                if (focusedView?.id == R.id.time_text && bsTimeFormatGroup.checkedButtonId == R.id.time_custom_button) {
                     val pattern = s?.toString()?.takeIf { it.isNotBlank() } ?: "HH:mm"
                     try {
-                        SimpleDateFormat(pattern, Locale.getDefault()) // Валидация
+                        SimpleDateFormat(pattern, Locale.getDefault())
                         bsTimeCustomInputLayout.error = null
                         fontManager.setTimeFormatPattern(pattern)
                         clockManager.updateTimeText()
                         applyRealTimeFocusUpdate(false)
                     } catch (e: Exception) {
-                        bsTimeCustomInputLayout.error = "Invalid format"
+                        bsTimeCustomInputLayout.error = sideSheetView.context.getString(R.string.invalid_format)
                     }
                 }
             }
         })
 
         bsDateFormatGroup.setOnCheckedChangeListener { _, checkedId ->
+            if (isUpdatingUIFromSettings) return@setOnCheckedChangeListener
             val view = focusedView
             if (view?.id == R.id.date_text) {
                 if (checkedId == R.id.date_custom_radio) {
@@ -943,19 +1331,20 @@ class CustomizationSheetManager(
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
+                if (isUpdatingUIFromSettings) return
                 val view = focusedView
                 if (view?.id == R.id.date_text && bsDateFormatGroup.checkedRadioButtonId == R.id.date_custom_radio) {
                     val rawPattern = s?.toString()?.takeIf { it.isNotBlank() } ?: "MMM dd"
                     val testPattern = rawPattern.replace("\\n", "\n")
                     try {
-                        SimpleDateFormat(testPattern, Locale.getDefault()) // Валидация
+                        SimpleDateFormat(testPattern, Locale.getDefault())
                         bsDateCustomInputLayout.error = null
                         fontManager.setDateFormatPattern(rawPattern)
                         clockManager.updateDateText()
                         (widgetManager?.getControllerForView(view) as? DateDesktopWidget)?.updateDate(clockManager.getCurrentTime())
                         applyRealTimeFocusUpdate(false)
                     } catch (e: Exception) {
-                        bsDateCustomInputLayout.error = "Invalid format"
+                        bsDateCustomInputLayout.error = sideSheetView.context.getString(R.string.invalid_format)
                     }
                 }
             }
@@ -967,13 +1356,25 @@ class CustomizationSheetManager(
         bsMoveDownBtn.setOnClickListener { focusedView?.let { widgetMover.moveWidgetOrder(it, false); applyRealTimeFocusUpdate(true) } }
         bsRemoveWidgetBtn.setOnClickListener {
             focusedView?.let { v ->
+                editSnapshot = null
                 onRemoveWidgetRequested?.invoke(v)
                 hide()
             }
         }
 
-        bsApplyButton.setOnClickListener { fontManager.saveSettings(); hide() }
-        bsCancelButton.setOnClickListener { fontManager.loadFont(); widgetMover.restoreOrderAndPositions(); hide() }
+        val performApply = View.OnClickListener {
+            editSnapshot = null
+            fontManager.saveSettings()
+            hide()
+        }
+        val performCancel = View.OnClickListener {
+            restoreEditSnapshot()
+            hide()
+        }
+        bsApplyButton.setOnClickListener(performApply)
+        bsHeaderApplyButton.setOnClickListener(performApply)
+        bsCancelButton.setOnClickListener(performCancel)
+        bsHeaderCancelButton.setOnClickListener(performCancel)
     }
 
     private fun setupFontAdapter() {
@@ -1072,6 +1473,7 @@ class CustomizationSheetManager(
             useDynamic,
             currentRole
         )
+        updateTransparencyPreviewColor(view)
     }
 
     private fun refreshColorAdapterSelection(view: View) {
@@ -1084,6 +1486,7 @@ class CustomizationSheetManager(
             useDynamic,
             currentRole
         )
+        updateTransparencyPreviewColor(view)
     }
 
     private fun showColorPickerDialog(view: View) {
@@ -1275,11 +1678,15 @@ class CustomizationSheetManager(
                 val isDate = focusedView?.id == R.id.date_text || controller != null
                 val showDateFormat = isDate && (newStyle == DateStyle.STANDARD || newStyle == DateStyle.TWO_LINE || newStyle == DateStyle.CHIP_PILL)
                 bsDateFormatCard.visibility = if (showDateFormat) View.VISIBLE else View.GONE
-                sideSheetView.findViewById<View>(R.id.card_date_format)?.visibility = if (showDateFormat) View.VISIBLE else View.GONE
                 bsDateFormatGroup.visibility = if (showDateFormat) View.VISIBLE else View.GONE
                 bsDateFormatLabel.visibility = if (showDateFormat) View.VISIBLE else View.GONE
                 bsDateCustomInputLayout.visibility = if (showDateFormat && bsDateFormatGroup.checkedRadioButtonId == R.id.date_custom_radio) View.VISIBLE else View.GONE
-                bsBlockFormatsTitle.visibility = if (focusedView?.id == R.id.time_text || showDateFormat) View.VISIBLE else View.GONE
+                val hasFormats = focusedView?.id == R.id.time_text || showDateFormat
+                bsSectionFormatsAnchor.visibility = if (hasFormats) View.VISIBLE else View.GONE
+                bsBlockFormatsTitle.visibility = if (hasFormats) View.VISIBLE else View.GONE
+                bsChipFormats.visibility = if (hasFormats) View.VISIBLE else View.GONE
+                val visibleChipsCount = listOf(bsChipStyle, bsChipAppearance, bsChipPositioning, bsChipFormats).count { it.visibility == View.VISIBLE }
+                bsSectionNavScroll.visibility = if (visibleChipsCount > 1) View.VISIBLE else View.GONE
 
                 view.animate()
                     .scaleX(1.0f)
@@ -1436,11 +1843,13 @@ class CustomizationSheetManager(
 
     fun refreshMonetTheme() {
         val palette = UiMonetThemeManager.getPalette(sideSheetView.context)
+        (sideSheetView.background?.mutate() as? GradientDrawable)?.setColor(palette.surface)
         UiMonetThemeManager.applyLiveToViewHierarchy(sideSheetView, palette)
         focusedView?.let { refreshColorAdapter(it) }
         bsFontRecyclerView.adapter?.notifyDataSetChanged()
         clockStyleAdapter?.notifyDataSetChanged()
         dateStyleAdapter?.notifyDataSetChanged()
         mediaStyleAdapter?.notifyDataSetChanged()
+        lyricsStyleAdapter?.notifyDataSetChanged()
     }
 }
