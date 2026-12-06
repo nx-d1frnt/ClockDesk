@@ -857,6 +857,15 @@ class DeveloperOptionsFragment : BaseM3SettingsFragment() {
                 summary = getString(R.string.dev_weather_time_simulator_summary),
                 defaultValue = false
             )
+            action(
+                key = "dev_trigger_crash",
+                title = getString(R.string.dev_trigger_crash_title),
+                summary = getString(R.string.dev_trigger_crash_summary),
+                iconRes = R.drawable.ic_crash_symbol,
+                onClick = {
+                    throw RuntimeException("Test crash triggered from Developer Options")
+                }
+            )
         }
     }
 }

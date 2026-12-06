@@ -511,12 +511,23 @@
 
     <!-- Crash Screen -->
     <string name="crash_title">ClockDesk has stopped</string>
-    <string name="crash_message">An unexpected error occurred. We\'re sorry for the inconvenience. You can restart the app or view the details below.</string>
+    <string name="crash_message">An unexpected error occurred. You can restart the app, copy the log, or scan a QR code from another device.</string>
     <string name="crash_btn_restart">Restart App</string>
-    <string name="crash_btn_copy">Copy Log</string>
-    <string name="crash_btn_details_show">Show Details</string>
-    <string name="crash_btn_details_hide">Hide Details</string>
+    <string name="crash_btn_copy">Copy</string>
+    <string name="crash_btn_copied">Copied</string>
+    <string name="crash_btn_details_show">Details</string>
+    <string name="crash_btn_details_hide">Details</string>
+    <string name="crash_btn_qr">QR</string>
     <string name="crash_log_copied">Crash log copied to clipboard</string>
+    <string name="crash_pane_log_title">Diagnostics &amp; Crash Log</string>
+    <string name="crash_pane_qr_title">Scan to Export</string>
+    <string name="crash_qr_mode_github">GitHub Issue</string>
+    <string name="crash_qr_mode_text">Plain Text</string>
+    <string name="crash_qr_hint_github">Scan with another device to open a pre-filled GitHub issue.</string>
+    <string name="crash_qr_hint_text">Scan to capture a compact plain-text crash summary.</string>
+    <string name="crash_qr_error">Unable to generate QR code</string>
+    <string name="crash_icon_desc">Application crash icon</string>
+    <string name="crash_qr_desc">Crash report QR code</string>
 
     <!-- Brightness Control Settings -->
     <string name="smart_night_brightness_category">Brightness Control</string>
@@ -1127,6 +1138,8 @@
     <string name="developer_options_subtitle">Experimental testing &amp; simulation tools</string>
     <string name="dev_weather_time_simulator_title">Weather &amp; Time Simulator</string>
     <string name="dev_weather_time_simulator_summary">Replace the Edit Mode Demo button with an interactive 24-hour weather and time-of-day simulator</string>
+    <string name="dev_trigger_crash_title">Trigger Test Crash</string>
+    <string name="dev_trigger_crash_summary">Throw a test exception to preview the crash screen</string>
     <string name="dev_widget_weather_interaction_title">Widget Weather Interaction</string>
     <string name="dev_widget_weather_interaction_summary">Experimental: rain splashes, snow caps, and directional weather lighting on widgets</string>
     <string name="experimental_settings_title">Experimental Settings</string>

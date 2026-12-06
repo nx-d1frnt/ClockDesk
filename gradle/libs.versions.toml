@@ -19,6 +19,7 @@ preferenceKtx = "1.2.1"
 cardview = "1.0.0"
 uiGraphics = "1.10.0"
 bouncyCastle = "1.78.1"
+zxingCore = "3.5.3"
 
 [libraries]
 bouncycastle-prov = { group = "org.bouncycastle", name = "bcprov-jdk18on", version.ref = "bouncyCastle" }
@@ -38,6 +39,7 @@ glideTransformations = { group = "jp.wasabeef", name = "glide-transformations", 
 androidx-preference-ktx = { group = "androidx.preference", name = "preference-ktx", version.ref = "preferenceKtx" }
 androidx-cardview = { group = "androidx.cardview", name = "cardview", version.ref = "cardview" }
 androidx-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics", version = "1.9.0" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxingCore" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

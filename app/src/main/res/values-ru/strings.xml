@@ -479,12 +479,23 @@
 
     <!-- Crash Screen -->
     <string name="crash_title">ClockDesk остановил работу</string>
-    <string name="crash_message">Произошла непредвиденная ошибка. Приносим извинения за неудобства. Вы можете перезапустить приложение или просмотреть сведения ниже.</string>
+    <string name="crash_message">Произошла непредвиденная ошибка. Вы можете перезапустить приложение, скопировать журнал или отсканировать QR-код с другого устройства.</string>
     <string name="crash_btn_restart">Перезапустить</string>
-    <string name="crash_btn_copy">Копировать журнал</string>
-    <string name="crash_btn_details_show">Показать детали</string>
-    <string name="crash_btn_details_hide">Скрыть детали</string>
+    <string name="crash_btn_copy">Копировать</string>
+    <string name="crash_btn_copied">Скопировано</string>
+    <string name="crash_btn_details_show">Детали</string>
+    <string name="crash_btn_details_hide">Детали</string>
+    <string name="crash_btn_qr">QR</string>
     <string name="crash_log_copied">Диагностический журнал скопирован</string>
+    <string name="crash_pane_log_title">Диагностика и журнал сбоя</string>
+    <string name="crash_pane_qr_title">Сканировать для экспорта</string>
+    <string name="crash_qr_mode_github">GitHub Issue</string>
+    <string name="crash_qr_mode_text">Текст</string>
+    <string name="crash_qr_hint_github">Отсканируйте с другого устройства, чтобы открыть заполненный отчёт на GitHub.</string>
+    <string name="crash_qr_hint_text">Отсканируйте, чтобы получить краткий текстовый отчёт о сбое.</string>
+    <string name="crash_qr_error">Не удалось сгенерировать QR-код</string>
+    <string name="crash_icon_desc">Значок сбоя приложения</string>
+    <string name="crash_qr_desc">QR-код отчёта о сбое</string>
 
     <!-- Brightness Control Settings -->
     <string name="smart_night_brightness_category">Управление яркостью</string>
@@ -1128,6 +1139,8 @@
     <string name="developer_options_subtitle">Экспериментальные инструменты тестирования и симуляции</string>
     <string name="dev_weather_time_simulator_title">Симулятор погоды и времени</string>
     <string name="dev_weather_time_simulator_summary">Заменяет кнопку «Демо» в режиме редактирования на интерактивный 24-часовой симулятор погоды и времени суток</string>
+    <string name="dev_trigger_crash_title">Вызвать тестовый сбой</string>
+    <string name="dev_trigger_crash_summary">Вызвать тестовое исключение для просмотра экрана сбоя</string>
     <string name="dev_options_steps_remaining">Осталось %1$d нажатий до открытия параметров разработчика</string>
     <string name="dev_options_unlocked">Параметры разработчика открыты!</string>
     <string name="dev_options_already_unlocked">Параметры разработчика уже открыты</string>

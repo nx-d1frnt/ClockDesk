@@ -195,4 +195,5 @@ dependencies {
     implementation("com.github.skydoves:colorpickerview:2.3.0")
     implementation(libs.bouncycastle.prov)
     implementation(libs.bouncycastle.pkix)
+    implementation(libs.zxing.core)
 }

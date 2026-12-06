@@ -477,12 +477,23 @@
 
     <!-- Crash Screen -->
     <string name="crash_title">ClockDesk зупинив роботу</string>
-    <string name="crash_message">Сталася неочікувана помилка. Перепрошуємо за незручності. Ви можете перезапустити додаток або переглянути деталі нижче.</string>
+    <string name="crash_message">Сталася неочікувана помилка. Ви можете перезапустити додаток, скопіювати журнал або відсканувати QR-код з іншого пристрою.</string>
     <string name="crash_btn_restart">Перезапустити</string>
-    <string name="crash_btn_copy">Копіювати журнал</string>
-    <string name="crash_btn_details_show">Показати деталі</string>
-    <string name="crash_btn_details_hide">Сховати деталі</string>
+    <string name="crash_btn_copy">Копіювати</string>
+    <string name="crash_btn_copied">Скопійовано</string>
+    <string name="crash_btn_details_show">Деталі</string>
+    <string name="crash_btn_details_hide">Деталі</string>
+    <string name="crash_btn_qr">QR</string>
     <string name="crash_log_copied">Діагностичний журнал скопійовано</string>
+    <string name="crash_pane_log_title">Діагностика та журнал збою</string>
+    <string name="crash_pane_qr_title">Сканувати для експорту</string>
+    <string name="crash_qr_mode_github">GitHub Issue</string>
+    <string name="crash_qr_mode_text">Текст</string>
+    <string name="crash_qr_hint_github">Відскануйте з іншого пристрою, щоб відкрити заповнений звіт на GitHub.</string>
+    <string name="crash_qr_hint_text">Відскануйте, щоб отримати стислий текстовий звіт про збій.</string>
+    <string name="crash_qr_error">Не вдалося згенерувати QR-код</string>
+    <string name="crash_icon_desc">Значок збою додатку</string>
+    <string name="crash_qr_desc">QR-код звіту про збій</string>
 
     <!-- Brightness Control Settings -->
     <string name="smart_night_brightness_category">Керування яскравістю</string>
@@ -1128,6 +1139,8 @@
     <string name="developer_options_subtitle">Експериментальні інструменти тестування та симуляції</string>
     <string name="dev_weather_time_simulator_title">Симулятор погоди та часу</string>
     <string name="dev_weather_time_simulator_summary">Замінює кнопку «Демо» в режимі редагування на інтерактивний 24-годинний симулятор погоди й часу доби</string>
+    <string name="dev_trigger_crash_title">Спровокувати тестовий збій</string>
+    <string name="dev_trigger_crash_summary">Викликати тестовий виняток для перегляду екрана збою</string>
     <string name="dev_options_steps_remaining">Залишилося %1$d натискань до відкриття параметрів розробника</string>
     <string name="dev_options_unlocked">Параметри розробника відкрито!</string>
     <string name="dev_options_already_unlocked">Параметри розробника вже відкрито</string>
