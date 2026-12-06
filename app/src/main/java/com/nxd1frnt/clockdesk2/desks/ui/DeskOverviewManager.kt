@@ -13,7 +13,11 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import androidx.core.graphics.ColorUtils
+import androidx.recyclerview.widget.GridLayoutManager
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -24,6 +28,7 @@ import com.nxd1frnt.clockdesk2.desks.DeskItem
 import com.nxd1frnt.clockdesk2.desks.DeskManager
 import com.nxd1frnt.clockdesk2.desks.DeskType
 import com.nxd1frnt.clockdesk2.utils.MotionUtils
+import com.nxd1frnt.clockdesk2.utils.UiMonetPalette
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 
 class DeskOverviewManager(
@@ -238,22 +243,83 @@ class DeskOverviewManager(
     }
 
     private fun showAddDeskDialog() {
-        val types = DeskType.entries.toTypedArray()
-        val items = types.map { activity.getString(it.titleResId) }.toTypedArray()
+        val types = DeskType.entries
+        val palette = UiMonetThemeManager.getPalette(activity)
+        val density = activity.resources.displayMetrics.density
+        val spanCount = if (activity.resources.configuration.screenWidthDp >= 600) 2 else 1
 
-        val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.select_desk_type)
-            .setItems(items) { _, which ->
-                val selectedType = types[which]
+        lateinit var dialog: AlertDialog
+        val recycler = RecyclerView(activity).apply {
+            layoutManager = GridLayoutManager(activity, spanCount)
+            setPadding(
+                (12 * density).toInt(),
+                (8 * density).toInt(),
+                (12 * density).toInt(),
+                (4 * density).toInt()
+            )
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            adapter = AddDeskTypeAdapter(types, palette) { selectedType ->
+                dialog.dismiss()
                 val newDesk = deskManager.addDesk(selectedType)
                 refreshList()
                 hide()
                 onOpenDesk(newDesk.order)
             }
+        }
+
+        dialog = MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.select_desk_type)
+            .setView(recycler)
             .setNegativeButton(R.string.cancel, null)
             .create()
         dialog.show()
-        UiMonetThemeManager.styleAlertDialog(dialog)
+        UiMonetThemeManager.styleAlertDialog(dialog, palette)
+    }
+
+    internal class AddDeskTypeAdapter(
+        private val types: List<DeskType>,
+        private val palette: UiMonetPalette,
+        private val onSelect: (DeskType) -> Unit
+    ) : RecyclerView.Adapter<AddDeskTypeAdapter.ViewHolder>() {
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_add_desk_type, parent, false)
+            return ViewHolder(view)
+        }
+
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+            val type = types[position]
+            val density = holder.itemView.resources.displayMetrics.density
+            val mask = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 16f * density
+                setColor(Color.WHITE)
+            }
+            holder.itemView.background = RippleDrawable(
+                ColorStateList.valueOf(ColorUtils.setAlphaComponent(palette.primary, 32)),
+                null,
+                mask
+            )
+            holder.iconBadge.setCardBackgroundColor(palette.secondaryContainer)
+            holder.icon.setImageResource(type.iconResId)
+            holder.icon.imageTintList = ColorStateList.valueOf(palette.onSecondaryContainer)
+            holder.title.setText(type.titleResId)
+            holder.title.setTextColor(palette.onSurface)
+            holder.desc.setText(type.descriptionResId)
+            holder.desc.setTextColor(palette.onSurfaceVariant)
+            holder.itemView.setOnClickListener { onSelect(type) }
+        }
+
+        override fun getItemCount(): Int = types.size
+
+        class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+            val iconBadge: MaterialCardView = view.findViewById(R.id.add_desk_icon_badge)
+            val icon: ImageView = view.findViewById(R.id.add_desk_type_icon)
+            val title: TextView = view.findViewById(R.id.add_desk_type_title)
+            val desc: TextView = view.findViewById(R.id.add_desk_type_desc)
+        }
     }
 
     internal class OverviewAdapter(

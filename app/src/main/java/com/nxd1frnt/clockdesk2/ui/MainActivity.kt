@@ -1718,9 +1718,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 }
 
                 if (::customizationSheetManager.isInitialized && sideSheetBehavior.state != SideSheetBehavior.STATE_HIDDEN) {
-                    fontManager.loadFont()
-                    widgetMover.restoreOrderAndPositions()
-                    customizationSheetManager.hide()
+                    customizationSheetManager.cancelAndHide()
                     return
                 }
 

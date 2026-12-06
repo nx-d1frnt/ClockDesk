@@ -1156,4 +1156,15 @@
     <string name="sim_weather_rain">Дождь</string>
     <string name="sim_weather_snow">Снег</string>
     <string name="sim_weather_storm">Гроза</string>
+
+    <!-- Add desk picker descriptions -->
+    <string name="desk_type_widgets_desc">Настраиваемые часы, дата, медиа, погода и чипы</string>
+    <string name="desk_type_apps_desc">Сетка установленных приложений с поиском</string>
+    <string name="desk_type_devices_desc">Подключённые устройства и их заряд</string>
+    <string name="desk_type_weather_desc">Текущая погода, предупреждения и прогноз по часам</string>
+    <string name="desk_type_timer_desc">Таймер с быстрыми пресетами и режимом звука</string>
+    <string name="desk_type_alarms_desc">Будильники и рассветная подсветка</string>
+    <string name="desk_type_web_kiosk_desc">Закрепите любую веб-страницу или дашборд</string>
+    <string name="desk_type_notifications_desc">Лента уведомлений с подключённых устройств</string>
+    <string name="desk_type_agenda_desc">Календарь и список ближайших событий</string>
 </resources>

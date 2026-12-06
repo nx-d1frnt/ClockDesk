@@ -340,6 +340,9 @@ class CustomizationSheetManager(
                         dock.scaleY = 1f
                         dock.visibility = View.VISIBLE
                     }
+                    if (editSnapshot != null) {
+                        restoreEditSnapshot()
+                    }
                     highlightFocusedView(false)
                     resizeOverlay?.clearTarget()
                     focusedView = null
@@ -584,6 +587,11 @@ class CustomizationSheetManager(
 
     fun hide() {
         behavior.state = SideSheetBehavior.STATE_HIDDEN
+    }
+
+    fun cancelAndHide() {
+        restoreEditSnapshot()
+        hide()
     }
 
     val isShowing: Boolean
@@ -1368,8 +1376,7 @@ class CustomizationSheetManager(
             hide()
         }
         val performCancel = View.OnClickListener {
-            restoreEditSnapshot()
-            hide()
+            cancelAndHide()
         }
         bsApplyButton.setOnClickListener(performApply)
         bsHeaderApplyButton.setOnClickListener(performApply)

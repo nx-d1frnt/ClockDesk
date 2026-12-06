@@ -1180,4 +1180,15 @@
     <string name="kiosk_error_retry">Retry</string>
     <string name="weather_refresh">Refresh</string>
     <string name="desk_page_indicator_dot">Desk %1$d of %2$d</string>
+
+    <!-- Add desk picker descriptions -->
+    <string name="desk_type_widgets_desc">Customizable clock, date, media, weather, and chips</string>
+    <string name="desk_type_apps_desc">Searchable launcher grid for installed apps</string>
+    <string name="desk_type_devices_desc">Paired devices and battery status</string>
+    <string name="desk_type_weather_desc">Current conditions, alerts, and hourly forecast</string>
+    <string name="desk_type_timer_desc">Countdown timer with quick presets and sound toggle</string>
+    <string name="desk_type_alarms_desc">Scheduled alarms and sunrise wake-up light</string>
+    <string name="desk_type_web_kiosk_desc">Pin any dashboard or webpage as a desk</string>
+    <string name="desk_type_notifications_desc">Live notification feed from connected devices</string>
+    <string name="desk_type_agenda_desc">Calendar view and upcoming daily events</string>
 </resources>

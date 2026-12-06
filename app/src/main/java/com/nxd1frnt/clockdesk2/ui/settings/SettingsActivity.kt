@@ -12,7 +12,9 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
+import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
+import androidx.fragment.app.FragmentTransaction
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.CollapsingToolbarLayout
@@ -56,13 +58,26 @@ class SettingsActivity : AppCompatActivity() {
 
         setupToolbar()
 
+        val requestedCategoryId = intent.getStringExtra("category_id")
+        val targetFragment = intent.getStringExtra("target_fragment")
+        val requestedCategory = if (savedInstanceState == null && requestedCategoryId != null) {
+            SettingsCategoryProvider.getCategories(this).firstOrNull { it.id == requestedCategoryId }
+        } else {
+            null
+        }
+
         if (isTablet) {
+            if (requestedCategory != null) {
+                selectedCategoryId = requestedCategory.id
+            }
             categoryRecyclerView = findViewById(R.id.category_recycler_view)
             setupTabletNavigation(savedInstanceState)
-            if (intent.getStringExtra("target_fragment") == "changelog_history") {
+            if (targetFragment == "changelog_history") {
+                val changelogFragment = ChangelogHistoryFragment()
                 supportFragmentManager.beginTransaction()
-                    .replace(R.id.settings_container, ChangelogHistoryFragment())
+                    .replace(R.id.settings_container, changelogFragment)
                     .commit()
+                updateToolbarTitle(changelogFragment)
             }
         } else {
             // Phone single-pane default layout is inflated via XML (SettingsCategoryListFragment)
@@ -70,12 +85,22 @@ class SettingsActivity : AppCompatActivity() {
                 supportFragmentManager.beginTransaction()
                     .replace(R.id.settings_container, SettingsCategoryListFragment())
                     .commit()
-                if (intent.getStringExtra("target_fragment") == "changelog_history") {
+                if (targetFragment == "changelog_history") {
+                    val changelogFragment = ChangelogHistoryFragment()
                     supportFragmentManager.beginTransaction()
-                        .setTransition(androidx.fragment.app.FragmentTransaction.TRANSIT_FRAGMENT_OPEN)
-                        .replace(R.id.settings_container, ChangelogHistoryFragment())
+                        .setTransition(FragmentTransaction.TRANSIT_FRAGMENT_OPEN)
+                        .replace(R.id.settings_container, changelogFragment)
                         .addToBackStack(null)
                         .commit()
+                    updateToolbarTitle(changelogFragment)
+                } else if (requestedCategory != null) {
+                    val fragment = requestedCategory.fragmentClass.getDeclaredConstructor().newInstance()
+                    supportFragmentManager.beginTransaction()
+                        .setTransition(FragmentTransaction.TRANSIT_FRAGMENT_OPEN)
+                        .replace(R.id.settings_container, fragment)
+                        .addToBackStack(null)
+                        .commit()
+                    updateToolbarTitle(fragment)
                 }
             }
         }
@@ -103,8 +128,9 @@ class SettingsActivity : AppCompatActivity() {
         updateToolbarTitle()
     }
 
-    private fun updateToolbarTitle() {
-        val currentFragment = supportFragmentManager.findFragmentById(R.id.settings_container)
+    private fun updateToolbarTitle(
+        currentFragment: Fragment? = supportFragmentManager.findFragmentById(R.id.settings_container)
+    ) {
         val newTitle = when (currentFragment) {
             is GeneralSettingsFragment -> getString(R.string.sun_sunrise_api_settings)
             is MusicSettingsFragment -> getString(R.string.music_settings_title)
@@ -175,9 +201,10 @@ class SettingsActivity : AppCompatActivity() {
 
         val fragment = category.fragmentClass.getDeclaredConstructor().newInstance()
         supportFragmentManager.beginTransaction()
-            .setTransition(androidx.fragment.app.FragmentTransaction.TRANSIT_FRAGMENT_FADE)
+            .setTransition(FragmentTransaction.TRANSIT_FRAGMENT_FADE)
             .replace(R.id.settings_container, fragment)
             .commit()
+        updateToolbarTitle(fragment)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
