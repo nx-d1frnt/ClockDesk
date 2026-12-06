@@ -69,4 +69,16 @@
         <item>mm</item>
         <item>inch</item>
     </string-array>
+
+    <!-- Crash Auto-Restart Timeout -->
+    <string-array name="crash_auto_restart_entries">
+        <item>Off</item>
+        <item>10 seconds</item>
+        <item>30 seconds</item>
+    </string-array>
+    <string-array name="crash_auto_restart_values">
+        <item>0</item>
+        <item>10</item>
+        <item>30</item>
+    </string-array>
 </resources>

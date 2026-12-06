@@ -496,6 +496,16 @@
     <string name="crash_qr_error">Не удалось сгенерировать QR-код</string>
     <string name="crash_icon_desc">Значок сбоя приложения</string>
     <string name="crash_qr_desc">QR-код отчёта о сбое</string>
+    <string name="crash_btn_restarting_in">Перезапуск через %1$d с…</string>
+    <string name="crash_btn_stay">Остаться на экране</string>
+    <string name="crash_btn_close">Вернуться к часам</string>
+    <string name="crash_loop_blocked_note">Автоперезапуск приостановлен из-за повторяющихся сбоев ClockDesk.</string>
+    <string name="crash_recovered_message">ClockDesk восстановился после непредвиденного сбоя</string>
+    <string name="crash_recovered_view">Открыть</string>
+    <string name="crash_recovery_chip_text">Восстановлено после сбоя</string>
+    <string name="crash_recovery_category_title">Восстановление после сбоев</string>
+    <string name="crash_auto_restart_title">Автоперезапуск после сбоя</string>
+    <string name="crash_auto_restart_summary">Автоматически возвращаться к часам после задержки, если не обнаружен цикл сбоев</string>
 
     <!-- Brightness Control Settings -->
     <string name="smart_night_brightness_category">Управление яркостью</string>

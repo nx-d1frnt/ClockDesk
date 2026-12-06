@@ -124,19 +124,42 @@
 
         </androidx.core.widget.NestedScrollView>
 
+        <!-- Auto-restart countdown progress -->
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/crash_auto_restart_progress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:layout_marginBottom="4dp"
+            android:max="1000"
+            android:visibility="gone"
+            app:trackCornerRadius="4dp"
+            app:trackThickness="4dp" />
+
         <!-- Pinned Primary Expressive CTA -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_restart"
             style="@style/Widget.Material3Expressive.Button"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="8dp"
             android:layout_marginBottom="8dp"
             android:minHeight="52dp"
             android:text="@string/crash_btn_restart"
             android:textAppearance="?attr/textAppearanceTitleMedium"
             app:icon="@drawable/ic_refresh"
             app:iconGravity="textStart" />
+
+        <!-- Cancel auto-restart button (only visible during countdown) -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_cancel_auto_restart"
+            style="@style/Widget.Material3Expressive.Button.TextButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp"
+            android:minHeight="48dp"
+            android:text="@string/crash_btn_stay"
+            android:visibility="gone" />
 
         <!-- Pinned Secondary Connected Button Group (Copy, Details, QR) -->
         <com.google.android.material.button.MaterialButtonGroup

@@ -3704,6 +3704,9 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         if (isEditMode && !isLaunchingFilePicker && !isLaunchingExternalActivity && !isAnySheetShowing()) {
             exitEditMode()
         }
+        if (::smartChipManager.isInitialized) {
+            smartChipManager.updateAllChips()
+        }
         isLaunchingFilePicker = false
         isLaunchingExternalActivity = false
         if (isDemoMode) {

@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.CountDownTimer
 import android.os.Handler
 import android.os.Looper
 import android.text.SpannableStringBuilder
@@ -34,12 +35,15 @@ import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.motion.MotionUtils
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.snackbar.Snackbar
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.nxd1frnt.clockdesk2.R
+import com.nxd1frnt.clockdesk2.utils.CrashReportStore
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 class CrashActivity : AppCompatActivity() {
@@ -54,7 +58,10 @@ class CrashActivity : AppCompatActivity() {
     private lateinit var paneQrContainer: View
     private lateinit var tvExceptionSummary: TextView
     private lateinit var tvCrashDetails: TextView
+    private lateinit var crashMessage: TextView
+    private lateinit var autoRestartProgress: LinearProgressIndicator
     private lateinit var btnRestart: MaterialButton
+    private lateinit var btnCancelAutoRestart: MaterialButton
     private lateinit var btnCopy: MaterialButton
     private lateinit var btnToggleDetails: MaterialButton
     private lateinit var btnToggleQr: MaterialButton
@@ -64,6 +71,8 @@ class CrashActivity : AppCompatActivity() {
 
     private var currentPaneMode = PaneMode.NONE
     private var currentQrMode = QrMode.GITHUB_ISSUE
+    private var isReviewMode = false
+    private var autoRestartTimer: CountDownTimer? = null
 
     private var fullLogReport: String = ""
     private var githubIssueUrl: String = ""
@@ -86,9 +95,11 @@ class CrashActivity : AppCompatActivity() {
         applyEdgeToEdgeInsets()
         setupCrashDetails()
         setupListeners()
+        setupAutoRestartOrReview()
     }
 
     override fun onDestroy() {
+        autoRestartTimer?.cancel()
         mainHandler.removeCallbacks(resetCopyButtonRunnable)
         super.onDestroy()
     }
@@ -101,7 +112,10 @@ class CrashActivity : AppCompatActivity() {
         paneQrContainer = findViewById(R.id.pane_qr_container)
         tvExceptionSummary = findViewById(R.id.tv_exception_summary)
         tvCrashDetails = findViewById(R.id.tv_crash_details)
+        crashMessage = findViewById(R.id.crash_message)
+        autoRestartProgress = findViewById(R.id.crash_auto_restart_progress)
         btnRestart = findViewById(R.id.btn_restart)
+        btnCancelAutoRestart = findViewById(R.id.btn_cancel_auto_restart)
         btnCopy = findViewById(R.id.btn_copy)
         btnToggleDetails = findViewById(R.id.btn_toggle_details)
         btnToggleQr = findViewById(R.id.btn_toggle_qr)
@@ -221,17 +235,19 @@ class CrashActivity : AppCompatActivity() {
 
     private fun setupListeners() {
         btnRestart.setOnClickListener {
-            val restartIntent = packageManager.getLaunchIntentForPackage(packageName)
-            if (restartIntent != null) {
-                restartIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                startActivity(restartIntent)
+            if (isReviewMode) {
+                finish()
+            } else {
+                restartApp(markAcknowledged = true)
             }
-            finish()
-            android.os.Process.killProcess(android.os.Process.myPid())
-            System.exit(0)
+        }
+
+        btnCancelAutoRestart.setOnClickListener {
+            cancelAutoRestart()
         }
 
         btnCopy.setOnClickListener {
+            cancelAutoRestart()
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val clip = ClipData.newPlainText("ClockDesk Crash Log", fullLogReport)
             clipboard.setPrimaryClip(clip)
@@ -245,11 +261,13 @@ class CrashActivity : AppCompatActivity() {
         }
 
         btnToggleDetails.setOnClickListener {
+            cancelAutoRestart()
             val nextMode = if (currentPaneMode == PaneMode.LOG) PaneMode.NONE else PaneMode.LOG
             setPaneMode(nextMode)
         }
 
         btnToggleQr.setOnClickListener {
+            cancelAutoRestart()
             val nextMode = if (currentPaneMode == PaneMode.QR) PaneMode.NONE else PaneMode.QR
             setPaneMode(nextMode)
         }
@@ -357,11 +375,75 @@ class CrashActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupAutoRestartOrReview() {
+        isReviewMode = intent.getBooleanExtra(EXTRA_REVIEW_MODE, false)
+        if (isReviewMode) {
+            CrashReportStore.markAcknowledged(this)
+            btnRestart.setText(R.string.crash_btn_close)
+            setPaneMode(PaneMode.LOG)
+            return
+        }
+
+        val crashLoopBlocked = intent.getBooleanExtra(EXTRA_CRASH_LOOP_BLOCKED, false)
+        if (crashLoopBlocked) {
+            crashMessage.text = "${getString(R.string.crash_message)}\n\n${getString(R.string.crash_loop_blocked_note)}"
+            return
+        }
+
+        val timeoutSeconds = intent.getIntExtra(EXTRA_AUTO_RESTART_SECONDS, 0)
+        if (timeoutSeconds <= 0) return
+
+        val totalMs = timeoutSeconds * 1000L
+        autoRestartProgress.visibility = View.VISIBLE
+        autoRestartProgress.progress = 1000
+        btnCancelAutoRestart.visibility = View.VISIBLE
+
+        autoRestartTimer = object : CountDownTimer(totalMs, 100L) {
+            override fun onTick(millisUntilFinished: Long) {
+                val secondsLeft = ceil(millisUntilFinished / 1000.0).toInt().coerceAtLeast(1)
+                btnRestart.text = getString(R.string.crash_btn_restarting_in, secondsLeft)
+                autoRestartProgress.progress = ((millisUntilFinished.toFloat() / totalMs) * 1000f).roundToInt()
+            }
+
+            override fun onFinish() {
+                restartApp(markAcknowledged = false)
+            }
+        }.start()
+    }
+
+    private fun cancelAutoRestart() {
+        if (autoRestartTimer == null) return
+        autoRestartTimer?.cancel()
+        autoRestartTimer = null
+        autoRestartProgress.visibility = View.GONE
+        btnCancelAutoRestart.visibility = View.GONE
+        btnRestart.setText(R.string.crash_btn_restart)
+    }
+
+    private fun restartApp(markAcknowledged: Boolean) {
+        autoRestartTimer?.cancel()
+        autoRestartTimer = null
+        if (markAcknowledged) {
+            CrashReportStore.markAcknowledged(this)
+        }
+        val restartIntent = packageManager.getLaunchIntentForPackage(packageName)
+        if (restartIntent != null) {
+            restartIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            startActivity(restartIntent)
+        }
+        finish()
+        android.os.Process.killProcess(android.os.Process.myPid())
+        System.exit(0)
+    }
+
     companion object {
         const val EXTRA_STACK_TRACE = "extra_stack_trace"
         const val EXTRA_THREAD_NAME = "extra_thread_name"
         const val EXTRA_EXCEPTION_CLASS = "extra_exception_class"
         const val EXTRA_EXCEPTION_MESSAGE = "extra_exception_message"
+        const val EXTRA_AUTO_RESTART_SECONDS = "extra_auto_restart_seconds"
+        const val EXTRA_CRASH_LOOP_BLOCKED = "extra_crash_loop_blocked"
+        const val EXTRA_REVIEW_MODE = "extra_review_mode"
         private const val MAX_QR_TRACE_CHARS = 700
     }
 }

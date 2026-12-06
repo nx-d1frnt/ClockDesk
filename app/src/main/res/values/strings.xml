@@ -528,6 +528,16 @@
     <string name="crash_qr_error">Unable to generate QR code</string>
     <string name="crash_icon_desc">Application crash icon</string>
     <string name="crash_qr_desc">Crash report QR code</string>
+    <string name="crash_btn_restarting_in">Restarting in %1$ds…</string>
+    <string name="crash_btn_stay">Stay on this screen</string>
+    <string name="crash_btn_close">Back to Clock</string>
+    <string name="crash_loop_blocked_note">Auto-restart was paused because ClockDesk crashed repeatedly.</string>
+    <string name="crash_recovered_message">ClockDesk recovered from an unexpected crash</string>
+    <string name="crash_recovered_view">View</string>
+    <string name="crash_recovery_chip_text">Recovered from crash</string>
+    <string name="crash_recovery_category_title">Crash Recovery</string>
+    <string name="crash_auto_restart_title">Auto-restart after crash</string>
+    <string name="crash_auto_restart_summary">Automatically return to the clock after a delay unless a crash loop is detected</string>
 
     <!-- Brightness Control Settings -->
     <string name="smart_night_brightness_category">Brightness Control</string>

@@ -598,6 +598,17 @@ class PerformanceSettingsFragment : BaseM3SettingsFragment() {
                 defaultValue = false
             )
         }
+        category(getString(R.string.crash_recovery_category_title)) {
+            choice(
+                key = "crash_auto_restart_timeout",
+                title = getString(R.string.crash_auto_restart_title),
+                summary = getString(R.string.crash_auto_restart_summary),
+                iconRes = R.drawable.ic_refresh,
+                entries = resources.getStringArray(R.array.crash_auto_restart_entries),
+                entryValues = resources.getStringArray(R.array.crash_auto_restart_values),
+                defaultValue = "10"
+            )
+        }
     }
 }
 

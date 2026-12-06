@@ -28,4 +28,11 @@
         <item>Миллиметры (мм)</item>
         <item>Дюймы (дюйм)</item>
     </string-array>
+
+    <!-- Crash Auto-Restart Timeout -->
+    <string-array name="crash_auto_restart_entries">
+        <item>Выключено</item>
+        <item>10 секунд</item>
+        <item>30 секунд</item>
+    </string-array>
 </resources>

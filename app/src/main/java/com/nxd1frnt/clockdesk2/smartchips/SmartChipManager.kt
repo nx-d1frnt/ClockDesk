@@ -198,6 +198,7 @@ class SmartChipManager(
 //    }
 
     private val internalPlugins: List<ISmartChip> = listOf(
+        com.nxd1frnt.clockdesk2.smartchips.plugins.CrashRecoveryChipPlugin(context),
         BatteryAlertPlugin(context),
         com.nxd1frnt.clockdesk2.smartchips.plugins.CompanionBatteryChipPlugin(context),
         com.nxd1frnt.clockdesk2.smartchips.plugins.DeviceConnectionNoticeChipPlugin(context),
