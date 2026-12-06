@@ -209,6 +209,10 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     private lateinit var btnManageDesks: MaterialButton
     private var selectedDeskId: String? = null
 
+    private var isCustomizationSheetInflated = false
+    private var isBackgroundSheetInflated = false
+    private var isPreinflatingSheets = false
+
     // State Variables
     private var musicManager: MusicPluginManager? = null
     private var currentMusicState: PluginState = PluginState.Idle
@@ -444,6 +448,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         setupMusicSystem()
         setupDeskConnectSystem()
         loadFogTextures()
+        preinflateHeavySheetsAsync()
         UpdateManager.checkAndShowPostUpdateChangelog(this)
     }
 
@@ -1167,6 +1172,73 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         }
     }
 
+    private fun preinflateHeavySheetsAsync() {
+        if (isPreinflatingSheets || (isCustomizationSheetInflated && isBackgroundSheetInflated)) return
+        isPreinflatingSheets = true
+        Thread({
+            val bgInflater = android.view.LayoutInflater.from(this).cloneInContext(this)
+            val customContainer = sideSheet as android.view.ViewGroup
+            val bgContainer = backgroundBottomSheet as android.view.ViewGroup
+            val customView = if (!isCustomizationSheetInflated) {
+                runCatching { bgInflater.inflate(R.layout.side_sheet_customization, customContainer, false) }.getOrNull()
+            } else null
+            val bgView = if (!isBackgroundSheetInflated) {
+                runCatching { bgInflater.inflate(R.layout.sheet_backgrounds, bgContainer, false) }.getOrNull()
+            } else null
+
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+
+                if (!isCustomizationSheetInflated) {
+                    val stub = customContainer.findViewById<ViewStub>(R.id.stub_side_sheet_customization)
+                    if (stub != null) {
+                        if (customView != null) {
+                            val idx = customContainer.indexOfChild(stub)
+                            customContainer.removeViewAt(idx)
+                            customContainer.addView(customView, idx, stub.layoutParams)
+                            isCustomizationSheetInflated = true
+                        } else {
+                            Looper.myQueue().addIdleHandler {
+                                if (!isDestroyed && !isFinishing && !isCustomizationSheetInflated) {
+                                    customContainer.findViewById<ViewStub>(R.id.stub_side_sheet_customization)?.inflate()
+                                    isCustomizationSheetInflated = true
+                                }
+                                false
+                            }
+                        }
+                    } else {
+                        isCustomizationSheetInflated = true
+                    }
+                }
+
+                if (!isBackgroundSheetInflated) {
+                    val stub = bgContainer.findViewById<ViewStub>(R.id.stub_sheet_backgrounds)
+                    if (stub != null) {
+                        if (bgView != null) {
+                            val idx = bgContainer.indexOfChild(stub)
+                            bgContainer.removeViewAt(idx)
+                            bgContainer.addView(bgView, idx, stub.layoutParams)
+                            isBackgroundSheetInflated = true
+                        } else {
+                            Looper.myQueue().addIdleHandler {
+                                if (!isDestroyed && !isFinishing && !isBackgroundSheetInflated) {
+                                    bgContainer.findViewById<ViewStub>(R.id.stub_sheet_backgrounds)?.inflate()
+                                    isBackgroundSheetInflated = true
+                                }
+                                false
+                            }
+                        }
+                    } else {
+                        isBackgroundSheetInflated = true
+                    }
+                }
+            }
+        }, "SheetPreinflate").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
     private fun ensureDeskOverviewManager(): DeskOverviewManager {
         if (!::deskOverviewManager.isInitialized) {
             val overviewOverlay = findViewById<ViewStub>(R.id.stub_desk_overview)?.inflate()
@@ -1183,7 +1255,10 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
 
     private fun ensureCustomizationSheetManager(): CustomizationSheetManager {
         if (!::customizationSheetManager.isInitialized) {
-            sideSheet.findViewById<ViewStub>(R.id.stub_side_sheet_customization)?.inflate()
+            if (!isCustomizationSheetInflated) {
+                sideSheet.findViewById<ViewStub>(R.id.stub_side_sheet_customization)?.inflate()
+                isCustomizationSheetInflated = true
+            }
             setupSideSheet()
             customizationSheetManager = CustomizationSheetManager(
                 sideSheetView = sideSheet,
@@ -1280,7 +1355,10 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
 
     private fun ensureBackgroundSheetManager(): BackgroundSheetManager {
         if (!::backgroundSheetManager.isInitialized) {
-            backgroundBottomSheet.findViewById<ViewStub>(R.id.stub_sheet_backgrounds)?.inflate()
+            if (!isBackgroundSheetInflated) {
+                backgroundBottomSheet.findViewById<ViewStub>(R.id.stub_sheet_backgrounds)?.inflate()
+                isBackgroundSheetInflated = true
+            }
             backgroundSheetManager = BackgroundSheetManager(
                 floatingMenuView = backgroundBottomSheet,
                 mainLayout = mainLayout,

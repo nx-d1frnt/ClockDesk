@@ -3,6 +3,7 @@ package com.nxd1frnt.clockdesk2.ui.view.weather
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.RectF
 import android.view.View
 import android.view.ViewGroup
@@ -11,6 +12,7 @@ import com.google.android.material.card.MaterialCardView
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.ui.view.ClockTextView
 import com.nxd1frnt.clockdesk2.ui.view.DateTextView
+import java.util.WeakHashMap
 import kotlin.math.abs
 
 /**
@@ -159,38 +161,62 @@ class ViewTopContourSampler {
  */
 class WidgetWeatherSurfaceCollector {
 
-    private val overlayLoc = IntArray(2)
-    private val viewLoc = IntArray(2)
-    private val clipLoc = IntArray(2)
-    private val overlayScale = FloatArray(2)
-    private val targetScale = FloatArray(2)
+    private val overlayMatrix = Matrix()
+    private val overlayInverseMatrix = Matrix()
+    private val targetMatrix = Matrix()
+    private val tmpPts = FloatArray(4)
     private val tmpRect = RectF()
     private val mappedContours = HashMap<Int, FloatArray>()
     private val contourSampler = ViewTopContourSampler()
+    private val cachedWeatherText = WeakHashMap<View, TextView>()
+    private val cachedChipContainer = WeakHashMap<View, ViewGroup>()
 
     fun clear() {
         mappedContours.clear()
         contourSampler.clear()
+        cachedWeatherText.clear()
+        cachedChipContainer.clear()
     }
 
-    private fun computeWindowScale(view: View, out: FloatArray) {
-        var sx = 1f
-        var sy = 1f
-        var p: View? = view
-        while (p != null) {
-            sx *= p.scaleX
-            sy *= p.scaleY
-            p = p.parent as? View
+    private fun buildWindowMatrix(view: View, outMatrix: Matrix) {
+        outMatrix.reset()
+        var current: View? = view
+        while (current != null) {
+            if (!current.matrix.isIdentity) {
+                outMatrix.postConcat(current.matrix)
+            }
+            val parent = current.parent as? View
+            if (parent != null) {
+                outMatrix.postTranslate(
+                    current.left.toFloat() - parent.scrollX.toFloat(),
+                    current.top.toFloat() - parent.scrollY.toFloat()
+                )
+            } else {
+                outMatrix.postTranslate(current.left.toFloat(), current.top.toFloat())
+            }
+            current = parent
         }
-        out[0] = sx.coerceAtLeast(0.01f)
-        out[1] = sy.coerceAtLeast(0.01f)
     }
 
-    private fun mapContourToOverlay(view: View, src: FloatArray, overlayScaleY: Float): FloatArray {
-        view.getLocationInWindow(viewLoc)
-        computeWindowScale(view, targetScale)
-        val baseY = (viewLoc[1] - overlayLoc[1]) / overlayScaleY
-        val relScaleY = targetScale[1] / overlayScaleY
+    private fun computeTransformToOverlay(target: View, outMatrix: Matrix): Boolean {
+        buildWindowMatrix(target, outMatrix)
+        outMatrix.postConcat(overlayInverseMatrix)
+        return true
+    }
+
+    private fun mapContourToOverlay(
+        view: View,
+        src: FloatArray
+    ): FloatArray {
+        computeTransformToOverlay(view, targetMatrix)
+        val h = view.height.toFloat().coerceAtLeast(1f)
+        tmpPts[0] = 0f
+        tmpPts[1] = 0f
+        tmpPts[2] = 0f
+        tmpPts[3] = h
+        targetMatrix.mapPoints(tmpPts)
+        val baseY = tmpPts[1]
+        val relScaleY = (tmpPts[3] - tmpPts[1]) / h
         var dst = mappedContours[view.id]
         if (dst == null || dst.size != src.size) {
             dst = FloatArray(src.size)
@@ -213,10 +239,8 @@ class WidgetWeatherSurfaceCollector {
         val overlayH = overlayView.height.toFloat()
         if (overlayW <= 0f || overlayH <= 0f) return
 
-        overlayView.getLocationInWindow(overlayLoc)
-        computeWindowScale(overlayView, overlayScale)
-        val overlayScaleX = overlayScale[0]
-        val overlayScaleY = overlayScale[1]
+        buildWindowMatrix(overlayView, overlayMatrix)
+        if (!overlayMatrix.invert(overlayInverseMatrix)) return
         val density = overlayView.resources.displayMetrics.density
 
         for (i in widgetViews.indices) {
@@ -227,7 +251,7 @@ class WidgetWeatherSurfaceCollector {
                 view is ClockTextView -> {
                     val profile = view.getWeatherTopContour()
                     if (profile != null) {
-                        val dst = mapContourToOverlay(view, profile.topY, overlayScaleY)
+                        val dst = mapContourToOverlay(view, profile.topY)
                         addFullView(
                             out = out,
                             id = "clock_${view.id}",
@@ -238,8 +262,6 @@ class WidgetWeatherSurfaceCollector {
                             effectiveAlpha = view.alpha,
                             overlayW = overlayW,
                             overlayH = overlayH,
-                            overlayScaleX = overlayScaleX,
-                            overlayScaleY = overlayScaleY,
                             topContourY = dst,
                             snowScale = 0.7f
                         )
@@ -258,9 +280,7 @@ class WidgetWeatherSurfaceCollector {
                                 supportsPrecipitation = false,
                                 isClockGlyph = !view.isAnalogMode,
                                 overlayW = overlayW,
-                                overlayH = overlayH,
-                                overlayScaleX = overlayScaleX,
-                                overlayScaleY = overlayScaleY
+                                overlayH = overlayH
                             )
                         }
                     }
@@ -270,7 +290,7 @@ class WidgetWeatherSurfaceCollector {
                     val tv = view as? TextView
                     val cacheKey = "${tv?.text}|${view.width}|${view.height}|${tv?.textSize ?: 0f}"
                     val contour = contourSampler.sample(view, cacheKey)
-                    val mapped = if (contour != null) mapContourToOverlay(view, contour, overlayScaleY) else null
+                    val mapped = if (contour != null) mapContourToOverlay(view, contour) else null
                     addFullView(
                         out = out,
                         id = "date_${view.id}",
@@ -281,18 +301,17 @@ class WidgetWeatherSurfaceCollector {
                         effectiveAlpha = view.alpha,
                         overlayW = overlayW,
                         overlayH = overlayH,
-                        overlayScaleX = overlayScaleX,
-                        overlayScaleY = overlayScaleY,
                         topContourY = mapped,
                         snowScale = 0.42f
                     )
                 }
 
                 view.id == R.id.weather_layout -> {
-                    val weatherTv = view.findViewById<TextView>(R.id.weather_text)
+                    val weatherTv = cachedWeatherText[view]
+                        ?: view.findViewById<TextView>(R.id.weather_text)?.also { cachedWeatherText[view] = it }
                     val cacheKey = "${weatherTv?.text}|${view.width}|${view.height}|${weatherTv?.textSize ?: 0f}"
                     val contour = contourSampler.sample(view, cacheKey)
-                    val mapped = if (contour != null) mapContourToOverlay(view, contour, overlayScaleY) else null
+                    val mapped = if (contour != null) mapContourToOverlay(view, contour) else null
                     addFullView(
                         out = out,
                         id = "weather_${view.id}",
@@ -303,8 +322,6 @@ class WidgetWeatherSurfaceCollector {
                         effectiveAlpha = view.alpha,
                         overlayW = overlayW,
                         overlayH = overlayH,
-                        overlayScaleX = overlayScaleX,
-                        overlayScaleY = overlayScaleY,
                         topContourY = mapped,
                         snowScale = 0.42f
                     )
@@ -323,8 +340,6 @@ class WidgetWeatherSurfaceCollector {
                             effectiveAlpha = view.alpha * card.alpha,
                             overlayW = overlayW,
                             overlayH = overlayH,
-                            overlayScaleX = overlayScaleX,
-                            overlayScaleY = overlayScaleY,
                             snowScale = 1.0f
                         )
                     } else {
@@ -339,8 +354,6 @@ class WidgetWeatherSurfaceCollector {
                             effectiveAlpha = view.alpha * activeLine.alpha,
                             overlayW = overlayW,
                             overlayH = overlayH,
-                            overlayScaleX = overlayScaleX,
-                            overlayScaleY = overlayScaleY,
                             snowScale = 0f
                         )
                     }
@@ -359,8 +372,6 @@ class WidgetWeatherSurfaceCollector {
                             effectiveAlpha = view.alpha * card.alpha,
                             overlayW = overlayW,
                             overlayH = overlayH,
-                            overlayScaleX = overlayScaleX,
-                            overlayScaleY = overlayScaleY,
                             snowScale = 1.0f
                         )
                     } else {
@@ -373,9 +384,7 @@ class WidgetWeatherSurfaceCollector {
                             isClockGlyph = false,
                             effectiveAlpha = view.alpha,
                             overlayW = overlayW,
-                            overlayH = overlayH,
-                            overlayScaleX = overlayScaleX,
-                            overlayScaleY = overlayScaleY
+                            overlayH = overlayH
                         )
                     }
                 }
@@ -384,13 +393,18 @@ class WidgetWeatherSurfaceCollector {
                     val container = if (view.id == R.id.smart_chip_container) {
                         view as? ViewGroup
                     } else {
-                        view.findViewById<ViewGroup>(R.id.smart_chip_container)
+                        cachedChipContainer[view]
+                            ?: view.findViewById<ViewGroup>(R.id.smart_chip_container)?.also { cachedChipContainer[view] = it }
                     }
                     if (container != null && container.isShown) {
-                        view.getLocationInWindow(clipLoc)
-                        computeWindowScale(view, targetScale)
-                        val clipTop = (clipLoc[1] - overlayLoc[1]) / overlayScaleY
-                        val clipBottom = clipTop + view.height * (targetScale[1] / overlayScaleY)
+                        computeTransformToOverlay(view, targetMatrix)
+                        tmpPts[0] = 0f
+                        tmpPts[1] = 0f
+                        tmpPts[2] = 0f
+                        tmpPts[3] = view.height.toFloat()
+                        targetMatrix.mapPoints(tmpPts)
+                        val clipTop = tmpPts[1]
+                        val clipBottom = tmpPts[3]
                         val firstChipIndex = out.size
                         for (c in 0 until container.childCount) {
                             val child = container.getChildAt(c)
@@ -410,8 +424,6 @@ class WidgetWeatherSurfaceCollector {
                                 effectiveAlpha = view.alpha * child.alpha,
                                 overlayW = overlayW,
                                 overlayH = overlayH,
-                                overlayScaleX = overlayScaleX,
-                                overlayScaleY = overlayScaleY,
                                 clipTop = clipTop,
                                 clipBottom = clipBottom,
                                 snowScale = 1.0f
@@ -450,9 +462,7 @@ class WidgetWeatherSurfaceCollector {
                             isClockGlyph = false,
                             effectiveAlpha = view.alpha * card.alpha,
                             overlayW = overlayW,
-                            overlayH = overlayH,
-                            overlayScaleX = overlayScaleX,
-                            overlayScaleY = overlayScaleY
+                            overlayH = overlayH
                         )
                     } else {
                         addFullView(
@@ -464,9 +474,7 @@ class WidgetWeatherSurfaceCollector {
                             isClockGlyph = false,
                             effectiveAlpha = view.alpha,
                             overlayW = overlayW,
-                            overlayH = overlayH,
-                            overlayScaleX = overlayScaleX,
-                            overlayScaleY = overlayScaleY
+                            overlayH = overlayH
                         )
                     }
                 }
@@ -509,8 +517,6 @@ class WidgetWeatherSurfaceCollector {
         effectiveAlpha: Float,
         overlayW: Float,
         overlayH: Float,
-        overlayScaleX: Float,
-        overlayScaleY: Float,
         clipTop: Float = Float.NEGATIVE_INFINITY,
         clipBottom: Float = Float.POSITIVE_INFINITY,
         topContourY: FloatArray? = null,
@@ -530,8 +536,6 @@ class WidgetWeatherSurfaceCollector {
             effectiveAlpha = effectiveAlpha,
             overlayW = overlayW,
             overlayH = overlayH,
-            overlayScaleX = overlayScaleX,
-            overlayScaleY = overlayScaleY,
             clipTop = clipTop,
             clipBottom = clipBottom,
             topContourY = topContourY,
@@ -553,24 +557,25 @@ class WidgetWeatherSurfaceCollector {
         effectiveAlpha: Float = target.alpha,
         overlayW: Float,
         overlayH: Float,
-        overlayScaleX: Float,
-        overlayScaleY: Float,
         clipTop: Float = Float.NEGATIVE_INFINITY,
         clipBottom: Float = Float.POSITIVE_INFINITY,
         topContourY: FloatArray? = null,
         snowScale: Float = 1f
     ) {
-        target.getLocationInWindow(viewLoc)
-        computeWindowScale(target, targetScale)
-        val baseX = (viewLoc[0] - overlayLoc[0]) / overlayScaleX
-        val baseY = (viewLoc[1] - overlayLoc[1]) / overlayScaleY
-        val relScaleX = targetScale[0] / overlayScaleX
-        val relScaleY = targetScale[1] / overlayScaleY
+        computeTransformToOverlay(target, targetMatrix)
+        tmpPts[0] = localLeft
+        tmpPts[1] = localTop
+        tmpPts[2] = localRight
+        tmpPts[3] = localBottom
+        targetMatrix.mapPoints(tmpPts)
 
-        val left = baseX + localLeft * relScaleX
-        val top = (baseY + localTop * relScaleY).coerceAtLeast(clipTop)
-        val right = baseX + localRight * relScaleX
-        val bottom = (baseY + localBottom * relScaleY).coerceAtMost(clipBottom)
+        val localH = (localBottom - localTop).coerceAtLeast(1f)
+        val relScaleY = ((tmpPts[3] - tmpPts[1]) / localH).coerceAtLeast(0.01f)
+
+        val left = tmpPts[0]
+        val top = tmpPts[1].coerceAtLeast(clipTop)
+        val right = tmpPts[2]
+        val bottom = tmpPts[3].coerceAtMost(clipBottom)
 
         if (right <= left || bottom <= top) return
         if (right < 0f || left > overlayW || bottom < 0f || top > overlayH) return

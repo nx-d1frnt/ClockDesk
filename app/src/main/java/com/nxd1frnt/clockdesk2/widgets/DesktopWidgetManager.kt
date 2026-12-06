@@ -34,6 +34,7 @@ class DesktopWidgetManager(
 
     private val activeInstances = mutableListOf<WidgetInstance>()
     private val instanceViewMap = mutableMapOf<String, View>()
+    private var cachedOrderedViews: List<View>? = null
     @PublishedApi
     internal val activeControllers = mutableMapOf<String, DesktopWidgetController>()
 
@@ -57,6 +58,7 @@ class DesktopWidgetManager(
             it.alpha = 0f
         }
         instanceViewMap.clear()
+        cachedOrderedViews = null
         this.layoutKey = layoutKey
         loadLayout()
         onWidgetsChanged?.invoke()
@@ -84,7 +86,10 @@ class DesktopWidgetManager(
     }
 
     fun getViews(): List<View> {
-        return activeInstances.sortedBy { it.orderIndex }.mapNotNull { instanceViewMap[it.instanceId] }
+        return cachedOrderedViews ?: activeInstances
+            .sortedBy { it.orderIndex }
+            .mapNotNull { instanceViewMap[it.instanceId] }
+            .also { cachedOrderedViews = it }
     }
 
     fun isWidgetTypeActive(type: DesktopWidgetType): Boolean {
@@ -100,6 +105,7 @@ class DesktopWidgetManager(
     }
 
     private fun loadLayout() {
+        cachedOrderedViews = null
         activeInstances.clear()
         val jsonString = prefs.getString(layoutKey, null)
         if (jsonString != null) {
@@ -278,6 +284,7 @@ class DesktopWidgetManager(
 
     fun bindViews(viewsByType: Map<DesktopWidgetType, View?>) {
         instanceViewMap.clear()
+        cachedOrderedViews = null
         val currentHost = host
         for ((type, view) in viewsByType) {
             if (view == null) continue
@@ -342,6 +349,7 @@ class DesktopWidgetManager(
         )
 
         activeInstances.add(newInstance)
+        cachedOrderedViews = null
         host?.let {
             val controller = createController(newInstance, it)
             activeControllers[newInstance.instanceId] = controller
@@ -359,6 +367,7 @@ class DesktopWidgetManager(
     fun removeWidget(instance: WidgetInstance): Boolean {
         val removed = activeInstances.remove(instance)
         if (removed) {
+            cachedOrderedViews = null
             val controller = activeControllers.remove(instance.instanceId)
             controller?.onDestroy()
             val view = instanceViewMap.remove(instance.instanceId)

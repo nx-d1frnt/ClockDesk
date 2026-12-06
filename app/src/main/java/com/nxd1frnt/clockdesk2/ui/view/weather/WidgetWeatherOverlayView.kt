@@ -132,7 +132,9 @@ class WidgetWeatherOverlayView @JvmOverloads constructor(
     fun notifyWeatherStateChanged() {
         if (!isInteractionEnabled || isPaused || !isAttachedToWindow) return
         val snapshot = weatherSnapshotProvider?.invoke() ?: WeatherInteractionSnapshot()
-        if (engine.hasActiveEffects(snapshot)) {
+        if (engine.hasActiveEffects(snapshot) ||
+            (snapshot.type == WeatherType.CLEAR && snapshot.dayFactor > 0.1f && snapshot.intensity > 0.01f)
+        ) {
             startLoop()
         }
     }
