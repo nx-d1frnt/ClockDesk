@@ -2,8 +2,10 @@ package com.nxd1frnt.clockdesk2.desks
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.utils.Logger
+import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -119,6 +121,7 @@ class DeskManager(private val context: Context) {
             // Do not delete the last remaining desk
             return false
         }
+        val removedDesk = desks.firstOrNull { it.id == id } ?: return false
         val removed = desks.removeAll { it.id == id }
         if (removed) {
             // Re-normalize order
@@ -127,6 +130,20 @@ class DeskManager(private val context: Context) {
             if (prefs.getString("start_desk_id", null) == id) prefs.edit().remove("start_desk_id").apply()
             if (prefs.getString("last_selected_desk_id", null) == id) {
                 prefs.edit().putString("last_selected_desk_id", desks.first().id).apply()
+            }
+            if (removedDesk.type == DeskType.WIDGETS &&
+                removedDesk.widgetLayoutKey != DesktopWidgetManager.DEFAULT_LAYOUT_KEY
+            ) {
+                context.getSharedPreferences("DesktopLayout", Context.MODE_PRIVATE)
+                    .edit()
+                    .remove(removedDesk.widgetLayoutKey)
+                    .apply()
+                val posPrefName = DesktopWidgetManager.positionPreferencesName(removedDesk.widgetLayoutKey)
+                context.getSharedPreferences(posPrefName, Context.MODE_PRIVATE).edit().clear().commit()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    context.deleteSharedPreferences(posPrefName)
+                }
+                DeskAppearancePreferences.deleteProfile(context, removedDesk.widgetLayoutKey)
             }
             saveDesks()
             onDesksChanged?.invoke()

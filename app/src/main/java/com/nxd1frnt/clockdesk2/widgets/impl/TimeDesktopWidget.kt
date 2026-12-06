@@ -5,9 +5,9 @@ import android.widget.TextView
 import com.nxd1frnt.clockdesk2.ui.view.ClockTextView
 import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetDefinition
 import com.nxd1frnt.clockdesk2.widgets.WidgetInstance
+import com.nxd1frnt.clockdesk2.widgets.base.DateFormatCache
 import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetController
 import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetHost
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -19,6 +19,7 @@ class TimeDesktopWidget(
 
     override var rootView: View? = null
     val textView: TextView? get() = rootView as? TextView
+    private val dateFormatCache = DateFormatCache()
 
     override fun bindView(view: View) {
         super.bindView(view)
@@ -49,8 +50,9 @@ class TimeDesktopWidget(
         } else if (clockStyle.isTwoLine || clockStyle.isNumberOverlap || clockStyle.isInflate) {
             val hourPattern = if (timePattern.contains("h")) "hh" else "HH"
             val minutePattern = "mm"
-            val hourStr = SimpleDateFormat(hourPattern, Locale.getDefault()).format(currentTime)
-            val minStr = SimpleDateFormat(minutePattern, Locale.getDefault()).format(currentTime)
+            val locale = Locale.getDefault()
+            val hourStr = dateFormatCache.format(hourPattern, currentTime, locale)
+            val minStr = dateFormatCache.format(minutePattern, currentTime, locale)
             val safeHour = hourStr.toCharArray().joinToString("\u2060")
             val safeMin = minStr.toCharArray().joinToString("\u2060")
             view.text = "$safeHour\n$safeMin"
@@ -65,11 +67,12 @@ class TimeDesktopWidget(
             } else {
                 timePattern
             }
+            val locale = Locale.getDefault()
             try {
-                val formatted = SimpleDateFormat(effectivePattern, Locale.getDefault()).format(currentTime)
+                val formatted = dateFormatCache.format(effectivePattern, currentTime, locale)
                 view.text = formatted
             } catch (e: Exception) {
-                view.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(currentTime)
+                view.text = dateFormatCache.format("HH:mm", currentTime, locale)
             }
         }
     }

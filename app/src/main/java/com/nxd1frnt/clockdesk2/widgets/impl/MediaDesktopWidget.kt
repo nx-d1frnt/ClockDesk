@@ -16,7 +16,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import com.nxd1frnt.clockdesk2.utils.PowerSaveObserver
 import com.nxd1frnt.clockdesk2.utils.PowerStateManager
 import com.nxd1frnt.clockdesk2.utils.PowerSavePolicy
@@ -41,6 +40,7 @@ import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetDefinition
 import com.nxd1frnt.clockdesk2.widgets.WidgetInstance
 import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetController
 import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetHost
+import com.nxd1frnt.clockdesk2.widgets.base.PlaybackPositionTracker
 
 class MediaDesktopWidget(
     instance: WidgetInstance,
@@ -107,7 +107,6 @@ class MediaDesktopWidget(
         private set
 
     private var currentTrack: MusicTrack? = null
-    private var isPlayingState: Boolean = false
     private var canControlPlayback = false
 
     // Transport control callbacks
@@ -116,17 +115,11 @@ class MediaDesktopWidget(
     var onPrevAction: (() -> Unit)? = null
     var onTimeoutAction: (() -> Unit)? = null
 
-    private var isPausedTimedOut: Boolean = false
-
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var pausedFadeOutRunnable: Runnable? = null
+    private val playbackTracker = PlaybackPositionTracker(pauseTimeoutMs = 45_000L, handler = mainHandler)
     private var progressTrackerRunnable: Runnable? = null
 
     private var currentPositionMs: Long = 0L
-    private var currentDurationMs: Long = 0L
-    private var positionSampleMs = 0L
-    private var positionSampleAt = 0L
-    private var currentPlaybackSpeed: Float = 1f
     private var hostResumed = true
     private var isPowerSaving = false
     private val powerStateManager = PowerStateManager.getInstance(host.hostContext)
@@ -265,7 +258,7 @@ class MediaDesktopWidget(
         artworkSourceIcon?.tag = null
         compactSourceIcon?.tag = null
         expandedSourceIcon?.tag = null
-        currentTrack?.let { populateTrackData(it, isPlayingState) }
+        currentTrack?.let { populateTrackData(it, playbackTracker.isPlaying) }
     }
 
     private fun applyStyleVisibility(style: MediaStyle) {
@@ -306,7 +299,8 @@ class MediaDesktopWidget(
             )
             updateSourceIcon(trackToPreview)
         } else {
-            val isMusicActive = currentTrack != null && !isPausedTimedOut && (isPlayingState || pausedFadeOutRunnable != null)
+            val isMusicActive = currentTrack != null && !playbackTracker.isPausedTimedOut &&
+                (playbackTracker.isPlaying || playbackTracker.hasPendingPauseTimeout)
 
             if (!isMusicActive) {
                 layout.animate()
@@ -367,13 +361,13 @@ class MediaDesktopWidget(
             when (state) {
                 is PluginState.Playing -> {
                     currentTrack = state.track
-                    isPlayingState = true
+                    playbackTracker.markPlaying()
                     syncPositionFromTrack(state.track, isPlaying = true)
                     populateTrackData(state.track, isPlaying = true)
                 }
                 is PluginState.Paused -> {
                     currentTrack = state.track
-                    isPlayingState = false
+                    playbackTracker.markPausedWithoutTimeout()
                     syncPositionFromTrack(state.track, isPlaying = false)
                     populateTrackData(state.track, isPlaying = false)
                 }
@@ -395,14 +389,12 @@ class MediaDesktopWidget(
 
         when (state) {
             is PluginState.Playing -> {
-                isPausedTimedOut = false
-                cancelPausedTimeout()
+                playbackTracker.markPlaying()
                 val track = state.track
                 val trackInfoText = "${track.artist} - ${track.title}"
                 val isTextDifferent = trackInfoText != lastTrackInfo
                 lastTrackInfo = trackInfoText
                 currentTrack = track
-                isPlayingState = true
                 syncPositionFromTrack(track, isPlaying = true)
 
                 populateTrackData(track, isPlaying = true)
@@ -419,10 +411,10 @@ class MediaDesktopWidget(
                 val trackInfoText = "${track.artist} - ${track.title}"
                 lastTrackInfo = trackInfoText
                 currentTrack = track
-                isPlayingState = false
                 syncPositionFromTrack(track, isPlaying = false)
 
-                if (isPausedTimedOut) {
+                if (playbackTracker.isPausedTimedOut) {
+                    playbackTracker.markPausedWithoutTimeout()
                     // Rule: Do not show paused players again after timeout
                     return
                 }
@@ -434,41 +426,23 @@ class MediaDesktopWidget(
                 }
 
                 // 45-second inactivity timeout before fading to Idle
-                schedulePausedTimeout()
+                playbackTracker.markPaused(
+                    shouldTriggerTimeout = { !host.isEditMode && !playbackTracker.isPlaying },
+                    onTimeout = {
+                        performIdleTransition()
+                        onTimeoutAction?.invoke()
+                    }
+                )
             }
 
             is PluginState.Idle, is PluginState.Disabled -> {
-                isPausedTimedOut = false
-                cancelPausedTimeout()
+                playbackTracker.reset()
                 stopProgressTracker()
                 currentTrack = null
-                isPlayingState = false
                 progressBars().forEach { it.isPlaying = false }
                 performIdleTransition()
             }
         }
-    }
-
-    private fun schedulePausedTimeout() {
-        if (pausedFadeOutRunnable != null) {
-            // Already scheduled, do not continuously postpone timeout on repeated paused updates
-            return
-        }
-        val runnable = Runnable {
-            if (!host.isEditMode && !isPlayingState) {
-                isPausedTimedOut = true
-                performIdleTransition()
-                onTimeoutAction?.invoke()
-            }
-            pausedFadeOutRunnable = null
-        }
-        pausedFadeOutRunnable = runnable
-        mainHandler.postDelayed(runnable, 45_000L)
-    }
-
-    private fun cancelPausedTimeout() {
-        pausedFadeOutRunnable?.let { mainHandler.removeCallbacks(it) }
-        pausedFadeOutRunnable = null
     }
 
     private fun updateTextIfChanged(textView: TextView?, newText: CharSequence) {
@@ -530,7 +504,7 @@ class MediaDesktopWidget(
             }
         }
 
-        currentPositionMs = computeCurrentPositionMs()
+        currentPositionMs = playbackTracker.estimatedPositionMs()
         updateProgressBarUI()
     }
 
@@ -611,32 +585,26 @@ class MediaDesktopWidget(
         artworkSourceIcon?.setColorFilter(colors.accent, PorterDuff.Mode.SRC_IN)
     }
 
-    private fun computeCurrentPositionMs(nowElapsedMs: Long = SystemClock.elapsedRealtime()): Long {
-        val raw = if (isPlayingState && currentPlaybackSpeed > 0f) {
-            val elapsed = (nowElapsedMs - positionSampleAt).coerceAtLeast(0L)
-            positionSampleMs + (elapsed * currentPlaybackSpeed.toDouble()).toLong()
-        } else {
-            positionSampleMs
-        }
-        return if (currentDurationMs > 0L) raw.coerceIn(0L, currentDurationMs) else raw.coerceAtLeast(0L)
-    }
-
     private fun syncPositionFromTrack(track: MusicTrack, isPlaying: Boolean) {
-        currentDurationMs = track.durationMs ?: 0L
-        positionSampleMs = track.positionMs ?: 0L
-        positionSampleAt = track.positionUpdatedAtMs ?: SystemClock.elapsedRealtime()
-        currentPlaybackSpeed = if (isPlaying) track.playbackSpeed.coerceAtLeast(0f) else 0f
-        currentPositionMs = computeCurrentPositionMs()
+        playbackTracker.updateSample(
+            positionMs = track.positionMs,
+            durationMs = track.durationMs,
+            updatedAtMs = track.positionUpdatedAtMs,
+            playbackSpeed = track.playbackSpeed,
+            isPlaying = isPlaying
+        )
+        currentPositionMs = playbackTracker.estimatedPositionMs()
     }
 
     private fun resumeProgressTracker() {
         stopProgressTracker()
         val visible = hostResumed && instance.isVisible && rootView?.isShown == true &&
             isPlayerShown()
-        val animate = visible && isPlayingState &&
+        val animate = visible && playbackTracker.isPlaying &&
             !PowerSavePolicy.read(host.getPreferences(), isPowerSaving).pauseAnimations
         progressBars().forEach { it.isPlaying = animate && it.isShown }
-        if (!visible || !isPlayingState || currentDurationMs <= 0) return
+        val durationMs = playbackTracker.durationMs
+        if (!visible || !playbackTracker.isPlaying || durationMs <= 0) return
         val interval = if (isPowerSaving) 5000L else 1000L
         progressTrackerRunnable = object : Runnable {
             override fun run() {
@@ -644,9 +612,9 @@ class MediaDesktopWidget(
                     progressBars().forEach { it.isPlaying = false }
                     return
                 }
-                currentPositionMs = computeCurrentPositionMs()
+                currentPositionMs = playbackTracker.estimatedPositionMs()
                 updateProgressBarUI()
-                if (currentPlaybackSpeed > 0f && currentPositionMs < currentDurationMs) {
+                if (playbackTracker.playbackSpeed > 0f && currentPositionMs < playbackTracker.durationMs) {
                     mainHandler.postDelayed(this, interval)
                 }
             }
@@ -660,14 +628,15 @@ class MediaDesktopWidget(
     }
 
     private fun updateProgressBarUI() {
+        val durationMs = playbackTracker.durationMs
         progressBars().forEach { bar ->
-            bar.isPlaying = isPlayingState && hostResumed && rootView?.isShown == true &&
+            bar.isPlaying = playbackTracker.isPlaying && hostResumed && rootView?.isShown == true &&
                 bar.isShown &&
                 !PowerSavePolicy.read(host.getPreferences(), isPowerSaving).pauseAnimations
-            bar.progress = if (currentDurationMs > 0) {
-                ((currentPositionMs.toDouble() / currentDurationMs) * bar.max).toInt().coerceIn(0, bar.max)
+            bar.progress = if (durationMs > 0) {
+                ((currentPositionMs.toDouble() / durationMs) * bar.max).toInt().coerceIn(0, bar.max)
             } else 0
-            bar.visibility = if (currentDurationMs > 0) View.VISIBLE else View.GONE
+            bar.visibility = if (durationMs > 0) View.VISIBLE else View.GONE
         }
     }
 
@@ -978,7 +947,7 @@ class MediaDesktopWidget(
         onPause()
         powerStateManager.unregisterObserver(this)
         rootView?.removeOnAttachStateChangeListener(attachListener)
-        cancelPausedTimeout()
+        playbackTracker.cancelPauseTimeout()
         stopProgressTracker()
         rootView?.animate()?.cancel()
         nowPlayingTextView = null
@@ -1008,7 +977,7 @@ class MediaDesktopWidget(
         artworkProgress = null
         artworkPlayPause = null
         onTimeoutAction = null
-        isPausedTimedOut = false
+        playbackTracker.reset()
         super.onDestroy()
     }
 }

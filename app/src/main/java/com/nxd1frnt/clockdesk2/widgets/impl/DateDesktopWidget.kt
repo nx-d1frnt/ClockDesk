@@ -5,9 +5,9 @@ import android.widget.TextView
 import com.nxd1frnt.clockdesk2.ui.view.DateTextView
 import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetDefinition
 import com.nxd1frnt.clockdesk2.widgets.WidgetInstance
+import com.nxd1frnt.clockdesk2.widgets.base.DateFormatCache
 import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetController
 import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetHost
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -19,6 +19,7 @@ class DateDesktopWidget(
 
     override var rootView: View? = null
     val textView: TextView? get() = rootView as? TextView
+    private val dateFormatCache = DateFormatCache()
 
     override fun bindView(view: View) {
         super.bindView(view)
@@ -45,12 +46,11 @@ class DateDesktopWidget(
         } else {
             val pattern = fontManager.getDateFormatPattern().ifBlank { "EEE, MMM dd" }
             val effectivePattern = pattern.replace("\\n", " ").trim()
+            val locale = Locale.getDefault()
             try {
-                val dateFormat = SimpleDateFormat(effectivePattern, Locale.getDefault())
-                view.text = dateFormat.format(currentDate)
+                view.text = dateFormatCache.format(effectivePattern, currentDate, locale)
             } catch (e: Exception) {
-                val fallbackFormat = SimpleDateFormat("EEE, MMM dd", Locale.getDefault())
-                view.text = fallbackFormat.format(currentDate)
+                view.text = dateFormatCache.format("EEE, MMM dd", currentDate, locale)
             }
         }
     }
@@ -77,14 +77,14 @@ class DateDesktopWidget(
                 }
             }
 
-            val line1 = SimpleDateFormat(topPattern.ifBlank { "EEE" }, locale).format(currentDate)
-            val line2 = SimpleDateFormat(bottomPattern.ifBlank { "MMM d" }, locale).format(currentDate)
+            val line1 = dateFormatCache.format(topPattern.ifBlank { "EEE" }, currentDate, locale)
+            val line2 = dateFormatCache.format(bottomPattern.ifBlank { "MMM d" }, currentDate, locale)
             val safeLine1 = line1.toCharArray().joinToString("\u2060")
             val safeLine2 = line2.toCharArray().joinToString("\u2060")
             "$safeLine1\n$safeLine2"
         } catch (e: Exception) {
-            val line1 = SimpleDateFormat("EEE", locale).format(currentDate)
-            val line2 = SimpleDateFormat("MMM d", locale).format(currentDate)
+            val line1 = dateFormatCache.format("EEE", currentDate, locale)
+            val line2 = dateFormatCache.format("MMM d", currentDate, locale)
             "$line1\n$line2"
         }
     }

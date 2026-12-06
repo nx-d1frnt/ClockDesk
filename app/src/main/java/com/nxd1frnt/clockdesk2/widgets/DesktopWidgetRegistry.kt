@@ -5,6 +5,14 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import com.nxd1frnt.clockdesk2.R
+import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetController
+import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetHost
+import com.nxd1frnt.clockdesk2.widgets.impl.DateDesktopWidget
+import com.nxd1frnt.clockdesk2.widgets.impl.LyricsDesktopWidget
+import com.nxd1frnt.clockdesk2.widgets.impl.MediaDesktopWidget
+import com.nxd1frnt.clockdesk2.widgets.impl.SmartChipsDesktopWidget
+import com.nxd1frnt.clockdesk2.widgets.impl.TimeDesktopWidget
+import com.nxd1frnt.clockdesk2.widgets.impl.WeatherDesktopWidget
 
 object DesktopWidgetRegistry {
 
@@ -56,6 +64,10 @@ object ClockWidgetDefinition : DesktopWidgetDefinition {
     override fun createView(context: Context, parent: ViewGroup): View {
         return LayoutInflater.from(context).inflate(R.layout.widget_clock_template, parent, false)
     }
+
+    override fun createController(instance: WidgetInstance, host: DesktopWidgetHost): DesktopWidgetController {
+        return TimeDesktopWidget(instance, this, host)
+    }
 }
 
 object DateWidgetDefinition : DesktopWidgetDefinition {
@@ -81,6 +93,10 @@ object DateWidgetDefinition : DesktopWidgetDefinition {
 
     override fun createView(context: Context, parent: ViewGroup): View {
         return LayoutInflater.from(context).inflate(R.layout.widget_date_template, parent, false)
+    }
+
+    override fun createController(instance: WidgetInstance, host: DesktopWidgetHost): DesktopWidgetController {
+        return DateDesktopWidget(instance, this, host)
     }
 }
 
@@ -111,6 +127,10 @@ object MediaWidgetDefinition : DesktopWidgetDefinition {
     override fun createView(context: Context, parent: ViewGroup): View {
         return LayoutInflater.from(context).inflate(R.layout.widget_media_template, parent, false)
     }
+
+    override fun createController(instance: WidgetInstance, host: DesktopWidgetHost): DesktopWidgetController {
+        return MediaDesktopWidget(instance, this, host)
+    }
 }
 
 object SmartChipsWidgetDefinition : DesktopWidgetDefinition {
@@ -132,6 +152,10 @@ object SmartChipsWidgetDefinition : DesktopWidgetDefinition {
 
     override fun createView(context: Context, parent: ViewGroup): View {
         return LayoutInflater.from(context).inflate(R.layout.widget_smart_chips_template, parent, false)
+    }
+
+    override fun createController(instance: WidgetInstance, host: DesktopWidgetHost): DesktopWidgetController {
+        return SmartChipsDesktopWidget(instance, this, host)
     }
 }
 
@@ -156,6 +180,10 @@ object WeatherWidgetDefinition : DesktopWidgetDefinition {
 
     override fun createView(context: Context, parent: ViewGroup): View {
         return LayoutInflater.from(context).inflate(R.layout.widget_weather_template, parent, false)
+    }
+
+    override fun createController(instance: WidgetInstance, host: DesktopWidgetHost): DesktopWidgetController {
+        return WeatherDesktopWidget(instance, this, host)
     }
 }
 
@@ -184,5 +212,9 @@ object LyricsWidgetDefinition : DesktopWidgetDefinition {
 
     override fun createView(context: Context, parent: ViewGroup): View {
         return LayoutInflater.from(context).inflate(R.layout.widget_lyrics_template, parent, false)
+    }
+
+    override fun createController(instance: WidgetInstance, host: DesktopWidgetHost): DesktopWidgetController {
+        return LyricsDesktopWidget(instance, this, host)
     }
 }

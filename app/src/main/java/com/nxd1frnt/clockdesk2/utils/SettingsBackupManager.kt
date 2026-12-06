@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
 import androidx.preference.PreferenceManager
+import com.nxd1frnt.clockdesk2.desks.DeskType
+import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetManager
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -12,10 +14,13 @@ object SettingsBackupManager {
     private val PREF_FILES = listOf(
         "ClockDeskPrefs",
         "WidgetPositions",
+        "DesksConfig",
+        "DesktopLayout",
         "update_prefs"
     )
 
     private const val KEY_DESKCONNECT = "DeskConnect"
+    private const val KEY_DYNAMIC_DESK_PREFS = "DynamicDeskPrefs"
 
     fun exportSettings(context: Context, uri: Uri, includeConnectedDevices: Boolean = true): Boolean {
         return try {
@@ -24,6 +29,11 @@ object SettingsBackupManager {
             for (prefFile in PREF_FILES) {
                 val prefs = context.getSharedPreferences(prefFile, Context.MODE_PRIVATE)
                 root.put(prefFile, serializePreferences(prefs))
+            }
+
+            val dynamicDeskPrefs = collectDynamicDeskPrefs(context)
+            if (dynamicDeskPrefs.length() > 0) {
+                root.put(KEY_DYNAMIC_DESK_PREFS, dynamicDeskPrefs)
             }
 
             if (includeConnectedDevices) {
@@ -69,11 +79,52 @@ object SettingsBackupManager {
                 deserializePreferences(defaultPrefs, deskConnectJson)
             }
 
+            val dynamicDeskPrefs = root.optJSONObject(KEY_DYNAMIC_DESK_PREFS)
+            if (dynamicDeskPrefs != null) {
+                val keys = dynamicDeskPrefs.keys()
+                while (keys.hasNext()) {
+                    val prefName = keys.next()
+                    val prefJson = dynamicDeskPrefs.optJSONObject(prefName) ?: continue
+                    val prefs = context.getSharedPreferences(prefName, Context.MODE_PRIVATE)
+                    deserializePreferences(prefs, prefJson)
+                }
+            }
+
             true
         } catch (e: Exception) {
             Logger.e("SettingsBackupManager") { "Import failed: ${e.message}" }
             false
         }
+    }
+
+    private fun collectDynamicDeskPrefs(context: Context): JSONObject {
+        val result = JSONObject()
+        val desksConfig = context.getSharedPreferences("DesksConfig", Context.MODE_PRIVATE)
+        val desksJsonStr = desksConfig.getString("desks_list_json", null) ?: return result
+        try {
+            val array = JSONArray(desksJsonStr)
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val type = obj.optString("type", "")
+                val layoutKey = obj.optString("widgetLayoutKey", "")
+                if (type != DeskType.WIDGETS.typeId || layoutKey.isBlank() || layoutKey == DesktopWidgetManager.DEFAULT_LAYOUT_KEY) {
+                    continue
+                }
+                val prefNames = listOf(
+                    DesktopWidgetManager.positionPreferencesName(layoutKey),
+                    "DeskAppearance_$layoutKey"
+                )
+                for (prefName in prefNames) {
+                    val prefs = context.getSharedPreferences(prefName, Context.MODE_PRIVATE)
+                    if (prefs.all.isNotEmpty()) {
+                        result.put(prefName, serializePreferences(prefs))
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Logger.w("SettingsBackupManager") { "Failed to collect dynamic desk prefs: ${e.message}" }
+        }
+        return result
     }
 
     private fun serializePreferences(prefs: SharedPreferences): JSONObject {

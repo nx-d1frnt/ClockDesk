@@ -6,6 +6,8 @@ import android.view.ViewGroup
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.nxd1frnt.clockdesk2.R
+import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetController
+import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetHost
 
 enum class WidgetGalleryCategory(@StringRes val titleRes: Int) {
     ESSENTIALS(R.string.widget_gallery_section_essentials),
@@ -78,4 +80,5 @@ interface DesktopWidgetDefinition {
     val supportedFeatures: Set<WidgetFeature>
 
     fun createView(context: Context, parent: ViewGroup): View
+    fun createController(instance: WidgetInstance, host: DesktopWidgetHost): DesktopWidgetController
 }

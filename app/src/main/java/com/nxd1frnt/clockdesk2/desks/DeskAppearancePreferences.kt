@@ -2,6 +2,7 @@ package com.nxd1frnt.clockdesk2.desks
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetManager
 
 /** Widget appearance belongs to a desk; application and background settings stay shared. */
@@ -41,6 +42,15 @@ class DeskAppearancePreferences(private val context: Context) : SharedPreference
             val editor = profile(context, destinationKey).edit().clear()
             source.all.filterKeys { it in widgetKeys }.forEach { (key, value) -> putValue(editor, key, value) }
             editor.putBoolean("profile_initialized", true).apply()
+        }
+
+        fun deleteProfile(context: Context, layoutKey: String) {
+            if (layoutKey == DesktopWidgetManager.DEFAULT_LAYOUT_KEY) return
+            val prefName = "DeskAppearance_$layoutKey"
+            context.getSharedPreferences(prefName, Context.MODE_PRIVATE).edit().clear().commit()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                context.deleteSharedPreferences(prefName)
+            }
         }
 
         internal fun putValue(editor: SharedPreferences.Editor, key: String, value: Any?) {

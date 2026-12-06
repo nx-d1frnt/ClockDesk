@@ -3,19 +3,11 @@ package com.nxd1frnt.clockdesk2.widgets
 import android.content.Context
 import android.content.SharedPreferences
 import android.view.View
-import android.view.ViewGroup
 import androidx.constraintlayout.widget.ConstraintLayout
 import com.nxd1frnt.clockdesk2.desks.DeskAppearancePreferences
-import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.utils.Logger
 import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetController
 import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetHost
-import com.nxd1frnt.clockdesk2.widgets.impl.DateDesktopWidget
-import com.nxd1frnt.clockdesk2.widgets.impl.LyricsDesktopWidget
-import com.nxd1frnt.clockdesk2.widgets.impl.MediaDesktopWidget
-import com.nxd1frnt.clockdesk2.widgets.impl.SmartChipsDesktopWidget
-import com.nxd1frnt.clockdesk2.widgets.impl.TimeDesktopWidget
-import com.nxd1frnt.clockdesk2.widgets.impl.WeatherDesktopWidget
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -126,6 +118,14 @@ class DesktopWidgetManager(
                     val alignV = obj.optInt("alignV", 2)
                     val internalGravity = obj.optInt("internalGravity", 1)
                     val isVisible = obj.optBoolean("isVisible", true)
+                    val customSettings = mutableMapOf<String, String>()
+                    obj.optJSONObject("customSettings")?.let { settingsJson ->
+                        val keys = settingsJson.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            customSettings[key] = settingsJson.optString(key, "")
+                        }
+                    }
 
                     val instance = WidgetInstance(
                         instanceId = instanceId,
@@ -137,7 +137,8 @@ class DesktopWidgetManager(
                         alignH = alignH,
                         alignV = alignV,
                         internalGravity = internalGravity,
-                        isVisible = isVisible
+                        isVisible = isVisible,
+                        customSettings = customSettings
                     )
                     activeInstances.add(instance)
                 }
@@ -246,6 +247,13 @@ class DesktopWidgetManager(
                 put("alignV", instance.alignV)
                 put("internalGravity", instance.internalGravity)
                 put("isVisible", instance.isVisible)
+                if (instance.customSettings.isNotEmpty()) {
+                    val settingsJson = JSONObject()
+                    instance.customSettings.forEach { (key, value) ->
+                        settingsJson.put(key, value)
+                    }
+                    put("customSettings", settingsJson)
+                }
             }
             array.put(obj)
         }
@@ -255,38 +263,23 @@ class DesktopWidgetManager(
         Logger.d(TAG) { "Desktop layout saved with ${activeInstances.size} widgets" }
     }
 
-    private fun createController(instance: WidgetInstance, currentHost: DesktopWidgetHost): DesktopWidgetController {
-        val definition = DesktopWidgetRegistry.get(instance.type) ?: throw IllegalArgumentException("Unknown type: ${instance.type}")
-        return when (instance.type) {
-            DesktopWidgetType.TIME -> TimeDesktopWidget(instance, definition, currentHost)
-            DesktopWidgetType.DATE -> DateDesktopWidget(instance, definition, currentHost)
-            DesktopWidgetType.MEDIA -> MediaDesktopWidget(instance, definition, currentHost)
-            DesktopWidgetType.LYRICS -> LyricsDesktopWidget(instance, definition, currentHost)
-            DesktopWidgetType.SMART_CHIPS -> SmartChipsDesktopWidget(instance, definition, currentHost)
-            DesktopWidgetType.WEATHER -> WeatherDesktopWidget(instance, definition, currentHost)
-        }
+    fun updateWidgetSettings(instanceId: String, updater: (MutableMap<String, String>) -> Unit): Boolean {
+        val instance = activeInstances.firstOrNull { it.instanceId == instanceId } ?: return false
+        updater(instance.customSettings)
+        saveLayout()
+        return true
     }
 
-    fun bindExistingViews(
-        timeView: View?,
-        dateView: View?,
-        mediaView: View?,
-        chipsView: View?,
-        weatherView: View?,
-        lyricsView: View? = null
-    ) {
-        instanceViewMap.clear()
-        val allTypesWithViews = listOf(
-            DesktopWidgetType.TIME to timeView,
-            DesktopWidgetType.DATE to dateView,
-            DesktopWidgetType.MEDIA to mediaView,
-            DesktopWidgetType.LYRICS to lyricsView,
-            DesktopWidgetType.SMART_CHIPS to chipsView,
-            DesktopWidgetType.WEATHER to weatherView
-        )
+    private fun createController(instance: WidgetInstance, currentHost: DesktopWidgetHost): DesktopWidgetController {
+        val definition = DesktopWidgetRegistry.get(instance.type)
+            ?: throw IllegalArgumentException("Unknown type: ${instance.type}")
+        return definition.createController(instance, currentHost)
+    }
 
+    fun bindViews(viewsByType: Map<DesktopWidgetType, View?>) {
+        instanceViewMap.clear()
         val currentHost = host
-        for ((type, view) in allTypesWithViews) {
+        for ((type, view) in viewsByType) {
             if (view == null) continue
             val instance = activeInstances.firstOrNull { it.type == type }
             if (instance != null) {
@@ -306,6 +299,26 @@ class DesktopWidgetManager(
                 view.alpha = 0f
             }
         }
+    }
+
+    fun bindExistingViews(
+        timeView: View?,
+        dateView: View?,
+        mediaView: View?,
+        chipsView: View?,
+        weatherView: View?,
+        lyricsView: View? = null
+    ) {
+        bindViews(
+            mapOf(
+                DesktopWidgetType.TIME to timeView,
+                DesktopWidgetType.DATE to dateView,
+                DesktopWidgetType.MEDIA to mediaView,
+                DesktopWidgetType.LYRICS to lyricsView,
+                DesktopWidgetType.SMART_CHIPS to chipsView,
+                DesktopWidgetType.WEATHER to weatherView
+            )
+        )
     }
 
     fun addWidget(type: DesktopWidgetType): WidgetInstance? {

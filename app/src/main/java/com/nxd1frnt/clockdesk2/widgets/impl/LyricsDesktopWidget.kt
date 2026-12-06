@@ -10,7 +10,6 @@ import android.graphics.text.LineBreaker
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.text.Layout
 import android.util.DisplayMetrics
 import android.util.TypedValue
@@ -45,6 +44,7 @@ import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetDefinition
 import com.nxd1frnt.clockdesk2.widgets.WidgetInstance
 import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetController
 import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetHost
+import com.nxd1frnt.clockdesk2.widgets.base.PlaybackPositionTracker
 
 class LyricsDesktopWidget(
     instance: WidgetInstance,
@@ -81,12 +81,7 @@ class LyricsDesktopWidget(
     private var currentTrack: MusicTrack? = null
     private var currentTrackKey: String? = null
     private var currentLyrics: LyricsData? = null
-    private var isPlayingState: Boolean = false
-    private var isPausedTimedOut: Boolean = false
-    private var hasValidPosition: Boolean = false
-    private var positionSampleMs: Long = 0L
-    private var positionSampleAt: Long = 0L
-    private var playbackSpeed: Float = 1f
+    private val playbackTracker = PlaybackPositionTracker(pauseTimeoutMs = PAUSE_TIMEOUT_MS, handler = mainHandler)
     private var activeLineIndex: Int = -1
     private var activeInstrumental: InstrumentalSegment? = null
     private var lastPlayedLyrics: LyricsData? = null
@@ -98,7 +93,6 @@ class LyricsDesktopWidget(
     private var hostResumed: Boolean = true
     private var isPowerSaving: Boolean = false
 
-    private var pausedFadeOutRunnable: Runnable? = null
     private var syncTickerRunnable: Runnable? = null
     private var isFadingOut: Boolean = false
 
@@ -195,7 +189,7 @@ class LyricsDesktopWidget(
             renderEditModePreview()
         } else {
             updateWidgetVisibility()
-            if (currentLyrics?.isSynced == true && hasValidPosition) {
+            if (currentLyrics?.isSynced == true && playbackTracker.hasValidPosition) {
                 updateActiveLineFromPosition(animate = false, forceRender = true)
             } else {
                 renderCurrentLyrics(animate = false)
@@ -230,8 +224,7 @@ class LyricsDesktopWidget(
         resetTextViewAnimations()
         powerStateManager.unregisterObserver(this)
         stopSyncTicker()
-        pausedFadeOutRunnable?.let { mainHandler.removeCallbacks(it) }
-        pausedFadeOutRunnable = null
+        playbackTracker.cancelPauseTimeout()
         singleInstrumental = null
         focusInstrumental = null
         cardInstrumental = null
@@ -261,25 +254,17 @@ class LyricsDesktopWidget(
     fun handleMusicStateUpdate(state: PluginState, animate: Boolean = true) {
         when (state) {
             is PluginState.Playing -> {
-                pausedFadeOutRunnable?.let { mainHandler.removeCallbacks(it) }
-                pausedFadeOutRunnable = null
-                isPausedTimedOut = false
-                isPlayingState = true
+                playbackTracker.markPlaying()
                 updateTrackAndPosition(state.track, animate = animate)
                 updateVisibleInstrumentalAppearance()
                 resumeSyncTicker()
             }
             is PluginState.Paused -> {
-                isPlayingState = false
-                if (!isPausedTimedOut && pausedFadeOutRunnable == null) {
-                    val runnable = Runnable {
-                        pausedFadeOutRunnable = null
-                        isPausedTimedOut = true
+                playbackTracker.markPaused(
+                    onTimeout = {
                         updateWidgetVisibility()
                     }
-                    pausedFadeOutRunnable = runnable
-                    mainHandler.postDelayed(runnable, PAUSE_TIMEOUT_MS)
-                }
+                )
                 updateTrackAndPosition(state.track, animate = animate)
                 updateVisibleInstrumentalAppearance()
                 lyricsRepo.updateLastPlayedLineIndex(lastPlayedLineIndex)
@@ -287,10 +272,7 @@ class LyricsDesktopWidget(
             }
             is PluginState.Idle, is PluginState.Disabled -> {
                 lyricsRepo.updateLastPlayedLineIndex(lastPlayedLineIndex)
-                pausedFadeOutRunnable?.let { mainHandler.removeCallbacks(it) }
-                pausedFadeOutRunnable = null
-                isPlayingState = false
-                isPausedTimedOut = false
+                playbackTracker.reset()
                 currentTrack = null
                 currentTrackKey = null
                 currentLyrics = null
@@ -310,12 +292,13 @@ class LyricsDesktopWidget(
         val newKey = "${track.artist.trim().lowercase()}|${track.title.trim().lowercase()}"
         val trackChanged = newKey != currentTrackKey
         currentTrack = track
-        hasValidPosition = track.positionMs != null && track.durationMs != null && track.durationMs > 0L
-        if (track.positionMs != null) {
-            positionSampleMs = track.positionMs
-            positionSampleAt = track.positionUpdatedAtMs ?: SystemClock.elapsedRealtime()
-        }
-        playbackSpeed = if (isPlayingState) track.playbackSpeed.coerceAtLeast(0f) else 0f
+        playbackTracker.updateSample(
+            positionMs = track.positionMs,
+            durationMs = track.durationMs,
+            updatedAtMs = track.positionUpdatedAtMs,
+            playbackSpeed = track.playbackSpeed,
+            isPlaying = playbackTracker.isPlaying
+        )
 
         if (trackChanged) {
             currentTrackKey = newKey
@@ -344,7 +327,7 @@ class LyricsDesktopWidget(
                                 lyricsAdapter.submitLines(emptyList())
                             }
                             plainText?.text = fetched?.plainLyrics ?: ""
-                            if (fetched != null && fetched.isSynced && hasValidPosition) {
+                            if (fetched != null && fetched.isSynced && playbackTracker.hasValidPosition) {
                                 updateActiveLineFromPosition(animate = false, forceRender = true)
                             } else if (host.isEditMode) {
                                 renderEditModePreview()
@@ -371,20 +354,13 @@ class LyricsDesktopWidget(
     }
 
     private fun currentEstimatedPositionMs(): Long {
-        if (!hasValidPosition) return 0L
-        val rawPos = if (isPlayingState && playbackSpeed > 0f) {
-            val elapsed = (SystemClock.elapsedRealtime() - positionSampleAt).coerceAtLeast(0L)
-            positionSampleMs + (elapsed * playbackSpeed.toDouble()).toLong()
-        } else {
-            positionSampleMs
-        }
-        val durationMs = currentTrack?.durationMs?.takeIf { it > 0L }
-        return if (durationMs != null) rawPos.coerceIn(0L, durationMs) else rawPos.coerceAtLeast(0L)
+        if (!playbackTracker.hasValidPosition) return 0L
+        return playbackTracker.estimatedPositionMs()
     }
 
     private fun refreshPositionState() {
         val lyrics = currentLyrics ?: return
-        if (!lyrics.isSynced || !hasValidPosition) return
+        if (!lyrics.isSynced || !playbackTracker.hasValidPosition) return
         val posMs = currentEstimatedPositionMs()
         activeLineIndex = LrcParser.findActiveLineIndex(lyrics.syncedLines, posMs)
         activeInstrumental = LrcParser.findInstrumentalSegment(lyrics.syncedLines, posMs, currentTrack?.durationMs)
@@ -395,7 +371,7 @@ class LyricsDesktopWidget(
 
     private fun updateActiveLineFromPosition(animate: Boolean, forceRender: Boolean = false) {
         val lyrics = currentLyrics ?: return
-        if (!lyrics.isSynced || !hasValidPosition) return
+        if (!lyrics.isSynced || !playbackTracker.hasValidPosition) return
 
         val posMs = currentEstimatedPositionMs()
         val newIndex = LrcParser.findActiveLineIndex(lyrics.syncedLines, posMs)
@@ -438,7 +414,7 @@ class LyricsDesktopWidget(
 
     private fun updateVisibleInstrumentalAppearance() {
         listOfNotNull(singleInstrumental, focusInstrumental, cardInstrumental).forEach { indicator ->
-            applyInstrumentalAppearance(indicator, isPlayingState)
+            applyInstrumentalAppearance(indicator, playbackTracker.isPlaying)
         }
     }
 
@@ -462,7 +438,7 @@ class LyricsDesktopWidget(
             LyricsStyle.SCROLLING_CARD -> cardInstrumental
         } ?: return
         val progress = (segment.progressFraction(posMs) * INSTRUMENTAL_PROGRESS_MAX).toInt()
-        applyInstrumentalAppearance(indicator, isPlayingState)
+        applyInstrumentalAppearance(indicator, playbackTracker.isPlaying)
         if (indicator.visibility == View.VISIBLE) {
             indicator.setProgressCompat(progress, animate && shouldAnimate())
         }
@@ -472,7 +448,7 @@ class LyricsDesktopWidget(
         val style = host.fontManager?.getLyricsStyle() ?: LyricsStyle.FOCUS_THREE_LINE
         val live = currentLyrics?.takeIf { it.hasAnyLyrics }
         if (live != null) {
-            if (live.isSynced && hasValidPosition) {
+            if (live.isSynced && playbackTracker.hasValidPosition) {
                 renderSyncedLyrics(
                     lyrics = live,
                     style = style,
@@ -580,7 +556,7 @@ class LyricsDesktopWidget(
         val lyrics = currentLyrics ?: return
         val style = host.fontManager?.getLyricsStyle() ?: LyricsStyle.FOCUS_THREE_LINE
 
-        if (lyrics.isSynced && hasValidPosition) {
+        if (lyrics.isSynced && playbackTracker.hasValidPosition) {
             renderSyncedLyrics(
                 lyrics = lyrics,
                 style = style,
@@ -620,7 +596,7 @@ class LyricsDesktopWidget(
                     cardInstrumental?.visibility = View.GONE
                     singleInstrumental?.let { indicator ->
                         indicator.visibility = View.VISIBLE
-                        applyInstrumentalAppearance(indicator, isPlayingState)
+                        applyInstrumentalAppearance(indicator, playbackTracker.isPlaying)
                         indicator.setProgressCompat(progress, animate && shouldAnimate())
                     }
                 }
@@ -632,7 +608,7 @@ class LyricsDesktopWidget(
                     cardInstrumental?.visibility = View.GONE
                     focusInstrumental?.let { indicator ->
                         indicator.visibility = View.VISIBLE
-                        applyInstrumentalAppearance(indicator, isPlayingState)
+                        applyInstrumentalAppearance(indicator, playbackTracker.isPlaying)
                         indicator.setProgressCompat(progress, animate && shouldAnimate())
                     }
                     animateTextChange(prevText, prevLine, animate)
@@ -656,7 +632,7 @@ class LyricsDesktopWidget(
                     }
                     cardInstrumental?.let { indicator ->
                         indicator.visibility = View.VISIBLE
-                        applyInstrumentalAppearance(indicator, isPlayingState)
+                        applyInstrumentalAppearance(indicator, playbackTracker.isPlaying)
                         indicator.setProgressCompat(progress, animate && shouldAnimate())
                     }
                 }
@@ -832,14 +808,15 @@ class LyricsDesktopWidget(
         val shouldShow = if (host.isEditMode) {
             true
         } else {
-            val musicActive = currentTrack != null && !isPausedTimedOut && (isPlayingState || pausedFadeOutRunnable != null)
+            val musicActive = currentTrack != null && !playbackTracker.isPausedTimedOut &&
+                (playbackTracker.isPlaying || playbackTracker.hasPendingPauseTimeout)
             val lyrics = currentLyrics
             if (!musicActive || !lyricsRepo.isEnabled() || lyrics == null || !lyrics.hasAnyLyrics) {
                 false
             } else {
                 when (style) {
-                    LyricsStyle.SINGLE_LINE, LyricsStyle.FOCUS_THREE_LINE -> lyrics.isSynced && hasValidPosition
-                    LyricsStyle.SCROLLING_CARD -> (lyrics.isSynced && hasValidPosition) || !lyrics.plainLyrics.isNullOrBlank()
+                    LyricsStyle.SINGLE_LINE, LyricsStyle.FOCUS_THREE_LINE -> lyrics.isSynced && playbackTracker.hasValidPosition
+                    LyricsStyle.SCROLLING_CARD -> (lyrics.isSynced && playbackTracker.hasValidPosition) || !lyrics.plainLyrics.isNullOrBlank()
                 }
             }
         }
@@ -917,14 +894,14 @@ class LyricsDesktopWidget(
         stopSyncTicker()
         val root = rootView ?: return
         val lyrics = currentLyrics
-        if (!hostResumed || !isPlayingState || !hasValidPosition || lyrics == null || !lyrics.isSynced || !root.isAttachedToWindow) {
+        if (!hostResumed || !playbackTracker.isPlaying || !playbackTracker.hasValidPosition || lyrics == null || !lyrics.isSynced || !root.isAttachedToWindow) {
             return
         }
         val intervalMs = if (isPowerSaving) POWER_SAVE_TICK_MS else SYNC_TICK_MS
         val runnable = object : Runnable {
             override fun run() {
                 updateActiveLineFromPosition(animate = true)
-                if (isPlayingState && hostResumed) {
+                if (playbackTracker.isPlaying && hostResumed) {
                     mainHandler.postDelayed(this, intervalMs)
                 }
             }
