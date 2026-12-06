@@ -3592,6 +3592,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         com.nxd1frnt.clockdesk2.alarms.DeskAlarmManager.refreshSchedule()
         if (::desksPagerAdapter.isInitialized) desksPagerAdapter.setHostResumed(true)
         isResumed = true
+        musicManager?.onHostResume()
         desktopWidgetManager.getControllers().forEach { it.onResume() }
         if (::entranceAnimationManager.isInitialized) {
             if (entranceAnimationManager.isComplete) completeStartup()
@@ -4070,6 +4071,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             desksPagerAdapter.setHostResumed(false)
         }
         super.onPause()
+        musicManager?.onHostPause()
         musicStateUpdates.pause(replayLatest = true)
         backgroundLoads.pause(replayLatest = isBackgroundLoading)
         if (isBackgroundLoading) {

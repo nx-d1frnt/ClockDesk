@@ -73,8 +73,12 @@ object DeskNotificationHelper {
         Color.parseColor("#F48FB1")  // Pink
     )
 
+    private var cachedFontsList: List<FontItem>? = null
+    private val typefaceCache = HashMap<String, Typeface>()
+    private val axesCache = HashMap<String, List<FontAxis>>()
+
     fun getFontsList(context: Context): List<FontItem> {
-        return FontManager.buildFontsList(context)
+        return cachedFontsList ?: FontManager.buildFontsList(context).also { cachedFontsList = it }
     }
 
     fun getFontIdentifier(context: Context, item: FontItem): String {
@@ -108,11 +112,21 @@ object DeskNotificationHelper {
     }
 
     fun addCustomFont(context: Context, uri: Uri): String? {
-        return FontManager.importCustomFontToStorage(context, uri)
+        return FontManager.importCustomFontToStorage(context, uri)?.also {
+            cachedFontsList = null
+            typefaceCache.clear()
+            axesCache.clear()
+        }
     }
 
     fun deleteCustomFont(context: Context, item: FontItem): Boolean {
-        return FontManager.deleteCustomFontFile(context, item)
+        return FontManager.deleteCustomFontFile(context, item).also { deleted ->
+            if (deleted) {
+                cachedFontsList = null
+                typefaceCache.clear()
+                axesCache.clear()
+            }
+        }
     }
 
     fun getFontAxesDetails(
@@ -122,8 +136,16 @@ object DeskNotificationHelper {
     ): List<FontAxis> {
         val idx = resolveSelectedFontIndex(context, prefs, fonts)
         val item = fonts.getOrNull(idx) ?: return emptyList()
+        val key = when (item) {
+            is FontItem.ResourceFont -> "res:${item.resId}"
+            is FontItem.CustomFont -> "file:${item.path}"
+            else -> return emptyList()
+        }
+        axesCache[key]?.let { return it }
         return try {
-            FontManager.getFontAxesDetailsForItem(context, item)
+            FontManager.getFontAxesDetailsForItem(context, item).also {
+                axesCache[key] = it
+            }
         } catch (e: Exception) {
             emptyList()
         }
@@ -191,12 +213,20 @@ object DeskNotificationHelper {
         val fonts = getFontsList(context)
         val idx = resolveSelectedFontIndex(context, prefs, fonts)
         val matched = fonts.getOrNull(idx)
+        val key = when (matched) {
+            is FontItem.ResourceFont -> "res:${matched.resId}"
+            is FontItem.CustomFont -> "file:${matched.path}"
+            else -> "default"
+        }
+        typefaceCache[key]?.let { return it }
         return try {
-            when (matched) {
+            val tf = when (matched) {
                 is FontItem.ResourceFont -> ResourcesCompat.getFont(context, matched.resId) ?: Typeface.DEFAULT
                 is FontItem.CustomFont -> Typeface.createFromFile(matched.path)
                 else -> ResourcesCompat.getFont(context, R.font.googlesansflex) ?: Typeface.DEFAULT
             }
+            typefaceCache[key] = tf
+            tf
         } catch (e: Exception) {
             Typeface.DEFAULT
         }
@@ -495,15 +525,7 @@ object DeskNotificationHelper {
             } else {
                 if (style == "compact") 200f else 280f
             }
-            val maxWidthDp = if (isPreview) 320f else 440f
             row.minimumWidth = (minWidthDp * scaleFactor * density).toInt()
-            // Ensure maxWidth constraint doesn't clip scaled text
-            val maxPx = (maxWidthDp * scaleFactor * density).toInt()
-            try {
-                val field = LinearLayout::class.java.getDeclaredField("mMaxWidth")
-                field.isAccessible = true
-                field.setInt(row, maxPx)
-            } catch (_: Exception) {}
         }
 
         val baseCornerDp = when (style) {

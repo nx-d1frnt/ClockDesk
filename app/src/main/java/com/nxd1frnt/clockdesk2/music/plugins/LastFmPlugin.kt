@@ -49,6 +49,8 @@ class LastFmPlugin(private val context: Context) : IMusicPlugin {
     //unique instanceid for debugging
     private lateinit var prefs: SharedPreferences
     private val instanceId = System.identityHashCode(this)
+    private var isHostPaused = false
+    private val itunesArtCache = object : android.util.LruCache<String, String>(64) {}
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
@@ -70,7 +72,7 @@ class LastFmPlugin(private val context: Context) : IMusicPlugin {
 
     private val updateRunnable = object : Runnable {
         override fun run() {
-            if (!isEnabled) return
+            if (!isEnabled || isHostPaused) return
             fetch()
 
             val nextInterval = if (dynamicRefreshEnabled && isPlaying) {
@@ -98,6 +100,13 @@ class LastFmPlugin(private val context: Context) : IMusicPlugin {
 }
 
      private fun fetchAlbumArtFromThirdParty(artist: String, songName: String, onResult: (String?) -> Unit) {
+        val cacheKey = "${artist.trim().lowercase()}|${songName.trim().lowercase()}"
+        val cached = itunesArtCache.get(cacheKey)
+        if (cached != null) {
+            onResult(cached.ifEmpty { null })
+            return
+        }
+
         val searchTerm = "$artist - $songName"
         val url = Uri.parse("https://itunes.apple.com/search")
             .buildUpon()
@@ -128,12 +137,15 @@ class LastFmPlugin(private val context: Context) : IMusicPlugin {
                             // Replace 100x100 with 600x600 for higher res
                             val highResArtUrl = artUrl.replace("100x100", "600x600")
                             Logger.d("LastFmPlugin"){"Fallback: Found iTunes art: $highResArtUrl"}
+                            itunesArtCache.put(cacheKey, highResArtUrl)
                             onResult(highResArtUrl)
                         } else {
+                            itunesArtCache.put(cacheKey, "")
                             onResult(null)
                         }
                     } else {
                         Logger.d("LastFmPlugin"){"Fallback: iTunes found no results for '$searchTerm'"}
+                        itunesArtCache.put(cacheKey, "")
                         onResult(null)
                     }
                 } catch (e: JSONException) {
@@ -146,6 +158,7 @@ class LastFmPlugin(private val context: Context) : IMusicPlugin {
                 onResult(null)
             }
         )
+        itunesRequest.tag = this
         requestQueue.add(itunesRequest)
     }
 
@@ -300,6 +313,7 @@ class LastFmPlugin(private val context: Context) : IMusicPlugin {
             DefaultRetryPolicy.DEFAULT_MAX_RETRIES,
             DefaultRetryPolicy.DEFAULT_BACKOFF_MULT
         )
+        request.tag = this
 
         requestQueue.add(request)
     }
@@ -308,12 +322,27 @@ class LastFmPlugin(private val context: Context) : IMusicPlugin {
         this.callback = callback
     }
 
+    override fun onHostPause() {
+        isHostPaused = true
+        handler.removeCallbacks(updateRunnable)
+        requestQueue.cancelAll(this)
+    }
+
+    override fun onHostResume() {
+        if (!isHostPaused) return
+        isHostPaused = false
+        if (isEnabled) {
+            restartLoop(debounce = false)
+        }
+    }
+
     override fun destroy() {
         Logger.d("LastFmPlugin"){"[$instanceId] DESTROY called"}
-        val prefs = context.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
         if (::prefs.isInitialized) {
             prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         }
         handler.removeCallbacks(updateRunnable)
+        requestQueue.cancelAll(this)
+        callback = null
     }
 }

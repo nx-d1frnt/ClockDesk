@@ -437,6 +437,10 @@ class SmartChipManager(
 
     override fun onStart(owner: LifecycleOwner) {
         super.onStart(owner)
+        start()
+    }
+
+    fun start() {
         internalPlugins.forEach { it.startListening() } // Будим плагины
         registerReceiver()
         requestInitialState()
@@ -448,6 +452,10 @@ class SmartChipManager(
     // Вызывается автоматически, когда экран скрывается
     override fun onStop(owner: LifecycleOwner) {
         super.onStop(owner)
+        stop()
+    }
+
+    fun stop() {
         internalPlugins.forEach { it.stopListening() }
         pluginTimers.values.forEach { handler.removeCallbacks(it) }
         pluginTimers.clear()
@@ -469,6 +477,10 @@ class SmartChipManager(
     // Вызывается при полном уничтожении экрана (защита от утечек)
     override fun onDestroy(owner: LifecycleOwner) {
         super.onDestroy(owner)
+        destroy()
+    }
+
+    fun destroy() {
         isExpandedTouchActive = false
         unregisterReceiver() // На всякий случай
     }

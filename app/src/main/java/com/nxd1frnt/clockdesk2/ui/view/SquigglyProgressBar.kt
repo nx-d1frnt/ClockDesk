@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
 import android.view.animation.LinearInterpolator
+import com.nxd1frnt.clockdesk2.utils.MotionUtils
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -117,9 +118,14 @@ class SquigglyProgressBar @JvmOverloads constructor(
         }
     }
 
+    private var lastInvalidateMs = 0L
+    private val minFrameIntervalMs = 33L
+
     private fun startWaveAnimation() {
         if (!isShown || !isAttachedToWindow || windowVisibility != VISIBLE) return
+        if (!MotionUtils.areAnimatorsEnabled()) return
         if (waveAnimator?.isRunning == true) return
+        lastInvalidateMs = 0L
         waveAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1200L
             repeatCount = ValueAnimator.INFINITE
@@ -127,7 +133,11 @@ class SquigglyProgressBar @JvmOverloads constructor(
             addUpdateListener { animator ->
                 val fraction = animator.animatedValue as Float
                 phaseOffset = fraction * (2f * PI.toFloat())
-                invalidate()
+                val now = SystemClock.uptimeMillis()
+                if (now - lastInvalidateMs >= minFrameIntervalMs) {
+                    lastInvalidateMs = now
+                    invalidate()
+                }
             }
             start()
         }

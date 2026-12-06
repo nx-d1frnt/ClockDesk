@@ -263,6 +263,10 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
         val showPerformance = prefs.getBoolean("show_performance_overlay", false)
         togglePerformanceOverlay(showPerformance)
 
+        if (::smartChipManager.isInitialized) {
+            smartChipManager.start()
+        }
+
         updateBackgroundFilters()
         updateSensorRegistration()
     }
@@ -272,6 +276,16 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
         isDreaming = false
         updateSensorRegistration()
         applyBrightnessOverride(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+
+        if (::smartChipManager.isInitialized) {
+            smartChipManager.stop()
+        }
+        handler.removeCallbacksAndMessages(null)
+        dimDebounceHandler.removeCallbacksAndMessages(null)
+        backgroundLoadTarget?.let {
+            com.bumptech.glide.Glide.with(this).clear(it)
+            backgroundLoadTarget = null
+        }
 
         if (::powerStateManager.isInitialized) {
             powerStateManager.unregisterObserver(this)
@@ -293,6 +307,15 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
     }
 
     override fun onDetachedFromWindow() {
+        handler.removeCallbacksAndMessages(null)
+        dimDebounceHandler.removeCallbacksAndMessages(null)
+        backgroundLoadTarget?.let {
+            com.bumptech.glide.Glide.with(this).clear(it)
+            backgroundLoadTarget = null
+        }
+        if (::smartChipManager.isInitialized) {
+            smartChipManager.destroy()
+        }
         if (::powerStateManager.isInitialized) {
             powerStateManager.unregisterObserver(this)
             if (::clockManager.isInitialized) powerStateManager.unregisterObserver(clockManager)
@@ -509,6 +532,8 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
      * Simplified applyImageBackground for Dream (no Glide transition animation,
      * no LoadingAnimationView, but does apply blur via RenderEffect on API 31+).
      */
+    private var backgroundLoadTarget: com.bumptech.glide.request.target.CustomTarget<Bitmap>? = null
+
     private fun applyImageBackground(uri: Uri, blurIntensity: Int) {
         try {
             val metrics = resources.displayMetrics
@@ -531,26 +556,30 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver {
                 )
             }
 
+            backgroundLoadTarget?.let { com.bumptech.glide.Glide.with(this).clear(it) }
+            val target = object : com.bumptech.glide.request.target.CustomTarget<Bitmap>() {
+                override fun onResourceReady(
+                    resource: Bitmap,
+                    transition: com.bumptech.glide.request.transition.Transition<in Bitmap>?
+                ) {
+                    if (!isDreaming) return
+                    val bgOffsetX = backgroundManager.getBgOffsetX()
+                    val bgOffsetY = backgroundManager.getBgOffsetY()
+                    val bgScale   = backgroundManager.getBgScale()
+                    dynamicBackgroundView.transitionTo(resource, 0L, bgScale, bgOffsetX, bgOffsetY)
+                    dynamicBackgroundView.visibility = View.VISIBLE
+                    updateBackgroundFilters()
+                }
+
+                override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {
+                }
+            }
+            backgroundLoadTarget = target
             com.bumptech.glide.Glide.with(this)
                 .asBitmap()
                 .load(uri)
                 .apply(req)
-                .into(object : com.bumptech.glide.request.target.CustomTarget<Bitmap>() {
-                    override fun onResourceReady(
-                        resource: Bitmap,
-                        transition: com.bumptech.glide.request.transition.Transition<in Bitmap>?
-                    ) {
-                        val bgOffsetX = backgroundManager.getBgOffsetX()
-                        val bgOffsetY = backgroundManager.getBgOffsetY()
-                        val bgScale   = backgroundManager.getBgScale()
-                        dynamicBackgroundView.transitionTo(resource, 0L, bgScale, bgOffsetX, bgOffsetY)
-                        dynamicBackgroundView.visibility = View.VISIBLE
-                        updateBackgroundFilters()
-                    }
-
-                    override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {
-                    }
-                })
+                .into(target)
         } catch (e: Exception) {
             Log.e("ClockDeskDream", "Failed to load background image", e)
             hasCustomImageBackground = false

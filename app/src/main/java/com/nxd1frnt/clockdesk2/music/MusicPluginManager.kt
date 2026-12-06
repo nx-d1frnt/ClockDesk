@@ -241,6 +241,14 @@ class MusicPluginManager(
         }.start()
     }
 
+    fun onHostPause() {
+        plugins.values.forEach { it.onHostPause() }
+    }
+
+    fun onHostResume() {
+        plugins.values.forEach { it.onHostResume() }
+    }
+
     fun destroy() {
         sharedPreferences.unregisterOnSharedPreferenceChangeListener(preferenceChangeListener)
         plugins.values.forEach { it.destroy() }

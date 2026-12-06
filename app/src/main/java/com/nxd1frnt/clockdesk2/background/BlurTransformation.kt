@@ -125,71 +125,100 @@ class BlurTransformation(
             }
         }
 
-        // Box Blur algorithm as a fallback for devices where RenderScript is not available
+        // Box Blur algorithm as a fallback for devices where RenderScript is not available (O(W*H) sliding window)
         private fun applyKotlinBoxBlur(bitmap: Bitmap, radius: Int) {
             val w = bitmap.width
             val h = bitmap.height
-            val pixels = IntArray(w * h)
+            if (w <= 0 || h <= 0 || radius <= 0) return
 
-            bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+            val currentPixels = IntArray(w * h)
+            bitmap.getPixels(currentPixels, 0, w, 0, 0, w, h)
 
             val passes = 3
-            val adjustedRadius = max(1, radius / passes)
-
-            val currentPixels = pixels
+            val r = max(1, radius / passes)
             val tempPixels = IntArray(w * h)
 
             for (pass in 0 until passes) {
                 // Horizontal pass
                 for (y in 0 until h) {
                     val rowStart = y * w
+                    var sumA = 0; var sumR = 0; var sumG = 0; var sumB = 0
+                    val initRight = min(w - 1, r)
+                    for (i in 0..initRight) {
+                        val p = currentPixels[rowStart + i]
+                        sumA += (p ushr 24) and 0xFF
+                        sumR += (p ushr 16) and 0xFF
+                        sumG += (p ushr 8) and 0xFF
+                        sumB += p and 0xFF
+                    }
                     for (x in 0 until w) {
-                        val left = max(0, x - adjustedRadius)
-                        val right = min(w - 1, x + adjustedRadius)
-                        val kernelSize = right - left + 1
-
-                        var sumA = 0; var sumR = 0; var sumG = 0; var sumB = 0
-
-                        for (i in left..right) {
-                            val pixel = currentPixels[rowStart + i]
-                            sumA += (pixel ushr 24) and 0xFF
-                            sumR += (pixel ushr 16) and 0xFF
-                            sumG += (pixel ushr 8) and 0xFF
-                            sumB += pixel and 0xFF
+                        if (x > 0) {
+                            val addIdx = x + r
+                            if (addIdx < w) {
+                                val p = currentPixels[rowStart + addIdx]
+                                sumA += (p ushr 24) and 0xFF
+                                sumR += (p ushr 16) and 0xFF
+                                sumG += (p ushr 8) and 0xFF
+                                sumB += p and 0xFF
+                            }
+                            val remIdx = x - r - 1
+                            if (remIdx >= 0) {
+                                val p = currentPixels[rowStart + remIdx]
+                                sumA -= (p ushr 24) and 0xFF
+                                sumR -= (p ushr 16) and 0xFF
+                                sumG -= (p ushr 8) and 0xFF
+                                sumB -= p and 0xFF
+                            }
                         }
-
-                        val avgA = sumA / kernelSize
-                        val avgR = sumR / kernelSize
-                        val avgG = sumG / kernelSize
-                        val avgB = sumB / kernelSize
-
-                        tempPixels[rowStart + x] = (avgA shl 24) or (avgR shl 16) or (avgG shl 8) or avgB
+                        val left = max(0, x - r)
+                        val right = min(w - 1, x + r)
+                        val kernelSize = right - left + 1
+                        tempPixels[rowStart + x] =
+                            ((sumA / kernelSize) shl 24) or
+                            ((sumR / kernelSize) shl 16) or
+                            ((sumG / kernelSize) shl 8) or
+                            (sumB / kernelSize)
                     }
                 }
 
                 // Vertical pass
                 for (x in 0 until w) {
+                    var sumA = 0; var sumR = 0; var sumG = 0; var sumB = 0
+                    val initBottom = min(h - 1, r)
+                    for (i in 0..initBottom) {
+                        val p = tempPixels[i * w + x]
+                        sumA += (p ushr 24) and 0xFF
+                        sumR += (p ushr 16) and 0xFF
+                        sumG += (p ushr 8) and 0xFF
+                        sumB += p and 0xFF
+                    }
                     for (y in 0 until h) {
-                        val top = max(0, y - adjustedRadius)
-                        val bottom = min(h - 1, y + adjustedRadius)
-                        val kernelSize = bottom - top + 1
-
-                        var sumA = 0; var sumR = 0; var sumG = 0; var sumB = 0
-
-                        for (i in top..bottom) {
-                            val pixel = tempPixels[i * w + x]
-                            sumA += (pixel ushr 24) and 0xFF
-                            sumR += (pixel ushr 16) and 0xFF
-                            sumG += (pixel ushr 8) and 0xFF
-                            sumB += pixel and 0xFF
+                        if (y > 0) {
+                            val addIdx = y + r
+                            if (addIdx < h) {
+                                val p = tempPixels[addIdx * w + x]
+                                sumA += (p ushr 24) and 0xFF
+                                sumR += (p ushr 16) and 0xFF
+                                sumG += (p ushr 8) and 0xFF
+                                sumB += p and 0xFF
+                            }
+                            val remIdx = y - r - 1
+                            if (remIdx >= 0) {
+                                val p = tempPixels[remIdx * w + x]
+                                sumA -= (p ushr 24) and 0xFF
+                                sumR -= (p ushr 16) and 0xFF
+                                sumG -= (p ushr 8) and 0xFF
+                                sumB -= p and 0xFF
+                            }
                         }
-
-                        val avgA = sumA / kernelSize
-                        val avgR = sumR / kernelSize
-                        val avgG = sumG / kernelSize
-                        val avgB = sumB / kernelSize
-
-                        currentPixels[y * w + x] = (avgA shl 24) or (avgR shl 16) or (avgG shl 8) or avgB
+                        val top = max(0, y - r)
+                        val bottom = min(h - 1, y + r)
+                        val kernelSize = bottom - top + 1
+                        currentPixels[y * w + x] =
+                            ((sumA / kernelSize) shl 24) or
+                            ((sumR / kernelSize) shl 16) or
+                            ((sumG / kernelSize) shl 8) or
+                            (sumB / kernelSize)
                     }
                 }
             }

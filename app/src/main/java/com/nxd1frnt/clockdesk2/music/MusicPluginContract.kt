@@ -50,6 +50,8 @@ interface IMusicPlugin {
 
     fun init()
     fun destroy()
+    fun onHostPause() {}
+    fun onHostResume() {}
     fun setCallback(callback: (PluginState) -> Unit)
 
     fun play() {}
