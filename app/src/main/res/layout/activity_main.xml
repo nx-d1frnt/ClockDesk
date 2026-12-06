@@ -161,7 +161,11 @@
             android:elevation="16dp"
             app:behavior_draggable="true"
             app:layout_behavior="com.google.android.material.sidesheet.SideSheetBehavior">
-            <include layout="@layout/side_sheet_customization" />
+            <ViewStub
+                android:id="@+id/stub_side_sheet_customization"
+                android:layout="@layout/side_sheet_customization"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
         </LinearLayout>
 
         <LinearLayout
@@ -175,7 +179,11 @@
             android:elevation="16dp"
             app:behavior_draggable="true"
             app:layout_behavior="com.google.android.material.sidesheet.SideSheetBehavior">
-            <include layout="@layout/side_sheet_add_widget" />
+            <ViewStub
+                android:id="@+id/stub_side_sheet_add_widget"
+                android:layout="@layout/side_sheet_add_widget"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
         </LinearLayout>
 
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
@@ -190,11 +198,17 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <include layout="@layout/sheet_backgrounds" />
+        <ViewStub
+            android:id="@+id/stub_sheet_backgrounds"
+            android:layout="@layout/sheet_backgrounds"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
 
     </FrameLayout>
-    <include
-        layout="@layout/overlay_crop_mode"
+    <ViewStub
+        android:id="@+id/stub_crop_overlay"
+        android:inflatedId="@+id/crop_overlay"
+        android:layout="@layout/overlay_crop_mode"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         app:layout_constraintTop_toTopOf="parent"
@@ -247,5 +261,14 @@
             app:layout_constraintEnd_toEndOf="parent"
             tools:visibility="visible" />
 
-        <include layout="@layout/overlay_desk_overview" />
+        <ViewStub
+            android:id="@+id/stub_desk_overview"
+            android:inflatedId="@+id/desk_overview_overlay"
+            android:layout="@layout/overlay_desk_overview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent" />
     </androidx.constraintlayout.widget.ConstraintLayout>

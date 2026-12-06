@@ -67,8 +67,13 @@ class DeskConnectManager private constructor(private val context: Context) {
         }
     }
 
-    val security = DeskConnectSecurity(context)
+    val security: DeskConnectSecurity by lazy { DeskConnectSecurity(context) }
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val lifecycleLock = Any()
+    @Volatile private var startRequested = false
+    private val lifecycleExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "DeskConnect-Lifecycle").apply { isDaemon = true }
+    }
     // Main-handler state, independent of individual sockets and identity packets.
     private val connectedDeviceIds = mutableSetOf<String>()
     private val sharedPrefs: SharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
@@ -210,65 +215,77 @@ class DeskConnectManager private constructor(private val context: Context) {
     }
 
     fun start() {
+        startRequested = true
         if (server != null) return
 
-        if (!batteryReceiverRegistered) {
-            context.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            batteryReceiverRegistered = true
-        }
-        registerNetworkCallback()
+        lifecycleExecutor.execute {
+            synchronized(lifecycleLock) {
+                if (!startRequested || server != null) return@execute
 
-        val s = DeskConnectServer(security, customDeviceName) { sslSocket, cert, remoteDeviceId, initialPacket ->
-            handleIncomingSslConnection(sslSocket, cert, remoteDeviceId, initialPacket)
-        }
-        if (s.start()) {
-            server = s
-        }
+                val sec = security
 
-        val portToAdvertise = server?.boundPort ?: DeskConnectServer.DEFAULT_PORT
+                if (!batteryReceiverRegistered) {
+                    context.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                    batteryReceiverRegistered = true
+                }
+                registerNetworkCallback()
 
-        discovery = DeskConnectDiscovery(
-            context = context,
-            security = security,
-            deviceName = customDeviceName,
-            tcpPort = portToAdvertise,
-            shouldBroadcast = {
-                val paired = discoveredDevices.values.filter { it.isPaired }
-                paired.isEmpty() || paired.any { !it.isConnected }
-            },
-            isDeviceConnected = { devId ->
-                activeConnections[devId]?.isAlive() == true
-            },
-            onDeviceDiscovered = { discoveredDevice ->
-                handleDiscoveredDevice(discoveredDevice)
+                val s = DeskConnectServer(sec, customDeviceName) { sslSocket, cert, remoteDeviceId, initialPacket ->
+                    handleIncomingSslConnection(sslSocket, cert, remoteDeviceId, initialPacket)
+                }
+                if (s.start()) {
+                    server = s
+                }
+
+                val portToAdvertise = server?.boundPort ?: DeskConnectServer.DEFAULT_PORT
+
+                discovery = DeskConnectDiscovery(
+                    context = context,
+                    security = sec,
+                    deviceName = customDeviceName,
+                    tcpPort = portToAdvertise,
+                    shouldBroadcast = {
+                        val paired = discoveredDevices.values.filter { it.isPaired }
+                        paired.isEmpty() || paired.any { !it.isConnected }
+                    },
+                    isDeviceConnected = { devId ->
+                        activeConnections[devId]?.isAlive() == true
+                    },
+                    onDeviceDiscovered = { discoveredDevice ->
+                        handleDiscoveredDevice(discoveredDevice)
+                    }
+                ).apply {
+                    start()
+                }
+
+                Logger.d("DeskConnectManager") { "DeskConnect service started with deviceId '${sec.deviceId}' and name '$customDeviceName' on TCP $portToAdvertise" }
             }
-        ).apply {
-            start()
         }
-
-        Logger.d("DeskConnectManager") { "DeskConnect service started with deviceId '${security.deviceId}' and name '$customDeviceName' on TCP $portToAdvertise" }
     }
 
     fun stop() {
-        if (batteryReceiverRegistered) {
-            context.unregisterReceiver(batteryReceiver)
-            batteryReceiverRegistered = false
+        startRequested = false
+        synchronized(lifecycleLock) {
+            if (batteryReceiverRegistered) {
+                context.unregisterReceiver(batteryReceiver)
+                batteryReceiverRegistered = false
+            }
+            lastBroadcastBatteryState = null
+            unregisterNetworkCallback()
+
+            discovery?.stop()
+            discovery = null
+
+            server?.stop()
+            server = null
+
+            activeConnections.values.forEach { it.close() }
+            activeConnections.clear()
+            pendingOutgoingPairRequests.clear()
+            pendingIncomingPairRequests.clear()
+            connectingDevices.clear()
+            Logger.d("DeskConnectManager") { "DeskConnect service stopped" }
         }
-        lastBroadcastBatteryState = null
-        unregisterNetworkCallback()
-
-        discovery?.stop()
-        discovery = null
-
-        server?.stop()
-        server = null
-
-        activeConnections.values.forEach { it.close() }
-        activeConnections.clear()
-        pendingOutgoingPairRequests.clear()
-        pendingIncomingPairRequests.clear()
-        connectingDevices.clear()
-        Logger.d("DeskConnectManager") { "DeskConnect service stopped" }
     }
 
     private fun registerNetworkCallback() {
@@ -350,7 +367,9 @@ class DeskConnectManager private constructor(private val context: Context) {
     }
 
     private fun loadPairedDevices() {
-        val pairedIds = security.getPairedDeviceIds()
+        val pairedIds = sharedPrefs.all.keys
+            .filter { it.startsWith("trusted_device_") }
+            .map { it.removePrefix("trusted_device_") }
         for (id in pairedIds) {
             val name = sharedPrefs.getString("deskconnect_paired_name_$id", id) ?: id
             val type = sharedPrefs.getString("deskconnect_paired_type_$id", "phone") ?: "phone"

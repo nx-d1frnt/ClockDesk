@@ -877,6 +877,15 @@ class DynamicBackgroundView @JvmOverloads constructor(
         private var screenTextureHandle = 0
         private var screenAlphaHandle = 0
 
+        private var staticBlitProgram = 0
+        private var staticBlitPositionHandle = 0
+        private var staticBlitTexCoordHandle = 0
+        private var staticBlitUvTransformHandle = 0
+        private var staticBlitTextureHandle = 0
+        private var staticBlitGlobalAlphaHandle = 0
+        private var staticBlitColorMatrixHandle = 0
+        private var staticBlitColorOffsetHandle = 0
+
         @Volatile var areAnimationsPaused: Boolean = false
 
         @Volatile private var textureCurrent = 0
@@ -1185,18 +1194,20 @@ class DynamicBackgroundView @JvmOverloads constructor(
                     
                     float chromaOffset = distortStrength * 1.4;
                     
+                    vec4 centerCurrent = texture2D(u_TextureCurrent, refrCurrent);
                     vec4 colorCurrent = vec4(
                         texture2D(u_TextureCurrent, refrCurrent + vec2(chromaOffset, 0.0)).r,
-                        texture2D(u_TextureCurrent, refrCurrent).g,
+                        centerCurrent.g,
                         texture2D(u_TextureCurrent, refrCurrent - vec2(chromaOffset, 0.0)).b,
-                        texture2D(u_TextureCurrent, refrCurrent).a
+                        centerCurrent.a
                     );
                     
+                    vec4 centerNext = texture2D(u_TextureNext, refrNext);
                     vec4 colorNext = vec4(
                         texture2D(u_TextureNext, refrNext + vec2(chromaOffset, 0.0)).r,
-                        texture2D(u_TextureNext, refrNext).g,
+                        centerNext.g,
                         texture2D(u_TextureNext, refrNext - vec2(chromaOffset, 0.0)).b,
-                        texture2D(u_TextureNext, refrNext).a
+                        centerNext.a
                     );
                     
                     vec4 blendedColor = mix(colorCurrent, colorNext, mixAlpha);
@@ -1213,6 +1224,42 @@ class DynamicBackgroundView @JvmOverloads constructor(
             """.trimIndent()
 
             program = createProgram(vertexShader, fragmentShader)
+
+            val staticBlitVertexShader = """
+                attribute vec4 a_Position;
+                attribute vec2 a_TexCoord;
+                uniform vec4 u_UvTransformCurrent;
+                varying vec2 v_TexCoordCurrent;
+                void main() {
+                    gl_Position = a_Position;
+                    v_TexCoordCurrent = a_TexCoord * u_UvTransformCurrent.xy + u_UvTransformCurrent.zw;
+                }
+            """.trimIndent()
+            val staticBlitFragmentShader = """
+                precision mediump float;
+                varying vec2 v_TexCoordCurrent;
+                uniform sampler2D u_TextureCurrent;
+                uniform float u_GlobalAlpha;
+                uniform mat4 u_ColorMatrix;
+                uniform vec4 u_ColorOffset;
+                void main() {
+                    vec4 color = texture2D(u_TextureCurrent, v_TexCoordCurrent);
+                    vec4 transformedColor = (u_ColorMatrix * color) + u_ColorOffset;
+                    transformedColor.a *= u_GlobalAlpha;
+                    gl_FragColor = clamp(transformedColor, 0.0, 1.0);
+                }
+            """.trimIndent()
+            staticBlitProgram = createProgram(staticBlitVertexShader, staticBlitFragmentShader)
+            if (staticBlitProgram != 0) {
+                staticBlitPositionHandle = GLES20.glGetAttribLocation(staticBlitProgram, "a_Position")
+                staticBlitTexCoordHandle = GLES20.glGetAttribLocation(staticBlitProgram, "a_TexCoord")
+                staticBlitUvTransformHandle = GLES20.glGetUniformLocation(staticBlitProgram, "u_UvTransformCurrent")
+                staticBlitTextureHandle = GLES20.glGetUniformLocation(staticBlitProgram, "u_TextureCurrent")
+                staticBlitGlobalAlphaHandle = GLES20.glGetUniformLocation(staticBlitProgram, "u_GlobalAlpha")
+                staticBlitColorMatrixHandle = GLES20.glGetUniformLocation(staticBlitProgram, "u_ColorMatrix")
+                staticBlitColorOffsetHandle = GLES20.glGetUniformLocation(staticBlitProgram, "u_ColorOffset")
+            }
+
             GLES20.glUseProgram(program)
 
             positionHandle = GLES20.glGetAttribLocation(program, "a_Position")
@@ -1525,6 +1572,26 @@ class DynamicBackgroundView @JvmOverloads constructor(
                     viewWidth, viewHeight, resources.displayMetrics.density,
                     compAccentR, compAccentG, compAccentB, globalAlpha, glColorMatrix, glColorOffset)
                 return
+            } else if (textureNext == 0 && staticBlitProgram != 0) {
+                GLES20.glUseProgram(staticBlitProgram)
+
+                vertexBuffer.position(0)
+                GLES20.glVertexAttribPointer(staticBlitPositionHandle, 3, GLES20.GL_FLOAT, false, 5 * 4, vertexBuffer)
+                GLES20.glEnableVertexAttribArray(staticBlitPositionHandle)
+
+                vertexBuffer.position(3)
+                GLES20.glVertexAttribPointer(staticBlitTexCoordHandle, 2, GLES20.GL_FLOAT, false, 5 * 4, vertexBuffer)
+                GLES20.glEnableVertexAttribArray(staticBlitTexCoordHandle)
+
+                GLES20.glUniform4fv(staticBlitUvTransformHandle, 1, cropCurrent, 0)
+
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, activeCurrent)
+                GLES20.glUniform1i(staticBlitTextureHandle, 0)
+
+                GLES20.glUniform1f(staticBlitGlobalAlphaHandle, globalAlpha)
+                GLES20.glUniformMatrix4fv(staticBlitColorMatrixHandle, 1, false, glColorMatrix, 0)
+                GLES20.glUniform4fv(staticBlitColorOffsetHandle, 1, glColorOffset, 0)
             } else {
                 GLES20.glUseProgram(program)
 

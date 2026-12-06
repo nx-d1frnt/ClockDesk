@@ -36,6 +36,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.view.ViewStub
 import android.animation.TimeInterpolator
 import android.view.WindowManager
 import com.nxd1frnt.clockdesk2.utils.MotionUtils
@@ -972,20 +973,15 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             }
         }
 
-        val overviewOverlay = findViewById<View>(R.id.desk_overview_overlay)
-        deskOverviewManager = DeskOverviewManager(this, overviewOverlay, deskManager,
-            desksPagerAdapter.previews, { selectedDeskId }, { desksPagerAdapter.capturePreviews() }) { targetIndex ->
-            desksViewPager.setCurrentItem(targetIndex, true)
-        }
-
         btnManageDesks.setOnClickListener {
-            deskOverviewManager.show()
+            ensureDeskOverviewManager().show()
         }
 
         scaleGestureDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: ScaleGestureDetector): Boolean {
-                if (detector.scaleFactor < 0.82f && !isEditMode && !deskOverviewManager.isVisible) {
-                    deskOverviewManager.show()
+                val overviewVisible = ::deskOverviewManager.isInitialized && deskOverviewManager.isVisible
+                if (detector.scaleFactor < 0.82f && !isEditMode && !overviewVisible) {
+                    ensureDeskOverviewManager().show()
                     return true
                 }
                 return false
@@ -994,7 +990,8 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
 
         deskGestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onLongPress(e: MotionEvent) {
-                if (!isEditMode && !deskOverviewManager.isVisible) {
+                val overviewVisible = ::deskOverviewManager.isInitialized && deskOverviewManager.isVisible
+                if (!isEditMode && !overviewVisible) {
                     mainLayout.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                     enterEditMode()
                 }
@@ -1170,8 +1167,23 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         }
     }
 
+    private fun ensureDeskOverviewManager(): DeskOverviewManager {
+        if (!::deskOverviewManager.isInitialized) {
+            val overviewOverlay = findViewById<ViewStub>(R.id.stub_desk_overview)?.inflate()
+                ?: findViewById(R.id.desk_overview_overlay)
+            deskOverviewManager = DeskOverviewManager(
+                this, overviewOverlay, deskManager,
+                desksPagerAdapter.previews, { selectedDeskId }, { desksPagerAdapter.capturePreviews() }
+            ) { targetIndex ->
+                desksViewPager.setCurrentItem(targetIndex, true)
+            }
+        }
+        return deskOverviewManager
+    }
+
     private fun ensureCustomizationSheetManager(): CustomizationSheetManager {
         if (!::customizationSheetManager.isInitialized) {
+            sideSheet.findViewById<ViewStub>(R.id.stub_side_sheet_customization)?.inflate()
             setupSideSheet()
             customizationSheetManager = CustomizationSheetManager(
                 sideSheetView = sideSheet,
@@ -1212,6 +1224,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
 
     private fun ensureWidgetGallerySideSheetManager(): WidgetGallerySideSheetManager {
         if (!::widgetGallerySideSheetManager.isInitialized) {
+            findViewById<ViewStub>(R.id.stub_side_sheet_add_widget)?.inflate()
             widgetGallerySideSheetManager = WidgetGallerySideSheetManager(
                 sideSheetView = findViewById(R.id.widget_gallery_side_sheet),
                 mainLayout = mainLayout,
@@ -1234,7 +1247,8 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
 
     private fun ensureCropController(): BackgroundCropController {
         if (!::cropController.isInitialized) {
-            val overlayView = findViewById<View>(R.id.crop_overlay)
+            val overlayView = findViewById<ViewStub>(R.id.stub_crop_overlay)?.inflate()
+                ?: findViewById(R.id.crop_overlay)
             cropController = BackgroundCropController(
                 dynamicBackgroundView = dynamicBackgroundView,
                 overlayRoot = overlayView,
@@ -1266,6 +1280,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
 
     private fun ensureBackgroundSheetManager(): BackgroundSheetManager {
         if (!::backgroundSheetManager.isInitialized) {
+            backgroundBottomSheet.findViewById<ViewStub>(R.id.stub_sheet_backgrounds)?.inflate()
             backgroundSheetManager = BackgroundSheetManager(
                 floatingMenuView = backgroundBottomSheet,
                 mainLayout = mainLayout,
