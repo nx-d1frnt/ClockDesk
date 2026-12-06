@@ -160,7 +160,6 @@ class DesksPagerAdapter(
                 }
             }
         }
-        notifyDataSetChanged()
     }
 
     private fun createPage(desk: DeskItem): View {

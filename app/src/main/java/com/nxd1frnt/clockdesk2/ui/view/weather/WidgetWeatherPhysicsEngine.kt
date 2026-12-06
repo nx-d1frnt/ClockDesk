@@ -138,9 +138,6 @@ class WidgetWeatherPhysicsEngine(
         ) {
             return true
         }
-        if (snapshot.type == WeatherType.CLEAR && snapshot.dayFactor > 0.1f && snapshot.intensity > 0.01f) {
-            return true
-        }
         if (snapshot.lightningAlpha > 0.01f) return true
         for (state in snowStates.values) {
             if (state.depth > 0.001f) return true

@@ -3,7 +3,6 @@ package com.nxd1frnt.clockdesk2.ui.view
 import android.animation.ValueAnimator
 import android.graphics.Region
 import android.os.PowerManager
-import android.provider.Settings
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -49,6 +48,9 @@ class ClockTextView @JvmOverloads constructor(
     private var outgoingText: String? = null
     private var digitAnimator: ValueAnimator? = null
     private var digitProgress = 1f
+    private val powerManager: PowerManager? by lazy {
+        context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    }
 
     private fun stopDigitAnimation() {
         digitAnimator?.cancel()
@@ -64,10 +66,7 @@ class ClockTextView @JvmOverloads constructor(
         previousText = next
         if (old == next) return
         stopDigitAnimation()
-        val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val systemAnimations = Settings.Global.getFloat(
-            context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f
-        ) > 0f
+        val systemAnimations = MotionUtils.areAnimatorsEnabled()
         if (!digitAnimationsEnabled || isAnalogMode || isNumberOverlapMode || isInflateMode || !isShown ||
             powerManager?.isPowerSaveMode == true || !systemAnimations || old == null ||
             old.length != next.length || old.indices.any { old[it] != next[it] &&

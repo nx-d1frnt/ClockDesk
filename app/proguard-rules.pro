@@ -17,9 +17,8 @@
 -keep class * extends com.bumptech.glide.module.AppGlideModule { <init>(...); }
 -dontwarn com.bumptech.glide.**
 
-# Bouncy Castle: JCA registers algorithm classes reflectively; the rest is
-# accessed through direct API calls and does not need keeping.
--keep class org.bouncycastle.jcajce.provider.** { *; }
+# Bouncy Castle: only the X.509 certificate builder classes are used directly
+# and kept via normal R8 reachability; avoid keeping the full JCA provider.
 -dontwarn org.bouncycastle.**
 
 # DeskConnect network protocol models (serialized over the wire)

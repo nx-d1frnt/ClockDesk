@@ -54,28 +54,29 @@ class ClockManager(
         }
     }
 
+    private var lastDateUpdateKey: String? = null
+
     private fun shouldUpdateEverySecond(): Boolean {
         if (isDebugMode) return true
         val limitClock = prefs.getBoolean("power_saver_limit_clock", true)
         if (isLowPower && limitClock) return false
-        val clockStyle = fontManager.getClockStyle()
-        if (clockStyle.isAnalog) return true
         val timePattern = fontManager.getTimeFormatPattern()
         return timePattern.contains('s') || timePattern.contains('S')
     }
 
     private fun computeNextDelayMs(now: Long = System.currentTimeMillis()): Long {
-        return when {
-            isDebugMode -> debugCycleInterval
-            shouldUpdateEverySecond() -> {
-                val delay = 1000L - (now % 1000L)
-                if (delay <= 0L) 1000L else delay
-            }
-            else -> {
-                val delay = 60000L - (now % 60000L)
-                if (delay <= 0L) 60000L else delay
-            }
+        if (isDebugMode) return debugCycleInterval
+        if (shouldUpdateEverySecond()) {
+            val delay = 1000L - (now % 1000L)
+            return if (delay <= 0L) 1000L else delay
         }
+        val limitClock = prefs.getBoolean("power_saver_limit_clock", true)
+        if (!(isLowPower && limitClock) && fontManager.getClockStyle().isAnalog) {
+            val delay = 15000L - (now % 15000L)
+            return if (delay <= 0L) 15000L else delay
+        }
+        val delay = 60000L - (now % 60000L)
+        return if (delay <= 0L) 60000L else delay
     }
 
     private val clockUpdateRunnable = object : Runnable {
@@ -202,12 +203,14 @@ class ClockManager(
 
     fun startUpdates() {
         isUpdating = true
+        lastDateUpdateKey = null
         handler.removeCallbacks(clockUpdateRunnable)
         handler.post(clockUpdateRunnable)
     }
 
     fun refreshForDeskSwitch(reschedule: Boolean) {
         isUpdating = reschedule
+        lastDateUpdateKey = null
         val currentTime = getCurrentTime()
         updateTimeText()
         updateDateText()
@@ -316,7 +319,13 @@ class ClockManager(
             Logger.w("ClockManager"){"onTimeChanged callback failed: ${e.message}"}
         }
         updateTimeText()
-        updateDateText()
+        val cal = if (isDebugMode) simulatedTime else Calendar.getInstance().apply { time = currentTime }
+        val dateKey = "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.DAY_OF_YEAR)}|" +
+            "${fontManager.getDateStyle().name}|${fontManager.getDateFormatPattern()}|${Locale.getDefault().toLanguageTag()}"
+        if (dateKey != lastDateUpdateKey) {
+            lastDateUpdateKey = dateKey
+            updateDateText()
+        }
             fontManager.applyNightShiftTransition(
                 currentTime,
                 dayTimeGetter,

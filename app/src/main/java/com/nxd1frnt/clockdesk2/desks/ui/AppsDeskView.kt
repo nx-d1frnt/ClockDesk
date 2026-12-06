@@ -174,7 +174,9 @@ class AppsDeskView @JvmOverloads constructor(
         super.onAttachedToWindow()
         refreshMonetTheme()
         registerPackageReceiver()
-        loadInstalledApps()
+        if (allApps.isEmpty()) {
+            loadInstalledApps()
+        }
     }
 
     override fun onDetachedFromWindow() {

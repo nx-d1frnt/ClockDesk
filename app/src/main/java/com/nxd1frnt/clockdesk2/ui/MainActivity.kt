@@ -837,7 +837,6 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         widgetMover.burnInProtectionManager = burnInProtectionManager
 
         desktopWidgetManager.onWidgetsChanged = {
-            fontManager.loadFont()
             desktopWidgetManager.bindExistingViews(
                 timeView = timeText,
                 dateView = dateText,

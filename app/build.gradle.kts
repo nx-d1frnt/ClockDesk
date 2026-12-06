@@ -64,6 +64,7 @@ android {
             initWith(getByName("debug"))
             matchingFallbacks += listOf("debug")
             isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -75,6 +76,7 @@ android {
             matchingFallbacks += listOf("debug")
             isDebuggable = false
             isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.getByName("releaseKey")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -84,6 +86,7 @@ android {
         }
         getByName("release") {
             isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.getByName("releaseKey")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -152,6 +155,7 @@ android {
             excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
             excludes += "/META-INF/versions/9/OSGI-INF/*"
             excludes += "META-INF/versions/9/OSGI-INF/*"
+            excludes += "org/bouncycastle/pqc/**"
         }
     }
     kotlinOptions {

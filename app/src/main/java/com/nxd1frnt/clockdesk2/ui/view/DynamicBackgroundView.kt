@@ -194,7 +194,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
     init {
         // Настройка EGL для поддержки полупрозрачности и аппаратного сглаживания
         setEGLContextClientVersion(2)
-        setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+        setEGLConfigChooser(8, 8, 8, 8, 0, 0)
         holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
         setZOrderMediaOverlay(false)
 
@@ -1447,7 +1447,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
         private fun drawBackgroundQuad() {
             GLES20.glDisable(GLES20.GL_BLEND)
             GLES20.glClearColor(0.0f, 0.0f, 0.0f, 1.0f)
-            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
             val useCompositeLoading = isCompositeTransitionActive()
 
@@ -1754,7 +1754,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
                         drawBackgroundQuad()
                     } else {
                         GLES20.glClearColor(0.0f, 0.0f, 0.0f, 1.0f)
-                        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+                        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
                     }
 
                     // Upscale FBO composite texture on top of the screen with screenAlpha blending
@@ -1784,7 +1784,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
                     GLES20.glViewport(0, 0, viewWidth, viewHeight)
 
                     GLES20.glClearColor(0.0f, 0.0f, 0.0f, 1.0f)
-                    GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+                    GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
                     GLES20.glUseProgram(screenProgram)
 

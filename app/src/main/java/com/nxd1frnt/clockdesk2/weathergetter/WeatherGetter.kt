@@ -182,7 +182,7 @@ open class WeatherGetter(
         scheduleNextUpdate()
     }
 
-    fun stopUpdates() {
+    open fun stopUpdates() {
         updatesRequested = false
         if (activeRefresher == ::forceRefresh) activeRefresher = null
         prefs.unregisterOnSharedPreferenceChangeListener(this)

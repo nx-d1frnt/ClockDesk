@@ -160,7 +160,7 @@ class TurbulenceView @JvmOverloads constructor(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             nativeController?.forceFinish()
         } else {
-            legacyTurbulenceView?.stopAnimation()
+            legacyTurbulenceView?.cleanUp()
         }
     }
 

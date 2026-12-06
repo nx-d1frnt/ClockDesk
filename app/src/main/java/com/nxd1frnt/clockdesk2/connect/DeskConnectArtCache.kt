@@ -47,7 +47,7 @@ class DeskConnectArtCache private constructor(private val context: Context) {
 
     fun put(url: String, bytes: ByteArray): Bitmap? {
         return try {
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            val bitmap = decodeSampledBitmap(bytes, MAX_ART_DIMENSION)
             if (bitmap != null) {
                 memoryCache.put(url, bitmap)
                 notifyArtAvailable(url, bitmap)
@@ -59,28 +59,55 @@ class DeskConnectArtCache private constructor(private val context: Context) {
         }
     }
 
+    private fun decodeSampledBitmap(bytes: ByteArray, maxDim: Int): Bitmap? {
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+        var inSampleSize = 1
+        val maxSide = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
+        if (maxSide > maxDim) {
+            while ((maxSide / (inSampleSize * 2)) >= maxDim) {
+                inSampleSize *= 2
+            }
+        }
+        val decodeOpts = BitmapFactory.Options().apply { this.inSampleSize = inSampleSize }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+    }
+
     fun fetchHttpArt(url: String) {
         if (url.isEmpty() || (!url.startsWith("http://") && !url.startsWith("https://"))) return
         if (memoryCache.get(url) != null) return
         if (!fetchingUrls.add(url)) return
 
         fetchExecutor.execute {
+            val appContext = context.applicationContext
+            var futureTarget: com.bumptech.glide.request.FutureTarget<Bitmap>? = null
             try {
                 Logger.d("DeskConnectArtCache") { "Fetching HTTP album art for: $url" }
-                val bitmap = Glide.with(context.applicationContext)
+                futureTarget = Glide.with(appContext)
                     .asBitmap()
                     .load(url)
+                    .override(MAX_ART_DIMENSION, MAX_ART_DIMENSION)
                     .submit()
-                    .get()
+                val bitmap = futureTarget.get()
 
                 if (bitmap != null) {
-                    mainHandler.post {
-                        put(url, bitmap)
+                    val safeCopy = try {
+                        bitmap.copy(bitmap.config ?: Bitmap.Config.ARGB_8888, false)
+                    } catch (_: OutOfMemoryError) {
+                        null
+                    }
+                    if (safeCopy != null) {
+                        mainHandler.post {
+                            put(url, safeCopy)
+                        }
                     }
                 }
             } catch (e: Exception) {
                 Logger.w("DeskConnectArtCache") { "Failed to fetch HTTP art for $url: ${e.message}" }
             } finally {
+                if (futureTarget != null) {
+                    Glide.with(appContext).clear(futureTarget)
+                }
                 fetchingUrls.remove(url)
             }
         }
@@ -99,6 +126,8 @@ class DeskConnectArtCache private constructor(private val context: Context) {
     }
 
     companion object {
+        private const val MAX_ART_DIMENSION = 512
+
         @Volatile
         private var instance: DeskConnectArtCache? = null
 

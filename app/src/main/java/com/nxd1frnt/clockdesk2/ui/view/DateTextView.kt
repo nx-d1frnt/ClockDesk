@@ -89,8 +89,49 @@ class DateTextView @JvmOverloads constructor(
     private val cardRect = RectF()
     private val headerRect = RectF()
 
+    private var cachedLocaleTag: String? = null
+    private var chipFallbackFmt: SimpleDateFormat? = null
+    private var monthShortFmt: SimpleDateFormat? = null
+    private var weekdayFullFmt: SimpleDateFormat? = null
+    private var monthFullFmt: SimpleDateFormat? = null
+
+    private var cachedDayPlain: String = ""
+    private var cachedDayPadded: String = ""
+    private var cachedMonthShort: String = ""
+    private var cachedWeekdayFull: String = ""
+    private var cachedMonthFull: String = ""
+    private var cachedChipFallback: String = ""
+
+    init {
+        updateCachedDateStrings()
+    }
+
+    private fun ensureFormattersForLocale(locale: Locale) {
+        val tag = locale.toLanguageTag()
+        if (tag == cachedLocaleTag && chipFallbackFmt != null) return
+        cachedLocaleTag = tag
+        chipFallbackFmt = SimpleDateFormat("EEE, MMM d", locale)
+        monthShortFmt = SimpleDateFormat("MMM", locale)
+        weekdayFullFmt = SimpleDateFormat("EEEE", locale)
+        monthFullFmt = SimpleDateFormat("MMMM", locale)
+    }
+
+    private fun updateCachedDateStrings() {
+        val locale = Locale.getDefault()
+        ensureFormattersForLocale(locale)
+        val time = calendar.time
+        val day = calendar.get(Calendar.DAY_OF_MONTH)
+        cachedDayPlain = day.toString()
+        cachedDayPadded = String.format(locale, "%02d", day)
+        cachedMonthShort = try { monthShortFmt?.format(time)?.uppercase(locale).orEmpty() } catch (_: Exception) { " " }
+        cachedWeekdayFull = try { weekdayFullFmt?.format(time)?.uppercase(locale).orEmpty() } catch (_: Exception) { "" }
+        cachedMonthFull = try { monthFullFmt?.format(time)?.uppercase(locale).orEmpty() } catch (_: Exception) { "" }
+        cachedChipFallback = try { chipFallbackFmt?.format(time).orEmpty() } catch (_: Exception) { "" }
+    }
+
     fun setDate(date: Date) {
         calendar.time = date
+        updateCachedDateStrings()
         if (isBadgeMode || dateStyle.isHeroDay || dateStyle.isChipPill) {
             invalidate()
         }
@@ -131,7 +172,7 @@ class DateTextView @JvmOverloads constructor(
             setMeasuredDimension(finalSize, (finalSize * 1.08f).toInt())
         } else if (dateStyle == DateStyle.CHIP_PILL) {
             // Measure pill container size based on content
-            val rawText = text?.toString()?.takeIf { it.isNotBlank() } ?: SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(calendar.time)
+            val rawText = text?.toString()?.takeIf { it.isNotBlank() } ?: cachedChipFallback
             val tf = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD
             dayTextPaint.typeface = tf
             dayTextPaint.textSize = textSize
@@ -169,11 +210,11 @@ class DateTextView @JvmOverloads constructor(
             heroSideTextPaint.isFakeBoldText = true
             applyFontVariation(heroSideTextPaint)
 
-            val dayStr = String.format(Locale.getDefault(), "%02d", calendar.get(Calendar.DAY_OF_MONTH))
+            val dayStr = cachedDayPadded
             val dayWidth = dayTextPaint.measureText(dayStr)
 
-            val weekdayStr = try { SimpleDateFormat("EEEE", Locale.getDefault()).format(calendar.time).uppercase(Locale.getDefault()) } catch (e: Exception) { "" }
-            val monthStr = try { SimpleDateFormat("MMMM", Locale.getDefault()).format(calendar.time).uppercase(Locale.getDefault()) } catch (e: Exception) { "" }
+            val weekdayStr = cachedWeekdayFull
+            val monthStr = cachedMonthFull
             val sideWidth = maxOf(heroSideTextPaint.measureText(weekdayStr), heroSideTextPaint.measureText(monthStr))
 
             val gap = textSize * 0.35f
@@ -311,11 +352,7 @@ class DateTextView @JvmOverloads constructor(
 
         applyFontVariation(headerTextPaint)
 
-        val monthStr = try {
-            SimpleDateFormat("MMM", Locale.getDefault()).format(calendar.time).uppercase(Locale.getDefault())
-        } catch (e: Exception) {
-            " "
-        }
+        val monthStr = cachedMonthShort.ifEmpty { " " }
 
         val headerMetrics = headerTextPaint.fontMetrics
         headerTextPaint.textAlign = Paint.Align.CENTER
@@ -342,7 +379,7 @@ class DateTextView @JvmOverloads constructor(
 
         applyFontVariation(dayTextPaint)
 
-        val dayStr = calendar.get(Calendar.DAY_OF_MONTH).toString()
+        val dayStr = cachedDayPlain
         val dayMetrics = dayTextPaint.fontMetrics
         val dayRegionCenterY = dayRegionTop + dayRegionHeight / 2f
         val dayTextY = dayRegionCenterY - (dayMetrics.descent + dayMetrics.ascent) / 2f
@@ -361,7 +398,7 @@ class DateTextView @JvmOverloads constructor(
         val isLightAccent = ColorUtils.calculateLuminance(accentColor) > 0.5
         val tf = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD
 
-        val rawText = text?.toString()?.takeIf { it.isNotBlank() } ?: SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(calendar.time)
+        val rawText = text?.toString()?.takeIf { it.isNotBlank() } ?: cachedChipFallback
         dayTextPaint.typeface = tf
         dayTextPaint.textAlign = Paint.Align.CENTER
         dayTextPaint.isFakeBoldText = true
@@ -458,7 +495,7 @@ class DateTextView @JvmOverloads constructor(
         }
         applyFontVariation(dayTextPaint)
 
-        val dayStr = String.format(Locale.getDefault(), "%02d", calendar.get(Calendar.DAY_OF_MONTH))
+        val dayStr = cachedDayPadded
         val dayMetrics = dayTextPaint.fontMetrics
         val startX = paddingLeft.toFloat() + 4f
         val centerY = height / 2f
@@ -479,8 +516,8 @@ class DateTextView @JvmOverloads constructor(
         }
         applyFontVariation(heroSideTextPaint)
 
-        val weekdayStr = try { SimpleDateFormat("EEEE", Locale.getDefault()).format(calendar.time).uppercase(Locale.getDefault()) } catch (e: Exception) { "" }
-        val monthStr = try { SimpleDateFormat("MMMM", Locale.getDefault()).format(calendar.time).uppercase(Locale.getDefault()) } catch (e: Exception) { "" }
+        val weekdayStr = cachedWeekdayFull
+        val monthStr = cachedMonthFull
 
         val sideFm = heroSideTextPaint.fontMetrics
         val sideLineHeight = (sideFm.descent - sideFm.ascent) * 1.05f

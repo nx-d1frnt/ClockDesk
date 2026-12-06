@@ -101,6 +101,12 @@ class OpenMeteoAPI(
         activeRequest = request
         requestQueue.add(request)
     }
+
+    override fun stopUpdates() {
+        super.stopUpdates()
+        activeRequest?.cancel()
+        activeRequest = null
+    }
 }
 internal fun JSONObject.optionalDouble(key: String): Double? =
     optDouble(key, Double.NaN).takeIf { it.isFinite() }

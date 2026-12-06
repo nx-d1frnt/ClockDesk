@@ -19,11 +19,13 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 class BlurTransformation(
-    private val context: Context,
+    context: Context,
     private val radius: Int = 25,
     private val sampling: Int = 1, // downsampling factor: 1 = original size, 2 = half size, etc.
     private val onBlurStarted: (() -> Unit)? = null // Добавлен callback
 ) : BitmapTransformation() {
+
+    private val appContext: Context = context.applicationContext
 
     override fun updateDiskCacheKey(messageDigest: MessageDigest) {
         // Callback здесь НЕ участвует, чтобы не ломать кэш
@@ -68,7 +70,7 @@ class BlurTransformation(
             }
         }
 
-        blurBitmapInPlace(context, bitmap, radius)
+        blurBitmapInPlace(appContext, bitmap, radius)
 
         return bitmap
     }
@@ -116,10 +118,10 @@ class BlurTransformation(
                 script.forEach(output)
                 output.copyTo(bitmap)
             } finally {
-                rs?.destroy()
-                input?.destroy()
-                output?.destroy()
                 script?.destroy()
+                output?.destroy()
+                input?.destroy()
+                rs?.destroy()
             }
         }
 
