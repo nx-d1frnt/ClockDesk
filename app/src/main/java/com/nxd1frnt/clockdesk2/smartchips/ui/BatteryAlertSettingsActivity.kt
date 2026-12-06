@@ -1,43 +1,10 @@
 package com.nxd1frnt.clockdesk2.smartchips.ui
 
-import android.content.pm.ActivityInfo
-import android.os.Bundle
-import android.view.WindowManager
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.WindowCompat
-import com.google.android.material.appbar.CollapsingToolbarLayout
-import com.google.android.material.appbar.MaterialToolbar
+import androidx.fragment.app.Fragment
 import com.nxd1frnt.clockdesk2.R
-import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 
-class BatteryAlertSettingsActivity : AppCompatActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        UiMonetThemeManager.applyToActivity(this)
-        super.onCreate(savedInstanceState)
+class BatteryAlertSettingsActivity : BaseSubSettingsActivity() {
+    override val titleResId: Int = R.string.battery_alert_settings_title
 
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        setContentView(R.layout.activity_sub_settings)
-        UiMonetThemeManager.applyToSettingsActivity(this)
-
-        val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
-        val collapsingToolbar = findViewById<CollapsingToolbarLayout>(R.id.collapsingToolbar)
-
-        setSupportActionBar(toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-
-        collapsingToolbar.title = getString(R.string.battery_alert_settings_title)
-
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-
-        toolbar.setNavigationOnClickListener {
-            finish()
-        }
-
-        if (savedInstanceState == null) {
-            supportFragmentManager.beginTransaction()
-                .replace(R.id.settings_container, BatteryAlertSettingsFragment())
-                .commit()
-        }
-    }
+    override fun createFragment(): Fragment = BatteryAlertSettingsFragment()
 }
