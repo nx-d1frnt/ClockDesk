@@ -22,16 +22,18 @@ class ClockDeskApplication : Application() {
         if (!processName.endsWith(":crash")) {
             com.nxd1frnt.clockdesk2.alarms.DeskAlarmManager.init(this)
             com.nxd1frnt.clockdesk2.notifications.AppNotificationManager.getInstance(this)
-            val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
-            Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-                try {
-                    launchCrashActivity(thread, throwable)
-                } catch (e: Exception) {
-                    Log.e("ClockDeskApp", "Failed to launch crash activity", e)
-                    defaultHandler?.uncaughtException(thread, throwable)
-                } finally {
-                    Process.killProcess(Process.myPid())
-                    System.exit(10)
+            if (!Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
+                val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
+                Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+                    try {
+                        launchCrashActivity(thread, throwable)
+                    } catch (e: Exception) {
+                        Log.e("ClockDeskApp", "Failed to launch crash activity", e)
+                        defaultHandler?.uncaughtException(thread, throwable)
+                    } finally {
+                        Process.killProcess(Process.myPid())
+                        System.exit(10)
+                    }
                 }
             }
         }
