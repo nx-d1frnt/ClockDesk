@@ -1017,13 +1017,13 @@ class DynamicBackgroundView @JvmOverloads constructor(
         private var uSnowWindFactorLoc = 0
         private var snowAPos = -1
 
-        private var uFogTimeLoc = 0; private var uFogResLoc = 0; private var uFogTexLoc = 0
-        private var uFogHasTexLoc = 0; private var uFogFgTexLoc = 0; private var uFogHasFgTexLoc = 0
-        private var uFogIntensityLoc = 0; private var uFogNoiseTexLoc = 0; private var uCloudsNoiseTexLoc = 0
+        private var uFogResLoc = 0; private var uFogTexLoc = 0; private var uFogHasTexLoc = 0
+        private var uFogIntensityLoc = 0; private var uFogNoiseTexLoc = 0
         private var uHasFogTexLoc = 0; private var uFogGlobalAlphaLoc = 0
-        private var uFogIsCloudyLoc = 0; private var uFogWindOffsetLoc = 0
-        private var uFogDayFactorLoc = 0; private var uFogOverlayOnlyLoc = 0; private var uFogStormFactorLoc = 0
+        private var uFogIsCloudyLoc = 0; private var uFogOffset1Loc = 0; private var uFogOffset2Loc = 0
+        private var uFogLayerColorLoc = 0; private var uFogOverlayOnlyLoc = 0
         private var fogAPos = -1
+        private val fogLayerColorScratch = FloatArray(3)
 
         private var uSunTimeLoc = 0; private var uSunResLoc = 0; private var uSunTexLoc = 0
         private var uSunHasTexLoc = 0; private var uSunFgTexLoc = 0; private var uSunHasFgTexLoc = 0
@@ -1031,8 +1031,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
         private var uSunProgressLoc = 0; private var uSunDayFactorLoc = 0
         private var sunAPos = -1
 
-        private var fogTextureId = -1
-        private var cloudsTextureId = -1
+        private var fogNoiseTextureId = -1
 
         // --- Turbulence System Variables ---
         private var turbulenceProgram = 0
@@ -1091,6 +1090,12 @@ class DynamicBackgroundView @JvmOverloads constructor(
         private var fboWidth = 0
         private var fboHeight = 0
 
+        // --- Fog/Cloud Overlay FBO (low-resolution offscreen render) ---
+        private var fogFboId = 0
+        private var fogFboTexId = 0
+        private var fogFboW = 0
+        private var fogFboH = 0
+
         // --- Turbulence FBO (low-resolution offscreen render) ---
         private var turbFboId = 0
         private var turbFboTexId = 0
@@ -1116,13 +1121,16 @@ class DynamicBackgroundView @JvmOverloads constructor(
             // Reset OpenGL handle properties since the old context is gone
             textureCurrent = 0
             textureNext = 0
-            fogTextureId = -1
-            cloudsTextureId = -1
+            fogNoiseTextureId = -1
             dummyTextureId = 0
             fboId = 0
             fboTexId = 0
             weatherFboId = 0
             weatherFboTexId = 0
+            fogFboId = 0
+            fogFboTexId = 0
+            fogFboW = 0
+            fogFboH = 0
             screenProgram = 0
             screenAlphaHandle = 0
             compositeLoadingProgram = 0
@@ -1373,22 +1381,18 @@ class DynamicBackgroundView @JvmOverloads constructor(
 
             // --- FOG ---
             fogProgram = createProgram(FOG_VERTEX_SHADER, FOG_FRAGMENT_SHADER)
-            uFogTimeLoc = GLES20.glGetUniformLocation(fogProgram, "u_time")
             uFogResLoc = GLES20.glGetUniformLocation(fogProgram, "u_screenSize")
             uFogTexLoc = GLES20.glGetUniformLocation(fogProgram, "u_texture")
             uFogHasTexLoc = GLES20.glGetUniformLocation(fogProgram, "u_hasTexture")
-            uFogFgTexLoc = GLES20.glGetUniformLocation(fogProgram, "u_foregroundTex")
-            uFogHasFgTexLoc = GLES20.glGetUniformLocation(fogProgram, "u_hasForegroundTex")
             uFogIntensityLoc = GLES20.glGetUniformLocation(fogProgram, "u_intensity")
-            uFogNoiseTexLoc = GLES20.glGetUniformLocation(fogProgram, "u_fogTex")
-            uCloudsNoiseTexLoc = GLES20.glGetUniformLocation(fogProgram, "u_cloudsTex")
+            uFogNoiseTexLoc = GLES20.glGetUniformLocation(fogProgram, "u_fogNoiseTex")
             uHasFogTexLoc = GLES20.glGetUniformLocation(fogProgram, "u_hasFogTex")
             uFogGlobalAlphaLoc = GLES20.glGetUniformLocation(fogProgram, "u_globalAlpha")
             uFogIsCloudyLoc = GLES20.glGetUniformLocation(fogProgram, "u_isCloudy")
-            uFogWindOffsetLoc = GLES20.glGetUniformLocation(fogProgram, "u_windOffset")
-            uFogDayFactorLoc = GLES20.glGetUniformLocation(fogProgram, "u_dayFactor")
+            uFogOffset1Loc = GLES20.glGetUniformLocation(fogProgram, "u_fogOffset1")
+            uFogOffset2Loc = GLES20.glGetUniformLocation(fogProgram, "u_fogOffset2")
+            uFogLayerColorLoc = GLES20.glGetUniformLocation(fogProgram, "u_layerColor")
             uFogOverlayOnlyLoc = GLES20.glGetUniformLocation(fogProgram, "u_overlayOnly")
-            uFogStormFactorLoc = GLES20.glGetUniformLocation(fogProgram, "u_stormFactor")
             fogAPos = GLES20.glGetAttribLocation(fogProgram, "a_Position")
 
             // --- SUN (CLEAR DAY) ---
@@ -1628,9 +1632,19 @@ class DynamicBackgroundView @JvmOverloads constructor(
             if (program == 0) return
 
             val limit = maxFps
-            if (limit > 0) {
+            val isSteadyFogOrCloudy = !isTransitioning &&
+                turbulencePhase == TurbulencePhase.IDLE &&
+                textureNext == 0 &&
+                !compositeLoadingTimeline.isWaitingForImage &&
+                (currentState.type == WeatherType.FOG || currentState.type == WeatherType.CLOUDY)
+            val effectiveLimit = if (isSteadyFogOrCloudy) {
+                if (limit > 0) minOf(limit, 30) else 30
+            } else {
+                limit
+            }
+            if (effectiveLimit > 0) {
                 val elapsed = System.currentTimeMillis() - lastFrameTime
-                val targetFrameTime = 1000L / limit
+                val targetFrameTime = 1000L / effectiveLimit
                 if (elapsed < targetFrameTime) {
                     try {
                         Thread.sleep(targetFrameTime - elapsed)
@@ -1750,8 +1764,11 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 fogScrollX = advanceFogScroll(fogScrollX, weatherDt, currentState.windFactor)
             }
 
-            val finalRenderScale = if (hasWeather) minOf(currentRenderScale, weatherResolutionScale) else currentRenderScale
-            val useFbo = finalRenderScale < 0.99f || hasWeather
+            val isFogOnlyWeather = hasWeather &&
+                (currentState.type == WeatherType.NONE || currentState.type == WeatherType.FOG || currentState.type == WeatherType.CLOUDY) &&
+                (!isTransitioning || previousState.type == WeatherType.NONE || previousState.type == WeatherType.FOG || previousState.type == WeatherType.CLOUDY)
+            val finalRenderScale = if (hasWeather && !isFogOnlyWeather) minOf(currentRenderScale, weatherResolutionScale) else currentRenderScale
+            val useFbo = finalRenderScale < 0.99f || (hasWeather && !isFogOnlyWeather)
 
             val targetFboWidth = (viewWidth * finalRenderScale).toInt().coerceAtLeast(64)
             val targetFboHeight = (viewHeight * finalRenderScale).toInt().coerceAtLeast(64)
@@ -1794,59 +1811,9 @@ class DynamicBackgroundView @JvmOverloads constructor(
             }
 
             // 2. Render weather or upscale
-            if (useFbo) {
-                if (hasWeather) {
-                    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, weatherFboId)
-                    // Viewport is still targetFboWidth / targetFboHeight
-                    renderWeather(fboTexId, targetFboWidth, targetFboHeight, weatherDt)
-
-                    // Determine transition alpha for the FBO screen composition pass
-                    val isTransitioningToOrFromNone = isTransitioning && 
-                            (previousState.type == WeatherType.NONE || currentState.type == WeatherType.NONE)
-                    
-                    var screenAlpha = 1.0f
-                    if (isTransitioningToOrFromNone) {
-                        val elapsed = System.currentTimeMillis() - transitionStartTime
-                        var progress = elapsed / TRANSITION_DURATION_MS.toFloat()
-                        if (progress > 1.0f) progress = 1.0f
-                        val easeProgress = progress * progress * (3f - 2f * progress)
-                        screenAlpha = if (currentState.type != WeatherType.NONE) easeProgress else (1.0f - easeProgress)
-                    }
-
-                    // If transitioning to/from NONE, draw the clean full-res background directly to the screen first
-                    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-                    GLES20.glViewport(0, 0, viewWidth, viewHeight)
-
-                    if (isTransitioningToOrFromNone) {
-                        drawBackgroundQuad()
-                    } else {
-                        GLES20.glClearColor(0.0f, 0.0f, 0.0f, 1.0f)
-                        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-                    }
-
-                    // Upscale FBO composite texture on top of the screen with screenAlpha blending
-                    GLES20.glUseProgram(screenProgram)
-
-                    vertexBuffer.position(0)
-                    GLES20.glVertexAttribPointer(screenPositionHandle, 3, GLES20.GL_FLOAT, false, 5 * 4, vertexBuffer)
-                    GLES20.glEnableVertexAttribArray(screenPositionHandle)
-
-                    vertexBuffer.position(3)
-                    GLES20.glVertexAttribPointer(screenTexCoordHandle, 2, GLES20.GL_FLOAT, false, 5 * 4, vertexBuffer)
-                    GLES20.glEnableVertexAttribArray(screenTexCoordHandle)
-
-                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, weatherFboTexId)
-                    GLES20.glUniform1i(screenTextureHandle, 0)
-                    GLES20.glUniform1f(screenAlphaHandle, screenAlpha)
-
-                    // Enable blending and set correct blend mode for premultiplied FBO upscale pass
-                    GLES20.glEnable(GLES20.GL_BLEND)
-                    GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-
-                    GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-                } else {
-                    // No weather, just upscale FBO 1 (background FBO) to the screen
+            if (isFogOnlyWeather) {
+                if (useFbo) {
+                    // Upscale background FBO 1 to the screen before blending the low-res fog overlay
                     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
                     GLES20.glViewport(0, 0, viewWidth, viewHeight)
 
@@ -1869,8 +1836,99 @@ class DynamicBackgroundView @JvmOverloads constructor(
                     GLES20.glUniform1f(screenAlphaHandle, 1.0f)
 
                     GLES20.glDisable(GLES20.GL_BLEND)
-
                     GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                    GLES20.glDisableVertexAttribArray(screenPositionHandle)
+                    GLES20.glDisableVertexAttribArray(screenTexCoordHandle)
+                }
+                renderFogOverlayPass(viewWidth, viewHeight, weatherDt)
+            } else {
+                if (fogFboId != 0) deleteFogFBO()
+                if (useFbo) {
+                    if (hasWeather) {
+                        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, weatherFboId)
+                        // Viewport is still targetFboWidth / targetFboHeight
+                        renderWeather(fboTexId, targetFboWidth, targetFboHeight, weatherDt)
+
+                        // Determine transition alpha for the FBO screen composition pass
+                        val isTransitioningToOrFromNone = isTransitioning &&
+                                (previousState.type == WeatherType.NONE || currentState.type == WeatherType.NONE)
+
+                        var screenAlpha = 1.0f
+                        if (isTransitioningToOrFromNone) {
+                            val elapsed = System.currentTimeMillis() - transitionStartTime
+                            var progress = elapsed / TRANSITION_DURATION_MS.toFloat()
+                            if (progress > 1.0f) progress = 1.0f
+                            val easeProgress = progress * progress * (3f - 2f * progress)
+                            screenAlpha = if (currentState.type != WeatherType.NONE) easeProgress else (1.0f - easeProgress)
+                        }
+
+                        // If transitioning to/from NONE, draw the clean full-res background directly to the screen first
+                        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                        GLES20.glViewport(0, 0, viewWidth, viewHeight)
+
+                        if (isTransitioningToOrFromNone) {
+                            drawBackgroundQuad()
+                        } else {
+                            GLES20.glClearColor(0.0f, 0.0f, 0.0f, 1.0f)
+                            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+                        }
+
+                        // Upscale FBO composite texture on top of the screen with screenAlpha blending
+                        GLES20.glUseProgram(screenProgram)
+
+                        vertexBuffer.position(0)
+                        GLES20.glVertexAttribPointer(screenPositionHandle, 3, GLES20.GL_FLOAT, false, 5 * 4, vertexBuffer)
+                        GLES20.glEnableVertexAttribArray(screenPositionHandle)
+
+                        vertexBuffer.position(3)
+                        GLES20.glVertexAttribPointer(screenTexCoordHandle, 2, GLES20.GL_FLOAT, false, 5 * 4, vertexBuffer)
+                        GLES20.glEnableVertexAttribArray(screenTexCoordHandle)
+
+                        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, weatherFboTexId)
+                        GLES20.glUniform1i(screenTextureHandle, 0)
+                        GLES20.glUniform1f(screenAlphaHandle, screenAlpha)
+
+                        if (isTransitioningToOrFromNone) {
+                            // Enable blending and set correct blend mode for premultiplied FBO upscale pass
+                            GLES20.glEnable(GLES20.GL_BLEND)
+                            GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                        } else {
+                            GLES20.glDisable(GLES20.GL_BLEND)
+                        }
+
+                        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                        GLES20.glDisableVertexAttribArray(screenPositionHandle)
+                        GLES20.glDisableVertexAttribArray(screenTexCoordHandle)
+                    } else {
+                        // No weather, just upscale FBO 1 (background FBO) to the screen
+                        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                        GLES20.glViewport(0, 0, viewWidth, viewHeight)
+
+                        GLES20.glClearColor(0.0f, 0.0f, 0.0f, 1.0f)
+                        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+
+                        GLES20.glUseProgram(screenProgram)
+
+                        vertexBuffer.position(0)
+                        GLES20.glVertexAttribPointer(screenPositionHandle, 3, GLES20.GL_FLOAT, false, 5 * 4, vertexBuffer)
+                        GLES20.glEnableVertexAttribArray(screenPositionHandle)
+
+                        vertexBuffer.position(3)
+                        GLES20.glVertexAttribPointer(screenTexCoordHandle, 2, GLES20.GL_FLOAT, false, 5 * 4, vertexBuffer)
+                        GLES20.glEnableVertexAttribArray(screenTexCoordHandle)
+
+                        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTexId)
+                        GLES20.glUniform1i(screenTextureHandle, 0)
+                        GLES20.glUniform1f(screenAlphaHandle, 1.0f)
+
+                        GLES20.glDisable(GLES20.GL_BLEND)
+
+                        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                        GLES20.glDisableVertexAttribArray(screenPositionHandle)
+                        GLES20.glDisableVertexAttribArray(screenTexCoordHandle)
+                    }
                 }
             }
 
@@ -2016,11 +2074,9 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 }
                 WeatherType.FOG -> {
                     drawFogLayer(state.intensity, alpha, false, backgroundTexId, w, h, state.dayFactor)
-                    updateAndDrawParticles(state, alpha, w, h, dimensionsChanged, dt)
                 }
                 WeatherType.CLOUDY -> {
                     drawFogLayer(state.intensity, alpha, true, backgroundTexId, w, h, state.dayFactor)
-                    updateAndDrawParticles(state, alpha, w, h, dimensionsChanged, dt)
                 }
                 WeatherType.CLEAR -> {
                     val sunAlpha = alpha * state.dayFactor
@@ -2059,27 +2115,25 @@ class DynamicBackgroundView @JvmOverloads constructor(
         }
 
         private fun drawClearBackground(alpha: Float, backgroundTexId: Int, w: Int, h: Int) {
-            if (fogProgram == 0) return
-            GLES20.glUseProgram(fogProgram)
+            if (backgroundTexId == -1 || screenProgram == 0) return
+            GLES20.glUseProgram(screenProgram)
 
-            GLES20.glUniform1f(uFogTimeLoc, 0f)
-            GLES20.glUniform2f(uFogResLoc, w.toFloat(), h.toFloat())
-            GLES20.glUniform1f(uFogIntensityLoc, 0f)
-            GLES20.glUniform1f(uFogGlobalAlphaLoc, alpha)
-            GLES20.glUniform1f(uFogIsCloudyLoc, 0f)
-            GLES20.glUniform1f(uFogWindOffsetLoc, 0f)
-            GLES20.glUniform1f(uFogDayFactorLoc, 1.0f)
-            GLES20.glUniform1i(uFogOverlayOnlyLoc, 0)
-            GLES20.glUniform1f(uFogStormFactorLoc, 0f)
+            vertexBuffer.position(0)
+            GLES20.glVertexAttribPointer(screenPositionHandle, 3, GLES20.GL_FLOAT, false, 5 * 4, vertexBuffer)
+            GLES20.glEnableVertexAttribArray(screenPositionHandle)
 
-            bindBaseTextures(uFogTexLoc, uFogHasTexLoc, uFogFgTexLoc, uFogHasFgTexLoc, backgroundTexId)
-            GLES20.glUniform1i(uHasFogTexLoc, 0)
+            vertexBuffer.position(3)
+            GLES20.glVertexAttribPointer(screenTexCoordHandle, 2, GLES20.GL_FLOAT, false, 5 * 4, vertexBuffer)
+            GLES20.glEnableVertexAttribArray(screenTexCoordHandle)
 
-            quadBuffer.position(0)
-            GLES20.glVertexAttribPointer(fogAPos, 2, GLES20.GL_FLOAT, false, 0, quadBuffer)
-            GLES20.glEnableVertexAttribArray(fogAPos)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, backgroundTexId)
+            GLES20.glUniform1i(screenTextureHandle, 0)
+            GLES20.glUniform1f(screenAlphaHandle, alpha)
+
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-            GLES20.glDisableVertexAttribArray(fogAPos)
+            GLES20.glDisableVertexAttribArray(screenPositionHandle)
+            GLES20.glDisableVertexAttribArray(screenTexCoordHandle)
         }
 
         private fun drawSunLayer(
@@ -2125,29 +2179,44 @@ class DynamicBackgroundView @JvmOverloads constructor(
             if (fogProgram == 0) return
             GLES20.glUseProgram(fogProgram)
 
-            GLES20.glUniform1f(uFogTimeLoc, weatherTimeSec)
             GLES20.glUniform2f(uFogResLoc, w.toFloat(), h.toFloat())
             val adjustedIntensity = (intensityMult.coerceIn(0f, 1.6f) * (0.35f + 0.65f * dayFactor)).coerceIn(0f, 1.35f)
             GLES20.glUniform1f(uFogIntensityLoc, adjustedIntensity)
             GLES20.glUniform1f(uFogGlobalAlphaLoc, alpha)
             GLES20.glUniform1f(uFogIsCloudyLoc, if (isCloudy) 1.0f else 0.0f)
-            GLES20.glUniform1f(uFogWindOffsetLoc, fogScrollX)
-            GLES20.glUniform1f(uFogDayFactorLoc, dayFactor.coerceIn(0f, 1f))
+            GLES20.glUniform2f(
+                uFogOffset1Loc,
+                wrapUnitOffset(-fogScrollX),
+                wrapUnitOffset(weatherTimeSec * 0.0008f)
+            )
+            GLES20.glUniform2f(
+                uFogOffset2Loc,
+                wrapUnitOffset(-fogScrollX * 0.65f - weatherTimeSec * 0.0008f),
+                wrapUnitOffset(weatherTimeSec * 0.0015f)
+            )
+            computeFogLayerColor(dayFactor, isCloudy, stormFactor, fogLayerColorScratch)
+            GLES20.glUniform3f(
+                uFogLayerColorLoc,
+                fogLayerColorScratch[0],
+                fogLayerColorScratch[1],
+                fogLayerColorScratch[2]
+            )
             GLES20.glUniform1i(uFogOverlayOnlyLoc, if (overlayOnly) 1 else 0)
-            GLES20.glUniform1f(uFogStormFactorLoc, stormFactor.coerceIn(0f, 1f))
 
-            bindBaseTextures(uFogTexLoc, uFogHasTexLoc, uFogFgTexLoc, uFogHasFgTexLoc, if (overlayOnly) -1 else backgroundTexId)
+            if (!overlayOnly && backgroundTexId != -1) {
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, backgroundTexId)
+                GLES20.glUniform1i(uFogTexLoc, 0)
+                GLES20.glUniform1i(uFogHasTexLoc, 1)
+            } else {
+                GLES20.glUniform1i(uFogHasTexLoc, 0)
+            }
 
-            if (fogTextureId != -1 && cloudsTextureId != -1) {
+            if (fogNoiseTextureId != -1) {
                 GLES20.glUniform1i(uHasFogTexLoc, 1)
-
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fogTextureId)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fogNoiseTextureId)
                 GLES20.glUniform1i(uFogNoiseTexLoc, 1)
-
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, cloudsTextureId)
-                GLES20.glUniform1i(uCloudsNoiseTexLoc, 2)
             } else {
                 GLES20.glUniform1i(uHasFogTexLoc, 0)
             }
@@ -2157,6 +2226,154 @@ class DynamicBackgroundView @JvmOverloads constructor(
             GLES20.glEnableVertexAttribArray(fogAPos)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
             GLES20.glDisableVertexAttribArray(fogAPos)
+        }
+
+        private fun renderFogOverlayPass(w: Int, h: Int, dt: Float) {
+            if (fogProgram == 0 || w <= 0 || h <= 0) return
+
+            lightningAlpha = decayLightningAlpha(lightningAlpha, dt)
+            publishWeatherInteractionSnapshot()
+
+            val fogScale = minOf(currentRenderScale, weatherResolutionScale, 0.2f).coerceIn(0.1f, 0.25f)
+            val fw = (w * fogScale).toInt().coerceAtLeast(64)
+            val fh = (h * fogScale).toInt().coerceAtLeast(64)
+
+            if (fogFboId == 0 || fogFboW != fw || fogFboH != fh) {
+                deleteFogFBO()
+                val fbs = IntArray(1)
+                GLES20.glGenFramebuffers(1, fbs, 0)
+                fogFboId = fbs[0]
+
+                val texs = IntArray(1)
+                GLES20.glGenTextures(1, texs, 0)
+                fogFboTexId = texs[0]
+
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fogFboTexId)
+                GLES20.glTexImage2D(
+                    GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, fw, fh, 0,
+                    GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null
+                )
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fogFboId)
+                GLES20.glFramebufferTexture2D(
+                    GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0,
+                    GLES20.GL_TEXTURE_2D, fogFboTexId, 0
+                )
+
+                if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+                    deleteFogFBO()
+                } else {
+                    fogFboW = fw
+                    fogFboH = fh
+                }
+            }
+
+            if (fogFboId == 0 || screenProgram == 0) {
+                // Fallback: draw directly to screen
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                GLES20.glViewport(0, 0, w, h)
+                GLES20.glEnable(GLES20.GL_BLEND)
+                GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                if (isTransitioning) {
+                    val elapsed = System.currentTimeMillis() - transitionStartTime
+                    var progress = elapsed / TRANSITION_DURATION_MS.toFloat()
+                    if (progress >= 1f) {
+                        progress = 1f
+                        isTransitioning = false
+                        if (currentState.type == WeatherType.NONE) {
+                            renderMode = RENDERMODE_WHEN_DIRTY
+                        }
+                    }
+                    val easeProgress = progress * progress * (3f - 2f * progress)
+                    if (previousState.type == WeatherType.FOG || previousState.type == WeatherType.CLOUDY) {
+                        drawFogLayer(previousState.intensity, 1.0f - easeProgress, previousState.type == WeatherType.CLOUDY, -1, w, h, previousState.dayFactor, overlayOnly = true)
+                    }
+                    if (currentState.type == WeatherType.FOG || currentState.type == WeatherType.CLOUDY) {
+                        drawFogLayer(currentState.intensity, easeProgress, currentState.type == WeatherType.CLOUDY, -1, w, h, currentState.dayFactor, overlayOnly = true)
+                    }
+                } else if (currentState.type == WeatherType.FOG || currentState.type == WeatherType.CLOUDY) {
+                    drawFogLayer(currentState.intensity, 1.0f, currentState.type == WeatherType.CLOUDY, -1, w, h, currentState.dayFactor, overlayOnly = true)
+                }
+                return
+            }
+
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fogFboId)
+            GLES20.glViewport(0, 0, fw, fh)
+
+            if (!isTransitioning) {
+                GLES20.glDisable(GLES20.GL_BLEND)
+                if (currentState.type == WeatherType.FOG || currentState.type == WeatherType.CLOUDY) {
+                    drawFogLayer(currentState.intensity, 1.0f, currentState.type == WeatherType.CLOUDY, -1, fw, fh, currentState.dayFactor, overlayOnly = true)
+                } else {
+                    GLES20.glClearColor(0f, 0f, 0f, 0f)
+                    GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+                }
+            } else {
+                val elapsed = System.currentTimeMillis() - transitionStartTime
+                var progress = elapsed / TRANSITION_DURATION_MS.toFloat()
+                if (progress >= 1f) {
+                    progress = 1f
+                    isTransitioning = false
+                    if (currentState.type == WeatherType.NONE) {
+                        renderMode = RENDERMODE_WHEN_DIRTY
+                    }
+                }
+                val easeProgress = progress * progress * (3f - 2f * progress)
+
+                GLES20.glClearColor(0f, 0f, 0f, 0f)
+                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+                GLES20.glEnable(GLES20.GL_BLEND)
+                GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+
+                if (previousState.type == WeatherType.FOG || previousState.type == WeatherType.CLOUDY) {
+                    drawFogLayer(previousState.intensity, 1.0f - easeProgress, previousState.type == WeatherType.CLOUDY, -1, fw, fh, previousState.dayFactor, overlayOnly = true)
+                }
+                if (currentState.type == WeatherType.FOG || currentState.type == WeatherType.CLOUDY) {
+                    drawFogLayer(currentState.intensity, easeProgress, currentState.type == WeatherType.CLOUDY, -1, fw, fh, currentState.dayFactor, overlayOnly = true)
+                }
+            }
+
+            // Upscale low-res fog overlay onto screen with premultiplied alpha blending
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            GLES20.glViewport(0, 0, w, h)
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+
+            GLES20.glUseProgram(screenProgram)
+
+            vertexBuffer.position(0)
+            GLES20.glVertexAttribPointer(screenPositionHandle, 3, GLES20.GL_FLOAT, false, 5 * 4, vertexBuffer)
+            GLES20.glEnableVertexAttribArray(screenPositionHandle)
+
+            vertexBuffer.position(3)
+            GLES20.glVertexAttribPointer(screenTexCoordHandle, 2, GLES20.GL_FLOAT, false, 5 * 4, vertexBuffer)
+            GLES20.glEnableVertexAttribArray(screenTexCoordHandle)
+
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fogFboTexId)
+            GLES20.glUniform1i(screenTextureHandle, 0)
+            GLES20.glUniform1f(screenAlphaHandle, 1.0f)
+
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            GLES20.glDisableVertexAttribArray(screenPositionHandle)
+            GLES20.glDisableVertexAttribArray(screenTexCoordHandle)
+        }
+
+        private fun deleteFogFBO() {
+            if (fogFboId != 0) {
+                GLES20.glDeleteFramebuffers(1, intArrayOf(fogFboId), 0)
+                fogFboId = 0
+            }
+            if (fogFboTexId != 0) {
+                GLES20.glDeleteTextures(1, intArrayOf(fogFboTexId), 0)
+                fogFboTexId = 0
+            }
+            fogFboW = 0
+            fogFboH = 0
         }
 
         private fun drawSnowLayer(intensityMult: Float, windFactor: Float, alpha: Float, backgroundTexId: Int, w: Int, h: Int) {
@@ -2658,37 +2875,55 @@ class DynamicBackgroundView @JvmOverloads constructor(
         }
 
         fun loadFogTextures(fog: Bitmap?, clouds: Bitmap?) {
-            if (fogTextureId != -1) {
-                GLES20.glDeleteTextures(1, intArrayOf(fogTextureId), 0)
-                fogTextureId = -1
-            }
-            if (cloudsTextureId != -1) {
-                GLES20.glDeleteTextures(1, intArrayOf(cloudsTextureId), 0)
-                cloudsTextureId = -1
+            if (fogNoiseTextureId != -1) {
+                GLES20.glDeleteTextures(1, intArrayOf(fogNoiseTextureId), 0)
+                fogNoiseTextureId = -1
             }
 
-            if (fog != null) {
+            if (fog != null && clouds != null) {
+                val size = 256
+                val fogScaled = if (fog.width != size || fog.height != size) {
+                    Bitmap.createScaledBitmap(fog, size, size, true)
+                } else {
+                    fog
+                }
+                val cloudsScaled = if (clouds.width != size || clouds.height != size) {
+                    Bitmap.createScaledBitmap(clouds, size, size, true)
+                } else {
+                    clouds
+                }
+
+                val pixelCount = size * size
+                val fogPixels = IntArray(pixelCount)
+                val cloudsPixels = IntArray(pixelCount)
+                fogScaled.getPixels(fogPixels, 0, size, 0, 0, size, size)
+                cloudsScaled.getPixels(cloudsPixels, 0, size, 0, 0, size, size)
+
+                if (fogScaled !== fog) fogScaled.recycle()
+                if (cloudsScaled !== clouds) cloudsScaled.recycle()
+
+                val buf = ByteBuffer.allocateDirect(pixelCount * 2)
+                for (i in 0 until pixelCount) {
+                    buf.put(((fogPixels[i] shr 16) and 0xFF).toByte())
+                    buf.put(((cloudsPixels[i] shr 8) and 0xFF).toByte())
+                }
+                buf.position(0)
+
                 val texIds = IntArray(1)
                 GLES20.glGenTextures(1, texIds, 0)
-                fogTextureId = texIds[0]
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fogTextureId)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                fogNoiseTextureId = texIds[0]
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fogNoiseTextureId)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_NEAREST)
                 GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
                 GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT)
                 GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_REPEAT)
-                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, fog, 0)
-            }
-
-            if (clouds != null) {
-                val texIds = IntArray(1)
-                GLES20.glGenTextures(1, texIds, 0)
-                cloudsTextureId = texIds[0]
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, cloudsTextureId)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_REPEAT)
-                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, clouds, 0)
+                GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+                GLES20.glTexImage2D(
+                    GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE_ALPHA, size, size, 0,
+                    GLES20.GL_LUMINANCE_ALPHA, GLES20.GL_UNSIGNED_BYTE, buf
+                )
+                GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+                GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 4)
             }
             requestRender()
         }
@@ -3233,6 +3468,56 @@ class DynamicBackgroundView @JvmOverloads constructor(
             return ((next % 100f) + 100f) % 100f
         }
 
+        internal fun wrapUnitOffset(v: Float): Float {
+            if (!v.isFinite()) return 0f
+            return ((v % 1f) + 1f) % 1f
+        }
+
+        private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
+            val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+            return t * t * (3f - 2f * t)
+        }
+
+        private fun mix(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+        internal fun computeFogLayerColor(
+            dayFactor: Float,
+            isCloudy: Boolean,
+            stormFactor: Float,
+            outRgb: FloatArray
+        ) {
+            val df = if (dayFactor.isFinite()) dayFactor.coerceIn(0f, 1f) else 0f
+            val cloudy = if (isCloudy) 1f else 0f
+            val storm = if (stormFactor.isFinite()) stormFactor.coerceIn(0f, 1f) * 0.85f else 0f
+
+            val nightR = mix(0.22f, 0.16f, cloudy)
+            val nightG = mix(0.27f, 0.20f, cloudy)
+            val nightB = mix(0.36f, 0.30f, cloudy)
+
+            val dayR = mix(0.95f, 0.88f, cloudy)
+            val dayG = mix(0.95f, 0.90f, cloudy)
+            val dayB = mix(0.95f, 0.93f, cloudy)
+
+            val dayT = smoothstep(0.05f, 0.80f, df)
+            var r = mix(nightR, dayR, dayT)
+            var g = mix(nightG, dayG, dayT)
+            var b = mix(nightB, dayB, dayT)
+
+            val twilight = smoothstep(0.0f, 0.35f, df) * (1.0f - smoothstep(0.35f, 0.78f, df))
+            val twilightT = twilight * 0.45f
+            r = mix(r, 0.88f, twilightT)
+            g = mix(g, 0.66f, twilightT)
+            b = mix(b, 0.56f, twilightT)
+
+            r = mix(r, 0.10f, storm)
+            g = mix(g, 0.13f, storm)
+            b = mix(b, 0.19f, storm)
+
+            outRgb[0] = r
+            outRgb[1] = g
+            outRgb[2] = b
+        }
+
         internal fun computeCenterCrop(
             imgW: Int, imgH: Int, vw: Int, vh: Int,
             isGradient: Boolean,
@@ -3302,13 +3587,12 @@ class DynamicBackgroundView @JvmOverloads constructor(
             void main() {
                 vec2 coord = gl_PointCoord - vec2(0.5);
                 float dist = length(coord) * 2.0;
-                if (dist > 1.0) discard;
-                
-                float alphaMultiplier = 1.0 - dist;
+
+                float alphaMultiplier = max(0.0, 1.0 - dist);
                 alphaMultiplier = alphaMultiplier * alphaMultiplier;
-                
+
                 float finalAlpha = v_Color.a * alphaMultiplier;
-                
+
                 gl_FragColor = vec4(v_Color.rgb * finalAlpha, finalAlpha) * u_globalAlpha;
             }
         """
@@ -3549,50 +3833,48 @@ class DynamicBackgroundView @JvmOverloads constructor(
             }
         """
 
-        private const val FOG_FRAGMENT_SHADER = GLSL_UTILS + """
+        private const val FOG_FRAGMENT_SHADER = """
+            precision mediump float;
             uniform sampler2D u_texture;
             uniform int       u_hasTexture;
-            uniform sampler2D u_foregroundTex;
-            uniform int       u_hasForegroundTex;
-            uniform sampler2D u_fogTex;
-            uniform sampler2D u_cloudsTex;
+            uniform sampler2D u_fogNoiseTex;
             uniform int       u_hasFogTex;
-            uniform float     u_time;
             uniform float     u_intensity;
             uniform float     u_globalAlpha;
             uniform vec2      u_screenSize;
             uniform float     u_isCloudy;
-            uniform float     u_windOffset;
-            uniform float     u_dayFactor;
+            uniform vec2      u_fogOffset1;
+            uniform vec2      u_fogOffset2;
+            uniform vec3      u_layerColor;
             uniform int       u_overlayOnly;
-            uniform float     u_stormFactor;
 
             void main() {
-                vec2 uv = gl_FragCoord.xy / u_screenSize;
-                uv.y = 1.0 - uv.y;
-                vec2 texUv = vec2(gl_FragCoord.x / u_screenSize.x, gl_FragCoord.y / u_screenSize.y);
+                vec2 texUv = gl_FragCoord.xy / u_screenSize;
+                vec2 uv = vec2(texUv.x, 1.0 - texUv.y);
 
                 vec4 baseColor = vec4(0.0);
                 if (u_overlayOnly == 0 && u_hasTexture == 1) {
                     baseColor = texture2D(u_texture, texUv);
-                    baseColor.rgb *= baseColor.a; 
+                    baseColor.rgb *= baseColor.a;
                 }
 
                 float dynamicFogAlpha = 0.0;
                 if (u_hasFogTex == 1) {
                     vec2 scaleMult = mix(vec2(1.0), vec2(0.6), u_isCloudy);
-                    vec2 fogUv1 = (uv * 0.6 * scaleMult) + vec2(-u_windOffset, u_time * 0.0008);
-                    vec2 fogUv2 = (uv * 0.4 * scaleMult) + vec2(-u_windOffset * 0.65 - u_time * 0.0008, u_time * 0.0015);
-                    vec3 noise1 = texture2D(u_fogTex, fogUv1).rgb;
-                    vec3 noise2 = texture2D(u_cloudsTex, fogUv2).rgb;
-                    float combinedNoise = (noise1.r + noise2.g) * 0.5;
-                    
+                    vec2 fogUv1 = (uv * 0.6 * scaleMult) + u_fogOffset1;
+                    vec2 fogUv2 = (uv * 0.4 * scaleMult) + u_fogOffset2;
+                    float n1 = texture2D(u_fogNoiseTex, fogUv1).r;
+                    float n2 = texture2D(u_fogNoiseTex, fogUv2).a;
+                    float combinedNoise = (n1 + n2) * 0.5;
+
                     float smoothMin = mix(0.1, 0.3, u_isCloudy);
                     float smoothMax = mix(0.9, 0.7, u_isCloudy);
                     dynamicFogAlpha = smoothstep(smoothMin, smoothMax, combinedNoise) * 0.6 * u_intensity;
                 } else {
-                    float wave = sin(uv.x * 1.5 - u_windOffset * 8.0 + u_time * 0.015) + sin(uv.y * 1.8 - u_time * 0.012);
-                    wave = (wave / 2.0) * 0.5 + 0.5; 
+                    float phaseX = u_fogOffset1.x * 6.2831853;
+                    float phaseY = u_fogOffset1.y * 6.2831853;
+                    float wave = sin(uv.x * 1.5 + phaseX) + sin(uv.y * 1.8 - phaseY);
+                    wave = (wave * 0.25) + 0.5;
                     wave = mix(wave, smoothstep(0.3, 0.7, wave), u_isCloudy);
                     dynamicFogAlpha = 0.5 * u_intensity * wave;
                 }
@@ -3601,34 +3883,17 @@ class DynamicBackgroundView @JvmOverloads constructor(
 
                 float baseFogAlpha = mix(0.15, 0.05, u_isCloudy) * u_intensity;
                 float farFogAlpha = clamp((baseFogAlpha + dynamicFogAlpha) * heightMask, 0.0, 1.0);
-
-                float df = clamp(u_dayFactor, 0.0, 1.0);
-                vec3 nightColor = mix(vec3(0.22, 0.27, 0.36), vec3(0.16, 0.20, 0.30), u_isCloudy);
-                vec3 dayColor = mix(vec3(0.95), vec3(0.88, 0.90, 0.93), u_isCloudy);
-                vec3 layerColor = mix(nightColor, dayColor, smoothstep(0.05, 0.80, df));
-                float twilight = smoothstep(0.0, 0.35, df) * (1.0 - smoothstep(0.35, 0.78, df));
-                layerColor = mix(layerColor, vec3(0.88, 0.66, 0.56), twilight * 0.45);
-                layerColor = mix(layerColor, vec3(0.10, 0.13, 0.19), clamp(u_stormFactor, 0.0, 1.0) * 0.85);
-
-                vec4 farFogLayer = vec4(layerColor * farFogAlpha, farFogAlpha);
                 float nearFogAlpha = clamp(dynamicFogAlpha * 0.3 * heightMask, 0.0, 1.0);
-                vec4 nearFogLayer = vec4(layerColor * nearFogAlpha, nearFogAlpha);
+
+                float combinedAlpha = nearFogAlpha + farFogAlpha * (1.0 - nearFogAlpha);
+                vec4 fogLayer = vec4(u_layerColor * combinedAlpha, combinedAlpha);
 
                 if (u_overlayOnly == 1) {
-                    vec4 overlay = nearFogLayer + farFogLayer * (1.0 - nearFogLayer.a);
-                    gl_FragColor = overlay * u_globalAlpha;
+                    gl_FragColor = fogLayer * u_globalAlpha;
                     return;
                 }
 
-                baseColor = farFogLayer + baseColor * (1.0 - farFogLayer.a);
-
-                if (u_hasForegroundTex == 1) {
-                    vec4 fgColor = texture2D(u_foregroundTex, texUv);
-                    fgColor.rgb *= fgColor.a;
-                    baseColor = fgColor + baseColor * (1.0 - fgColor.a);
-                }
-
-                gl_FragColor = (nearFogLayer + baseColor * (1.0 - nearFogLayer.a)) * u_globalAlpha;
+                gl_FragColor = (fogLayer + baseColor * (1.0 - combinedAlpha)) * u_globalAlpha;
             }
         """
 

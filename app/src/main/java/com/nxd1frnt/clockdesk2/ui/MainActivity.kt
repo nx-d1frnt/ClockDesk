@@ -1042,8 +1042,12 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
 
     private fun loadFogTextures() {
         lifecycleScope.launch(Dispatchers.IO) {
-            val fogBitmap = BitmapFactory.decodeResource(resources, R.drawable.fog)
-            val cloudsBitmap = BitmapFactory.decodeResource(resources, R.drawable.clouds)
+            val opts = BitmapFactory.Options().apply {
+                inScaled = false
+                inSampleSize = 2
+            }
+            val fogBitmap = BitmapFactory.decodeResource(resources, R.drawable.fog, opts)
+            val cloudsBitmap = BitmapFactory.decodeResource(resources, R.drawable.clouds, opts)
             withContext(Dispatchers.Main) {
                 if (!isDestroyed && !isFinishing && ::dynamicBackgroundView.isInitialized) {
                     dynamicBackgroundView.setFogTextures(fogBitmap, cloudsBitmap)

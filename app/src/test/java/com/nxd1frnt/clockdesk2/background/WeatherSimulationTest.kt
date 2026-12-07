@@ -94,4 +94,34 @@ class WeatherSimulationTest {
         assertEquals(sunset, WeatherTimeSimulatorOverlay.computePresetMinutes(WeatherTimeSimulatorOverlay.TimePreset.SUNSET, dawn, sunrise, noon, sunset, dusk), 0.01f)
         assertEquals(1200f, WeatherTimeSimulatorOverlay.computePresetMinutes(WeatherTimeSimulatorOverlay.TimePreset.NIGHT, dawn, sunrise, noon, sunset, dusk), 0.01f)
     }
+
+    @Test
+    fun wrapUnitOffset_wrapsPositiveNegativeAndNonFiniteValues() {
+        assertEquals(0.25f, DynamicBackgroundView.wrapUnitOffset(1.25f), 0.0001f)
+        assertEquals(0.75f, DynamicBackgroundView.wrapUnitOffset(-0.25f), 0.0001f)
+        assertEquals(0.5f, DynamicBackgroundView.wrapUnitOffset(100.5f), 0.001f)
+        assertEquals(0f, DynamicBackgroundView.wrapUnitOffset(Float.NaN), 0.0001f)
+        assertEquals(0f, DynamicBackgroundView.wrapUnitOffset(Float.POSITIVE_INFINITY), 0.0001f)
+    }
+
+    @Test
+    fun computeFogLayerColor_matchesNightDayTwilightAndStormProfiles() {
+        val rgb = FloatArray(3)
+
+        DynamicBackgroundView.computeFogLayerColor(dayFactor = 0f, isCloudy = false, stormFactor = 0f, outRgb = rgb)
+        assertEquals(0.22f, rgb[0], 0.001f)
+        assertEquals(0.27f, rgb[1], 0.001f)
+        assertEquals(0.36f, rgb[2], 0.001f)
+
+        DynamicBackgroundView.computeFogLayerColor(dayFactor = 1f, isCloudy = true, stormFactor = 0f, outRgb = rgb)
+        assertEquals(0.88f, rgb[0], 0.001f)
+        assertEquals(0.90f, rgb[1], 0.001f)
+        assertEquals(0.93f, rgb[2], 0.001f)
+
+        DynamicBackgroundView.computeFogLayerColor(dayFactor = 0.35f, isCloudy = false, stormFactor = 0f, outRgb = rgb)
+        assertTrue(rgb[0] > rgb[2])
+
+        DynamicBackgroundView.computeFogLayerColor(dayFactor = 1f, isCloudy = true, stormFactor = 1f, outRgb = rgb)
+        assertTrue(rgb[0] < 0.25f && rgb[1] < 0.28f && rgb[2] < 0.35f)
+    }
 }
