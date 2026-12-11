@@ -53,12 +53,7 @@
                     android:layout_gravity="center"
                     android:text="#FFFFFF"
                     android:textSize="13sp"
-                    android:textStyle="bold"
-                    android:textColor="#FFFFFF"
-                    android:shadowColor="#80000000"
-                    android:shadowDx="0"
-                    android:shadowDy="1"
-                    android:shadowRadius="3" />
+                    android:textStyle="bold" />
             </FrameLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -66,7 +61,7 @@
         <com.skydoves.colorpickerview.sliders.BrightnessSlideBar
             android:id="@+id/brightness_slide_bar"
             android:layout_width="match_parent"
-            android:layout_height="22dp"
+            android:layout_height="36dp"
             android:layout_marginTop="4dp" />
 
     </LinearLayout>

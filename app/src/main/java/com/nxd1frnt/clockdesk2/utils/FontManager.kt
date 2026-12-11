@@ -108,6 +108,20 @@ class FontManager(
         const val BASE_WEATHER_FONT_SIZE_SP = 24f
         const val BASE_CHIP_FONT_SIZE_SP = 14f
 
+        @SuppressLint("RestrictedApi")
+        internal fun buildDynamicColorItems(scheme: Scheme): List<ColorItem.Dynamic> = listOf(
+            ColorItem.Dynamic(scheme.primary, "primary", "Primary"),
+            ColorItem.Dynamic(scheme.primaryContainer, "primary_container", "Primary Cont."),
+            ColorItem.Dynamic(scheme.secondary, "secondary", "Secondary"),
+            ColorItem.Dynamic(scheme.secondaryContainer, "secondary_container", "Sec. Cont."),
+            ColorItem.Dynamic(scheme.tertiary, "tertiary", "Tertiary"),
+            ColorItem.Dynamic(scheme.tertiaryContainer, "tertiary_container", "Ter. Cont."),
+            ColorItem.Dynamic(scheme.surfaceVariant, "surface_variant", "Surface Var."),
+            ColorItem.Dynamic(scheme.outline, "outline", "Outline"),
+            ColorItem.Dynamic(scheme.surface, "surface", "Surface"),
+            ColorItem.Dynamic(scheme.inverseSurface, "inverse_surface", "Inv. Surface")
+        )
+
         private val typefaceCache = java.util.concurrent.ConcurrentHashMap<String, Typeface>()
         val resourceFontIds = listOf(
             R.font.googlesansflex,
@@ -425,18 +439,7 @@ class FontManager(
 
         // 2. Dynamic Colors from Theme Scheme
         currentScheme?.let { scheme ->
-            list.add(ColorItem.Dynamic(scheme.primary, "primary", "Primary"))
-            list.add(ColorItem.Dynamic(scheme.primaryContainer, "primary_container", "Primary Cont."))
-            list.add(ColorItem.Dynamic(scheme.secondary, "secondary", "Secondary"))
-            list.add(ColorItem.Dynamic(scheme.secondaryContainer, "secondary_container", "Sec. Cont."))
-            list.add(ColorItem.Dynamic(scheme.tertiary, "tertiary", "Tertiary"))
-            list.add(ColorItem.Dynamic(scheme.tertiaryContainer, "tertiary_container", "Ter. Cont."))
-            list.add(ColorItem.Dynamic(scheme.surfaceVariant, "surface_variant", "Surface Var."))
-            list.add(ColorItem.Dynamic(scheme.outline, "outline", "Outline"))
-            list.add(ColorItem.Dynamic(scheme.surface, "surface", "Surface"))
-            list.add(ColorItem.Dynamic(scheme.surfaceVariant, "surface_variant", "Surface Var."))
-            list.add(ColorItem.Dynamic(scheme.inverseSurface, "inverse_surface", "Inv. Surface"))
-            list.add(ColorItem.Dynamic(scheme.primaryContainer, "primary_container", "Pri. Cont."))
+            list.addAll(buildDynamicColorItems(scheme))
         }
 
         // 3. User Saved Custom Colors

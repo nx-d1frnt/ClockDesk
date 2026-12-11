@@ -1,18 +1,27 @@
 package com.nxd1frnt.clockdesk2.ui.adapters
 
+import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import androidx.appcompat.content.res.AppCompatResources
-import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.RecyclerView
+import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.utils.ColorItem
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
-import com.nxd1frnt.clockdesk2.R
+import kotlin.math.roundToInt
+
+/**
+ * Returns high-contrast ink ([Color.BLACK] or [Color.WHITE]) for content rendered on [backgroundColor].
+ */
+internal fun contrastingInkColor(backgroundColor: Int): Int {
+    return if (ColorUtils.calculateLuminance(backgroundColor) > 0.5) Color.BLACK else Color.WHITE
+}
 
 class ColorAdapter(
     private var items: List<ColorItem>,
@@ -49,58 +58,87 @@ class ColorAdapter(
         return ColorViewHolder(view)
     }
 
+    private fun dpToPx(context: Context, dp: Float): Float {
+        return TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            dp,
+            context.resources.displayMetrics
+        )
+    }
+
     override fun onBindViewHolder(holder: ColorViewHolder, position: Int) {
         val item = items[position]
-
-        // --- ФИКС: Безопасная установка фона для API 16 ---
-        // Устанавливаем фон для превью цвета
-        val previewBackground = AppCompatResources.getDrawable(holder.itemView.context, R.drawable.item_font_card)
-        // Копируем (mutate), чтобы цвета не смешивались между элементами
-        val drawable = previewBackground?.mutate() as? GradientDrawable
-
-        // Устанавливаем фон для кольца выбора (если оно есть)
-        val ringBackground = AppCompatResources.getDrawable(holder.itemView.context, R.drawable.color_selection_ring)?.mutate()
-        holder.selectionRing.background = ringBackground
-        // --------------------------------------------------
         val context = holder.itemView.context
         val palette = UiMonetThemeManager.getPalette(context)
+
+        val previewBackground = AppCompatResources.getDrawable(context, R.drawable.item_font_card)
+        val drawable = previewBackground?.mutate() as? GradientDrawable
+
+        val ringBackground = AppCompatResources.getDrawable(context, R.drawable.color_selection_ring)?.mutate()
+        holder.selectionRing.background = ringBackground
+
+        val outlineStrokePx = dpToPx(context, 1f).roundToInt().coerceAtLeast(1)
+        val ringStrokePx = dpToPx(context, 2.5f).roundToInt().coerceAtLeast(2)
+
         var isSelected = false
+        var swatchColor = palette.surfaceVariant
+
         when (item) {
             is ColorItem.Dynamic -> {
-                val color = item.color
-                drawable?.setColor(color)
+                swatchColor = item.color
+                isSelected = useDynamic && selectedRole == item.roleKey
+                drawable?.setColor(swatchColor)
+                drawable?.setStroke(outlineStrokePx, palette.outlineVariant)
 
                 holder.icon.visibility = View.VISIBLE
-                holder.icon.setImageResource(R.drawable.ic_auto_awesome)
-
-                val luminance = ColorUtils.calculateLuminance(color)
-                holder.icon.setColorFilter(if (luminance > 0.5) Color.BLACK else Color.WHITE)
-
-                isSelected = useDynamic && selectedRole == item.roleKey
+                holder.icon.setImageResource(if (isSelected) R.drawable.ic_check else R.drawable.ic_auto_awesome)
+                holder.icon.setColorFilter(contrastingInkColor(swatchColor))
+                holder.itemView.contentDescription = context.getString(R.string.cd_color_dynamic, item.name)
             }
             is ColorItem.Solid -> {
-                drawable?.setColor(item.color)
-                holder.icon.visibility = View.GONE
+                swatchColor = item.color
+                isSelected = !useDynamic && selectedColor == item.color
+                drawable?.setColor(swatchColor)
+                drawable?.setStroke(outlineStrokePx, palette.outlineVariant)
 
-                isSelected = (!useDynamic && selectedColor == item.color)
+                if (isSelected) {
+                    holder.icon.visibility = View.VISIBLE
+                    holder.icon.setImageResource(R.drawable.ic_check)
+                    holder.icon.setColorFilter(contrastingInkColor(swatchColor))
+                } else {
+                    holder.icon.visibility = View.GONE
+                }
+
+                val hex = String.format("#%06X", 0xFFFFFF and item.color)
+                val descRes = if (item.isCustom) R.string.cd_color_custom else R.string.cd_color_solid
+                holder.itemView.contentDescription = context.getString(descRes, hex)
             }
             is ColorItem.AddNew -> {
                 drawable?.setColor(palette.surfaceVariant)
+                drawable?.setStroke(outlineStrokePx, palette.outlineVariant)
 
                 holder.icon.visibility = View.VISIBLE
                 holder.icon.setImageResource(R.drawable.ic_palette_swatch)
                 holder.icon.setColorFilter(palette.onSurfaceVariant)
+                holder.itemView.contentDescription = context.getString(R.string.custom_color)
 
                 isSelected = false
             }
         }
 
+        drawable?.cornerRadius = dpToPx(context, if (isSelected) 12f else 20f)
         holder.colorPreview.background = drawable
-        // Set selection ring visibility
+
+        holder.icon.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        holder.itemView.isSelected = isSelected
+
         if (isSelected) {
             holder.selectionRing.visibility = View.VISIBLE
-            val ringColor = if (item is ColorItem.Dynamic) item.color else palette.primary
-            (holder.selectionRing.background as? GradientDrawable)?.setStroke(6, ringColor)
+            (holder.selectionRing.background as? GradientDrawable)?.apply {
+                shape = GradientDrawable.RECTANGLE
+                setStroke(ringStrokePx, palette.primary)
+                cornerRadius = dpToPx(context, 16f)
+            }
         } else {
             holder.selectionRing.visibility = View.GONE
         }

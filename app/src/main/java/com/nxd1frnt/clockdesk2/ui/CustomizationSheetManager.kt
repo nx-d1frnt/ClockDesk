@@ -39,6 +39,7 @@ import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.daytimegetter.DayTimeGetter
 import com.nxd1frnt.clockdesk2.ui.adapters.ClockStyleAdapter
 import com.nxd1frnt.clockdesk2.ui.adapters.ColorAdapter
+import com.nxd1frnt.clockdesk2.ui.adapters.contrastingInkColor
 import com.nxd1frnt.clockdesk2.ui.adapters.DateStyleAdapter
 import com.nxd1frnt.clockdesk2.ui.adapters.FontAdapter
 import com.nxd1frnt.clockdesk2.ui.adapters.LyricsStyleAdapter
@@ -1577,7 +1578,6 @@ class CustomizationSheetManager(
         val brightnessSlideBar = dialogView.findViewById<com.skydoves.colorpickerview.sliders.BrightnessSlideBar>(R.id.brightness_slide_bar)
         val previewBox = dialogView.findViewById<View>(R.id.color_preview_box)
         val hexText = dialogView.findViewById<TextView>(R.id.hex_text)
-        hexText.setTextColor(palette.onSurface)
 
         colorPickerView.attachBrightnessSlider(brightnessSlideBar)
         colorPickerView.setInitialColor(initialColor)
@@ -1595,13 +1595,16 @@ class CustomizationSheetManager(
         preventDisallowIntercept(brightnessSlideBar)
 
         var selectedColor = initialColor
-        previewBox.setBackgroundColor(selectedColor)
-        hexText.text = String.format("#%06X", 0xFFFFFF and selectedColor)
+        val updatePreview: (Int) -> Unit = { color ->
+            previewBox.setBackgroundColor(color)
+            hexText.text = String.format("#%06X", 0xFFFFFF and color)
+            hexText.setTextColor(contrastingInkColor(color))
+        }
+        updatePreview(selectedColor)
 
         colorPickerView.setColorListener(ColorEnvelopeListener { envelope, _ ->
             selectedColor = envelope.color
-            previewBox.setBackgroundColor(selectedColor)
-            hexText.text = String.format("#%06X", 0xFFFFFF and selectedColor)
+            updatePreview(selectedColor)
         })
 
         val dialog = MaterialAlertDialogBuilder(context)

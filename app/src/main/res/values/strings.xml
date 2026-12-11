@@ -1239,4 +1239,7 @@
     <string name="clock_category_analog">Analog</string>
     <string name="font_locked_inflate_hint">Uses the built-in Inflate variable font</string>
     <string name="color_seeds_palette_hint">Seeds the widget\'s tonal container palette</string>
+    <string name="cd_color_dynamic">Dynamic %1$s</string>
+    <string name="cd_color_custom">Custom color %1$s</string>
+    <string name="cd_color_solid">Color %1$s</string>
 </resources>

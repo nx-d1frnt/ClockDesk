@@ -12,6 +12,7 @@ import androidx.core.view.setMargins
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.nxd1frnt.clockdesk2.R
+import com.nxd1frnt.clockdesk2.ui.adapters.contrastingInkColor
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 import com.skydoves.colorpickerview.listeners.ColorEnvelopeListener
 
@@ -32,8 +33,6 @@ object SolidColorPickerDialog {
         val hexText = dialogView.findViewById<TextView>(R.id.hex_text)
         val presetsContainer = dialogView.findViewById<LinearLayout>(R.id.preset_swatches_container)
 
-        hexText.setTextColor(palette.onSurface)
-
         colorPickerView.attachBrightnessSlider(brightnessSlideBar)
         colorPickerView.setInitialColor(initialColor)
 
@@ -50,13 +49,16 @@ object SolidColorPickerDialog {
         preventDisallowIntercept(brightnessSlideBar)
 
         var selectedColor = initialColor
-        previewBox.setBackgroundColor(selectedColor)
-        hexText.text = String.format("#%06X", 0xFFFFFF and selectedColor)
+        val updatePreview: (Int) -> Unit = { color ->
+            previewBox.setBackgroundColor(color)
+            hexText.text = String.format("#%06X", 0xFFFFFF and color)
+            hexText.setTextColor(contrastingInkColor(color))
+        }
+        updatePreview(selectedColor)
 
         colorPickerView.setColorListener(ColorEnvelopeListener { envelope, _ ->
             selectedColor = envelope.color
-            previewBox.setBackgroundColor(selectedColor)
-            hexText.text = String.format("#%06X", 0xFFFFFF and selectedColor)
+            updatePreview(selectedColor)
         })
 
         // Standard swatches: AMOLED Black, Dark Gray, Midnight Navy, Dark Forest, Deep Plum, Monet accents
@@ -73,25 +75,26 @@ object SolidColorPickerDialog {
             palette.tertiary
         )
 
-        val dp36 = (36 * themedContext.resources.displayMetrics.density).toInt()
+        val dp48 = (48 * themedContext.resources.displayMetrics.density).toInt()
         val dp4 = (4 * themedContext.resources.displayMetrics.density).toInt()
 
         presets.forEach { presetColor ->
+            val hex = String.format("#%06X", 0xFFFFFF and presetColor)
             val card = MaterialCardView(themedContext).apply {
-                layoutParams = LinearLayout.LayoutParams(dp36, dp36).apply {
+                layoutParams = LinearLayout.LayoutParams(dp48, dp48).apply {
                     setMargins(dp4)
                 }
-                radius = (dp36 / 2f)
+                radius = (dp48 / 2f)
                 cardElevation = 0f
                 strokeWidth = (1.5f * themedContext.resources.displayMetrics.density).toInt()
                 strokeColor = palette.outlineVariant
                 setCardBackgroundColor(presetColor)
+                contentDescription = themedContext.getString(R.string.cd_color_solid, hex)
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
                     selectedColor = presetColor
-                    previewBox.setBackgroundColor(selectedColor)
-                    hexText.text = String.format("#%06X", 0xFFFFFF and selectedColor)
+                    updatePreview(selectedColor)
                     colorPickerView.setInitialColor(selectedColor)
                 }
             }

@@ -1208,4 +1208,7 @@
     <string name="desk_type_web_kiosk_desc">Закріпіть будь-яку вебсторінку або дашборд</string>
     <string name="desk_type_notifications_desc">Стрічка сповіщень із підключених пристроїв</string>
     <string name="desk_type_agenda_desc">Календар і список найближчих подій</string>
+    <string name="cd_color_dynamic">Динамічний: %1$s</string>
+    <string name="cd_color_custom">Власний колір %1$s</string>
+    <string name="cd_color_solid">Колір %1$s</string>
 </resources>
