@@ -224,6 +224,12 @@ object UiMonetThemeManager {
     }
 
     @SuppressLint("RestrictedApi")
+    fun getPaletteForWidgetSeed(context: Context, seedColor: Int): UiMonetPalette {
+        val isDark = isNightMode(context)
+        return checkNotNull(seededPalettes.get(SeedPaletteKey(seedColor, isDark)))
+    }
+
+    @SuppressLint("RestrictedApi")
     fun getPalette(context: Context, seedColorOverride: Int? = getActiveSeedColor(context)): UiMonetPalette {
         val isDark = isNightMode(context)
         val activeSeed = if (isUiMonetEnabled(context)) seedColorOverride else null

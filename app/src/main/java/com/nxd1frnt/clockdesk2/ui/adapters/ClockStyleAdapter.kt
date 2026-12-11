@@ -59,14 +59,17 @@ class ClockStyleAdapter(
             palette.onSurface
         }
 
-        if (style.isAnalog || style.isNumberOverlap || style.isInflate) {
+        if (style.isAnalog || style.isNumberOverlap || style.isInflate || style.isSplitContainer || style.isOpticalContrast) {
             holder.twoLineContainer.visibility = View.GONE
             holder.singleLinePreview.visibility = View.GONE
             holder.analogPreview.visibility = View.VISIBLE
             holder.analogPreview.isAnalogMode = style.isAnalog
+            holder.analogPreview.isExpressiveAnalogMode = style.isExpressiveAnalog
             holder.analogPreview.isNumberOverlapMode = style.isNumberOverlap
             holder.analogPreview.isInflateMode = style.isInflate
             holder.analogPreview.isSingleLineGridMode = style.isSingleLineGrid
+            holder.analogPreview.isSplitContainerMode = style.isSplitContainer
+            holder.analogPreview.isOpticalContrastMode = style.isOpticalContrast
             holder.analogPreview.showBackdrop = style.hasBackdrop
             holder.analogPreview.setTextColor(textColor)
 
@@ -79,6 +82,14 @@ class ClockStyleAdapter(
                 }
                 holder.analogPreview.customFontVariationSettings = if (style.isInflate) "'wght' 1000" else "'wght' 900, 'wdth' 108"
                 holder.analogPreview.text = "${style.previewTop}${style.previewBottom.orEmpty()}"
+            } else if (style.isSplitContainer || style.isOpticalContrast) {
+                holder.analogPreview.typeface = try {
+                    ResourcesCompat.getFont(context, R.font.googlesansflex) ?: Typeface.DEFAULT_BOLD
+                } catch (e: Exception) {
+                    Typeface.DEFAULT_BOLD
+                }
+                holder.analogPreview.customFontVariationSettings = null
+                holder.analogPreview.text = "${style.previewTop}:${style.previewBottom.orEmpty()}"
             } else {
                 holder.analogPreview.customFontVariationSettings = null
                 val cal = Calendar.getInstance().apply {

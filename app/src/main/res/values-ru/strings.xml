@@ -43,6 +43,9 @@
     <string name="clock_style_two_line_outline">Контурный двухстрочный</string>
     <string name="clock_style_analog">Аналоговый циферблат</string>
     <string name="clock_style_analog_minimal">Минималистичный аналоговый</string>
+    <string name="clock_style_analog_expressive">Фигурный аналоговый</string>
+    <string name="clock_style_split_container">Раздельные контейнеры</string>
+    <string name="clock_style_optical_contrast">Оптический контраст</string>
     <string name="clock_style_number_overlap">Наложение цифр</string>
     <string name="clock_style_number_overlap_single">Наложение (1 строка)</string>
     <string name="clock_style_inflate">Надувной</string>
@@ -55,6 +58,8 @@
     <string name="date_style_calendar_badge">Календарный бейдж</string>
     <string name="date_style_hero_day">Крупный день</string>
     <string name="date_style_chip_pill">Капсула</string>
+    <string name="date_style_shaped_emblem">Фигурная эмблема</string>
+    <string name="date_style_connected_split_pill">Двойная капсула</string>
 
     <!-- New strings for background selection -->
     <string name="choose_background">Выбрать фон</string>
@@ -925,6 +930,8 @@
         <item>Свайп с искрами</item>
     </string-array>
     <string name="media_style_artwork_player">Плеер с обложкой</string>
+    <string name="media_style_floating_pill">Плавающая капсула</string>
+    <string name="media_style_shaped_expressive">Выразительная карточка</string>
     <string name="media_preview_song">Трек</string>
 
     <!-- App notification settings and alerts -->
@@ -1081,6 +1088,17 @@
     <string name="lyrics_style_single_line">Одна строка</string>
     <string name="lyrics_style_focus_three_line">Фокус (3 строки)</string>
     <string name="lyrics_style_scrolling_card">Прокручиваемая карточка</string>
+    <string name="lyrics_style_expressive_highlight">Выразительный акцент</string>
+    <string name="weather_style">Стиль погоды</string>
+    <string name="weather_style_minimal">Минимальный</string>
+    <string name="weather_style_shape_badge">Фигурный бейдж</string>
+    <string name="weather_style_hero_temp_pill">Крупный с капсулой</string>
+    <string name="weather_style_split_pill">Двойная капсула</string>
+    <string name="smart_chip_style">Стиль чипов</string>
+    <string name="smart_chip_style_standard">Стандартный</string>
+    <string name="smart_chip_style_connected_group">Связанная группа</string>
+    <string name="smart_chip_style_pill_capsule">Капсулы</string>
+    <string name="smart_chip_style_compact_badge">Компактные бейджи</string>
     <string name="lyrics_preview_line_prev">Держи ритм</string>
     <string name="lyrics_preview_line_current">Танцуя сквозь полуночное небо</string>
     <string name="lyrics_preview_line_next">До утреннего света</string>

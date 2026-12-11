@@ -43,6 +43,9 @@
     <string name="clock_style_two_line_outline">Контурний дворядковий</string>
     <string name="clock_style_analog">Аналоговий циферблат</string>
     <string name="clock_style_analog_minimal">Мінімалістичний аналоговий</string>
+    <string name="clock_style_analog_expressive">Фігурний аналоговий</string>
+    <string name="clock_style_split_container">Роздільні контейнери</string>
+    <string name="clock_style_optical_contrast">Оптичний контраст</string>
     <string name="clock_style_number_overlap">Накладання цифр</string>
     <string name="clock_style_number_overlap_single">Накладання (1 рядок)</string>
     <string name="clock_style_inflate">Надувний</string>
@@ -911,6 +914,8 @@
         <item>Свайп з іскрами</item>
     </string-array>
     <string name="media_style_artwork_player">Плеєр з обкладинкою</string>
+    <string name="media_style_floating_pill">Плаваюча капсула</string>
+    <string name="media_style_shaped_expressive">Виразна картка</string>
     <string name="media_preview_song">Трек</string>
 
     <!-- App notification settings and alerts -->
@@ -1067,6 +1072,17 @@
     <string name="lyrics_style_single_line">Один рядок</string>
     <string name="lyrics_style_focus_three_line">Фокус (3 рядки)</string>
     <string name="lyrics_style_scrolling_card">Картка з прокруткою</string>
+    <string name="lyrics_style_expressive_highlight">Виразний акцент</string>
+    <string name="weather_style">Стиль погоди</string>
+    <string name="weather_style_minimal">Мінімальний</string>
+    <string name="weather_style_shape_badge">Фігурний бейдж</string>
+    <string name="weather_style_hero_temp_pill">Великий із капсулою</string>
+    <string name="weather_style_split_pill">Подвійна капсула</string>
+    <string name="smart_chip_style">Стиль чипів</string>
+    <string name="smart_chip_style_standard">Стандартний</string>
+    <string name="smart_chip_style_connected_group">Зв’язана група</string>
+    <string name="smart_chip_style_pill_capsule">Капсули</string>
+    <string name="smart_chip_style_compact_badge">Компактні бейджі</string>
     <string name="lyrics_preview_line_prev">Тримай ритм</string>
     <string name="lyrics_preview_line_current">Танцюючи крізь опівнічне небо</string>
     <string name="lyrics_preview_line_next">До ранкового світла</string>
@@ -1106,6 +1122,8 @@
     <!-- Date, Media & Desks -->
     <string name="date_style_hero_day">Великий день</string>
     <string name="date_style_chip_pill">Капсула</string>
+    <string name="date_style_shaped_emblem">Фігурна емблема</string>
+    <string name="date_style_connected_split_pill">Подвійна капсула</string>
     <string name="media_style">Стиль віджета «Зараз грає»</string>
     <string name="media_style_minimal_ticker">Мінімальний рядок</string>
     <string name="media_style_compact_card">Компактна картка</string>

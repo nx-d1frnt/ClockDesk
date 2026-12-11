@@ -74,7 +74,22 @@ class LyricsStyleAdapter(
             LyricsStyle.FOCUS_THREE_LINE -> {
                 holder.focusPreview.visibility = View.VISIBLE
                 holder.focusTop.setTextColor(fgColor)
+                holder.focusMid.background = null
+                holder.focusMid.setPadding(0, 0, 0, 0)
                 holder.focusMid.setTextColor(fgColor)
+                holder.focusBot.setTextColor(fgColor)
+            }
+            LyricsStyle.EXPRESSIVE_HIGHLIGHT -> {
+                holder.focusPreview.visibility = View.VISIBLE
+                holder.focusTop.setTextColor(fgColor)
+                val density = context.resources.displayMetrics.density
+                holder.focusMid.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 8f * density
+                    setColor(palette.primaryContainer)
+                }
+                holder.focusMid.setPadding((6 * density).toInt(), (1 * density).toInt(), (6 * density).toInt(), (1 * density).toInt())
+                holder.focusMid.setTextColor(palette.onPrimaryContainer)
                 holder.focusBot.setTextColor(fgColor)
             }
             LyricsStyle.SCROLLING_CARD -> {

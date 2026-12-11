@@ -82,6 +82,8 @@ class FontManager(
     var appearancePreferences: SharedPreferences = context.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
     var lyricsLayout: ViewGroup? = null
     var onLyricsAppearanceChanged: ((typeface: Typeface?, variationSettings: String?, textColor: Int, cardBgColor: Int, sizeSp: Float, alpha: Float, maxWidthDp: Int) -> Unit)? = null
+    var onWeatherAppearanceChanged: ((typeface: Typeface?, textSizeSp: Float, textColor: Int, alpha: Float) -> Unit)? = null
+    var onSmartChipsAppearanceChanged: (() -> Unit)? = null
 
     private val keyPrefixMap = mapOf(
         R.id.time_text to "time",
@@ -345,6 +347,8 @@ class FontManager(
     private var dateStyle: DateStyle = DateStyle.STANDARD
     private var mediaStyle: MediaStyle = MediaStyle.COMPACT_CARD
     private var lyricsStyle: LyricsStyle = LyricsStyle.FOCUS_THREE_LINE
+    private var weatherStyle: WeatherStyle = WeatherStyle.MINIMAL
+    private var smartChipStyle: SmartChipStyle = SmartChipStyle.STANDARD
 
     private val baseChipContainerSizeDp = 165f
 
@@ -622,6 +626,8 @@ class FontManager(
         applyDateStyleToDateView()
         mediaStyle = MediaStyle.fromId(prefs.getString("mediaStyle", MediaStyle.COMPACT_CARD.id))
         lyricsStyle = LyricsStyle.fromId(prefs.getString("lyricsStyle", LyricsStyle.FOCUS_THREE_LINE.id))
+        weatherStyle = WeatherStyle.fromId(prefs.getString("weatherStyle", WeatherStyle.MINIMAL.id))
+        smartChipStyle = SmartChipStyle.fromId(prefs.getString("smartChipStyle", SmartChipStyle.STANDARD.id))
 
         keyPrefixMap.forEach { (viewId, prefix) ->
             val defaults = getDefaultSettingsFor(viewId)
@@ -699,6 +705,8 @@ class FontManager(
         editor.putString("dateStyle", dateStyle.id)
         editor.putString("mediaStyle", mediaStyle.id)
         editor.putString("lyricsStyle", lyricsStyle.id)
+        editor.putString("weatherStyle", weatherStyle.id)
+        editor.putString("smartChipStyle", smartChipStyle.id)
 
         keyPrefixMap.forEach { (viewId, prefix) ->
             val settings = settingsMap[viewId] ?: return@forEach
@@ -807,12 +815,19 @@ class FontManager(
                     val scale = (settings.size / BASE_WEATHER_FONT_SIZE_SP).coerceAtLeast(0.25f)
                     setSquareSize(weatherIcon, 28f, scale)
                 }
+                onWeatherAppearanceChanged?.invoke(typeface, settings.size, finalColor, settings.alpha)
             }
             R.id.time_text -> {
+                if (timeText is com.nxd1frnt.clockdesk2.ui.view.ClockTextView) {
+                    timeText.expressivePaletteOverride = getExpressivePaletteForView(R.id.time_text)
+                }
                 applyStyleToTextView(timeText, settings, typeface, finalColor, colorOnly)
                 applyClockStyleToTimeView()
             }
             R.id.date_text -> {
+                if (dateText is com.nxd1frnt.clockdesk2.ui.view.DateTextView) {
+                    dateText.expressivePaletteOverride = getExpressivePaletteForView(R.id.date_text)
+                }
                 applyStyleToTextView(dateText, settings, typeface, finalColor, colorOnly)
                 applyDateStyleToDateView()
             }
@@ -930,7 +945,6 @@ class FontManager(
                 }
                 if (!colorOnly) {
                     artworkCard?.alpha = settings.alpha
-                    applyMediaProportionalScale(settings)
                 }
                 lastfmLayout.findViewById<View>(R.id.artwork_scrim)?.let { scrim ->
                     if (settings.useDynamicBackgroundColor ||
@@ -946,6 +960,67 @@ class FontManager(
                 lastfmLayout.findViewById<SquigglyProgressBar>(R.id.artwork_progress_bar)?.let { bar ->
                     bar.setWaveColor(finalColor)
                     bar.setTrackColor(Color.argb(70, Color.red(finalColor), Color.green(finalColor), Color.blue(finalColor)))
+                }
+
+                // Floating Pill Toolbar
+                val pillCard = lastfmLayout.findViewById<MaterialCardView>(R.id.media_floating_pill_card)
+                pillCard?.setCardBackgroundColor(finalCardBgColor)
+                if (!colorOnly) pillCard?.alpha = settings.alpha
+                lastfmLayout.findViewById<TextView>(R.id.pill_title_text)?.let {
+                    applyStyleToTextView(it, settings.copy(size = settings.size * 0.9f), typeface, finalColor, colorOnly)
+                    if (!colorOnly) it.alpha = 1.0f
+                }
+                lastfmLayout.findViewById<TextView>(R.id.pill_artist_text)?.let {
+                    applyStyleToTextView(it, settings.copy(size = settings.size * 0.78f), typeface, finalColor, colorOnly)
+                    if (!colorOnly) it.alpha = 0.8f
+                }
+
+                // Shaped Artwork + Connected Controls
+                val expressiveCard = lastfmLayout.findViewById<MaterialCardView>(R.id.media_expressive_card)
+                expressiveCard?.setCardBackgroundColor(finalCardBgColor)
+                if (!colorOnly) expressiveCard?.alpha = settings.alpha
+                lastfmLayout.findViewById<TextView>(R.id.expressive_title_text)?.let {
+                    applyStyleToTextView(it, settings, typeface, finalColor, colorOnly)
+                    if (!colorOnly) it.alpha = 1.0f
+                }
+                lastfmLayout.findViewById<TextView>(R.id.expressive_artist_text)?.let {
+                    applyStyleToTextView(it, settings.copy(size = settings.size * 0.85f), typeface, finalColor, colorOnly)
+                    if (!colorOnly) it.alpha = 0.8f
+                }
+                lastfmLayout.findViewById<SquigglyProgressBar>(R.id.expressive_progress_bar)?.let { bar ->
+                    bar.setWaveColor(finalColor)
+                    bar.setTrackColor(Color.argb(70, Color.red(finalColor), Color.green(finalColor), Color.blue(finalColor)))
+                }
+
+                // Live Monet / custom seed M3 palette + Night Shift for expressive media buttons (preserving morphing corners)
+                val palette = getExpressivePaletteForView(R.id.lastfm_layout)
+                val playBg = palette.primaryContainer
+                val playFg = palette.onPrimaryContainer
+                val transportBg = palette.secondaryContainer
+                val transportFg = palette.onSecondaryContainer
+
+                listOf(R.id.btn_pill_play_pause, R.id.btn_expressive_play_pause).forEach { btnId ->
+                    lastfmLayout.findViewById<ImageView>(btnId)?.let { btn ->
+                        val bg = (btn.background?.mutate() as? GradientDrawable) ?: GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = 24f * context.resources.displayMetrics.density
+                        }
+                        bg.setColor(playBg)
+                        btn.background = bg
+                        btn.imageTintList = ColorStateList.valueOf(playFg)
+                    }
+                }
+                listOf(R.id.btn_expressive_prev, R.id.btn_expressive_next).forEachIndexed { idx, btnId ->
+                    lastfmLayout.findViewById<ImageView>(btnId)?.let { btn ->
+                        val density = context.resources.displayMetrics.density
+                        val bg = (btn.background?.mutate() as? GradientDrawable) ?: GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadii = ExpressiveShapePaths.buildConnectedPillRadii(idx == 0, 24f * density, 6f * density)
+                        }
+                        bg.setColor(transportBg)
+                        btn.background = bg
+                        btn.imageTintList = ColorStateList.valueOf(transportFg)
+                    }
                 }
                 listOf(R.id.btn_artwork_prev, R.id.btn_artwork_next).forEach { id ->
                     lastfmLayout.findViewById<ImageView>(id)?.setColorFilter(finalColor)
@@ -976,6 +1051,7 @@ class FontManager(
                     btnPrev?.alpha = 1.0f
                     btnPlay?.alpha = 1.0f
                     btnNext?.alpha = 1.0f
+                    applyMediaProportionalScale(settings)
                 }
             }
             R.id.smart_chip_container -> {
@@ -983,6 +1059,7 @@ class FontManager(
                     val chipView = smartChipContainer.getChildAt(i)
                     applyStyleToSmartChip(chipView, settings, typeface, finalColor, colorOnly)
                 }
+                onSmartChipsAppearanceChanged?.invoke()
             }
             R.id.lyrics_layout -> {
                 val container = lyricsLayout ?: return
@@ -1242,6 +1319,122 @@ class FontManager(
                 val p = bar.layoutParams
                 if (p != null) setViewSize(bar, p.width, px(20f))
             }
+        }
+
+        // 5. Floating Pill Toolbar
+        lastfmLayout.findViewById<MaterialCardView>(R.id.media_floating_pill_card)?.let { card ->
+            card.radius = 32f * density * scale
+            (card.getChildAt(0) as? ViewGroup)?.setPaddingRelative(px(8f), px(8f), px(8f), px(8f))
+            setSquareSize(lastfmLayout.findViewById(R.id.pill_cover_art), 40f, scale)
+            lastfmLayout.findViewById<View>(R.id.btn_pill_play_pause)?.let { btn ->
+                setSquareSize(btn, 48f, scale)
+                val pad = px(13f)
+                btn.setPadding(pad, pad, pad, pad)
+            }
+            val pillTitle = lastfmLayout.findViewById<TextView>(R.id.pill_title_text)
+            val pillArtist = lastfmLayout.findViewById<TextView>(R.id.pill_artist_text)
+            (pillTitle?.parent as? View)?.let { textCol ->
+                (textCol.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                    val m = px(10f)
+                    if (lp.marginStart != m || lp.marginEnd != m) {
+                        lp.marginStart = m
+                        lp.marginEnd = m
+                        textCol.layoutParams = lp
+                    }
+                }
+            }
+            if (hasMaxWidthLimit) {
+                val textMax = (maxCardWidthPx - px(8f + 40f + 10f + 10f + 48f + 8f)).coerceAtLeast(px(24f))
+                pillTitle?.maxWidth = textMax
+                pillArtist?.maxWidth = textMax
+            } else {
+                pillTitle?.maxWidth = px(170f)
+                pillArtist?.maxWidth = px(170f)
+            }
+            card.requestLayout()
+        }
+
+        // 6. Shaped Artwork + Connected Controls
+        lastfmLayout.findViewById<MaterialCardView>(R.id.media_expressive_card)?.let { card ->
+            card.radius = 28f * density * scale
+            (card.getChildAt(0) as? ViewGroup)?.setPadding(px(14f), px(14f), px(14f), px(14f))
+            setSquareSize(lastfmLayout.findViewById(R.id.expressive_cover_art), 64f, scale)
+            lastfmLayout.findViewById<View>(R.id.expressive_progress_bar)?.let { bar ->
+                val p = bar.layoutParams
+                if (p != null) setViewSize(bar, p.width, px(14f))
+                (p as? ViewGroup.MarginLayoutParams)?.let { mp ->
+                    val topM = px(6f)
+                    if (mp.topMargin != topM) {
+                        mp.topMargin = topM
+                        bar.layoutParams = mp
+                    }
+                }
+            }
+            val expressiveTitle = lastfmLayout.findViewById<TextView>(R.id.expressive_title_text)
+            val expressiveArtist = lastfmLayout.findViewById<TextView>(R.id.expressive_artist_text)
+            val textColumn = expressiveTitle?.parent as? View
+            val targetTextColW = if (hasMaxWidthLimit) {
+                (maxCardWidthPx - px(14f + 64f + 12f + 14f)).coerceAtLeast(px(48f))
+            } else {
+                px(176f)
+            }
+            textColumn?.layoutParams?.let { lp ->
+                val mStart = px(12f)
+                var changed = false
+                if (lp.width != targetTextColW) {
+                    lp.width = targetTextColW
+                    changed = true
+                }
+                if (lp is ViewGroup.MarginLayoutParams && lp.marginStart != mStart) {
+                    lp.marginStart = mStart
+                    changed = true
+                }
+                if (changed) textColumn.layoutParams = lp
+            }
+            expressiveTitle?.maxWidth = targetTextColW
+            expressiveArtist?.maxWidth = targetTextColW
+
+            lastfmLayout.findViewById<View>(R.id.expressive_controls_row)?.let { row ->
+                (row.layoutParams as? ViewGroup.MarginLayoutParams)?.let { mp ->
+                    val topM = px(10f)
+                    if (mp.topMargin != topM) {
+                        mp.topMargin = topM
+                        row.layoutParams = mp
+                    }
+                }
+            }
+            val btnH = px(48f)
+            val transportPad = px(13f)
+            val playPad = px(12f)
+            listOf(R.id.btn_expressive_prev, R.id.btn_expressive_next).forEach { id ->
+                lastfmLayout.findViewById<View>(id)?.let { btn ->
+                    val lp = btn.layoutParams
+                    if (lp != null && lp.height != btnH) {
+                        lp.height = btnH
+                        btn.layoutParams = lp
+                    }
+                    btn.setPadding(transportPad, transportPad, transportPad, transportPad)
+                }
+            }
+            lastfmLayout.findViewById<View>(R.id.btn_expressive_play_pause)?.let { btn ->
+                val lp = btn.layoutParams
+                if (lp != null) {
+                    var changed = false
+                    if (lp.height != btnH) {
+                        lp.height = btnH
+                        changed = true
+                    }
+                    val hMargin = px(3f)
+                    if (lp is ViewGroup.MarginLayoutParams && (lp.marginStart != hMargin || lp.marginEnd != hMargin)) {
+                        lp.marginStart = hMargin
+                        lp.marginEnd = hMargin
+                        changed = true
+                    }
+                    if (changed) btn.layoutParams = lp
+                }
+                btn.setPadding(playPad, playPad, playPad, playPad)
+            }
+            card.requestLayout()
         }
     }
 
@@ -1504,10 +1697,13 @@ class FontManager(
     fun applyClockStyleToTimeView() {
         if (timeText is com.nxd1frnt.clockdesk2.ui.view.ClockTextView) {
             timeText.isAnalogMode = clockStyle.isAnalog
+            timeText.isExpressiveAnalogMode = clockStyle.isExpressiveAnalog
             timeText.isNumberOverlapMode = clockStyle.isNumberOverlap
             timeText.isInflateMode = clockStyle.isInflate
             timeText.isSingleLineGridMode = clockStyle.isSingleLineGrid
             timeText.isTwoLineMode = clockStyle.isTwoLine
+            timeText.isSplitContainerMode = clockStyle.isSplitContainer
+            timeText.isOpticalContrastMode = clockStyle.isOpticalContrast
             timeText.showBackdrop = clockStyle.hasBackdrop
         }
 
@@ -1520,7 +1716,8 @@ class FontManager(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 timeText.letterSpacing = -0.02f
             }
-        } else if (clockStyle.isAnalog || clockStyle.isNumberOverlap || clockStyle.isInflate) {
+        } else if (clockStyle.isAnalog || clockStyle.isNumberOverlap || clockStyle.isInflate ||
+            clockStyle.isSplitContainer || clockStyle.isOpticalContrast) {
             timeText.isSingleLine = false
             timeText.setHorizontallyScrolling(false)
             timeText.maxLines = 1
@@ -1559,7 +1756,7 @@ class FontManager(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 dateText.letterSpacing = -0.01f
             }
-        } else if (dateStyle.isBadge || dateStyle.isHeroDay) {
+        } else if (dateStyle.isBadge || dateStyle.isHeroDay || dateStyle.isShapedEmblem || dateStyle.isConnectedSplitPill) {
             dateText.isSingleLine = false
             dateText.setHorizontallyScrolling(false)
             dateText.maxLines = 1
@@ -1607,6 +1804,54 @@ class FontManager(
         if (settingsMap.containsKey(R.id.lyrics_layout)) {
             applyToView(R.id.lyrics_layout)
         }
+    }
+
+    fun getWeatherStyle(): WeatherStyle = weatherStyle
+    fun setWeatherStyle(style: WeatherStyle) {
+        weatherStyle = style
+        applyToView(R.id.weather_layout)
+        saveSettings()
+    }
+
+    fun refreshWeatherLayout() {
+        if (settingsMap.containsKey(R.id.weather_layout)) {
+            applyToView(R.id.weather_layout)
+        }
+    }
+
+    fun getSmartChipStyle(): SmartChipStyle = smartChipStyle
+    fun setSmartChipStyle(style: SmartChipStyle) {
+        smartChipStyle = style
+        applyToView(R.id.smart_chip_container)
+        saveSettings()
+    }
+
+    fun getExpressivePaletteForView(viewId: Int): UiMonetPalette {
+        val targetId = if (viewId == R.id.smart_chip_scrollview) R.id.smart_chip_container else viewId
+        val settings = settingsMap[targetId]
+        val base = if (settings == null || settings.useDynamicColor) {
+            UiMonetThemeManager.getPalette(context)
+        } else {
+            UiMonetThemeManager.getPaletteForWidgetSeed(context, settings.color)
+        }
+        val factor = if (settings?.isNightShiftEnabled != false && lastNightFactor > 0f) lastNightFactor else 0f
+        if (factor <= 0f) return base
+        val cFactor = factor * 0.45f
+        return base.copy(
+            primary = interpolateColor(base.primary, nightTint, factor),
+            onPrimary = interpolateColor(base.onPrimary, nightTint, factor),
+            primaryContainer = interpolateColor(base.primaryContainer, nightTint, cFactor),
+            onPrimaryContainer = interpolateColor(base.onPrimaryContainer, nightTint, factor),
+            secondaryContainer = interpolateColor(base.secondaryContainer, nightTint, cFactor),
+            onSecondaryContainer = interpolateColor(base.onSecondaryContainer, nightTint, factor),
+            tertiary = interpolateColor(base.tertiary, nightTint, factor),
+            tertiaryContainer = interpolateColor(base.tertiaryContainer, nightTint, cFactor),
+            onTertiaryContainer = interpolateColor(base.onTertiaryContainer, nightTint, factor),
+            surfaceContainerHigh = interpolateColor(base.surfaceContainerHigh, nightTint, cFactor),
+            onSurface = interpolateColor(base.onSurface, nightTint, factor),
+            errorContainer = interpolateColor(base.errorContainer, nightTint, cFactor),
+            onErrorContainer = interpolateColor(base.onErrorContainer, nightTint, factor)
+        )
     }
 
     fun setNightShiftEnabledForView(view: View, enabled: Boolean) {

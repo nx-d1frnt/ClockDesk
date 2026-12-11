@@ -40,6 +40,7 @@ import com.nxd1frnt.clockdesk2.utils.LyricsStyle
 import com.nxd1frnt.clockdesk2.utils.MotionUtils
 import com.nxd1frnt.clockdesk2.utils.PowerSaveObserver
 import com.nxd1frnt.clockdesk2.utils.PowerStateManager
+import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetDefinition
 import com.nxd1frnt.clockdesk2.widgets.WidgetInstance
 import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetController
@@ -158,6 +159,7 @@ class LyricsDesktopWidget(
             currentTextColor = textColor
             currentAlpha = alpha
             lyricsAdapter.updateAppearance(typeface, variationSettings, textColor, sizeSp, alpha, recyclerView)
+            applyExpressiveHighlightStyling(host.fontManager?.getLyricsStyle() == LyricsStyle.EXPRESSIVE_HIGHLIGHT)
             updateVisibleInstrumentalAppearance()
         }
         host.fontManager?.refreshLyricsLayout()
@@ -247,8 +249,33 @@ class LyricsDesktopWidget(
 
     private fun applyStyleVisibility(style: LyricsStyle) {
         singleLineContainer?.visibility = if (style == LyricsStyle.SINGLE_LINE) View.VISIBLE else View.GONE
-        focusContainer?.visibility = if (style == LyricsStyle.FOCUS_THREE_LINE) View.VISIBLE else View.GONE
+        focusContainer?.visibility = if (style == LyricsStyle.FOCUS_THREE_LINE || style == LyricsStyle.EXPRESSIVE_HIGHLIGHT) View.VISIBLE else View.GONE
         cardContainer?.visibility = if (style == LyricsStyle.SCROLLING_CARD) View.VISIBLE else View.GONE
+        applyExpressiveHighlightStyling(style == LyricsStyle.EXPRESSIVE_HIGHLIGHT)
+    }
+
+    private fun applyExpressiveHighlightStyling(enabled: Boolean) {
+        val tv = currentText ?: return
+        val density = tv.resources.displayMetrics.density
+        if (enabled) {
+            val palette = host.fontManager?.getExpressivePaletteForView(R.id.lyrics_layout)
+                ?: UiMonetThemeManager.getPalette(tv.context)
+            tv.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 20f * density
+                setColor(palette.primaryContainer)
+            }
+            val padH = (14f * density).toInt()
+            val padV = (6f * density).toInt()
+            tv.setPadding(padH, padV, padH, padV)
+            tv.setTextColor(palette.onPrimaryContainer)
+            prevText?.alpha = 0.40f
+            nextText?.alpha = 0.40f
+        } else {
+            tv.background = null
+            tv.setPadding(0, 0, 0, 0)
+            currentTextColor?.let { tv.setTextColor(it) }
+        }
     }
 
     fun handleMusicStateUpdate(state: PluginState, animate: Boolean = true) {
@@ -434,7 +461,7 @@ class LyricsDesktopWidget(
         val style = host.fontManager?.getLyricsStyle() ?: LyricsStyle.FOCUS_THREE_LINE
         val indicator = when (style) {
             LyricsStyle.SINGLE_LINE -> singleInstrumental
-            LyricsStyle.FOCUS_THREE_LINE -> focusInstrumental
+            LyricsStyle.FOCUS_THREE_LINE, LyricsStyle.EXPRESSIVE_HIGHLIGHT -> focusInstrumental
             LyricsStyle.SCROLLING_CARD -> cardInstrumental
         } ?: return
         val progress = (segment.progressFraction(posMs) * INSTRUMENTAL_PROGRESS_MAX).toInt()
@@ -600,7 +627,7 @@ class LyricsDesktopWidget(
                         indicator.setProgressCompat(progress, animate && shouldAnimate())
                     }
                 }
-                LyricsStyle.FOCUS_THREE_LINE -> {
+                LyricsStyle.FOCUS_THREE_LINE, LyricsStyle.EXPRESSIVE_HIGHLIGHT -> {
                     currentText?.animate()?.setListener(null)?.cancel()
                     currentText?.text = ""
                     currentText?.visibility = View.GONE
@@ -650,7 +677,7 @@ class LyricsDesktopWidget(
                 singleLineText?.visibility = View.VISIBLE
                 animateTextChange(singleLineText, currLine, animate)
             }
-            LyricsStyle.FOCUS_THREE_LINE -> {
+            LyricsStyle.FOCUS_THREE_LINE, LyricsStyle.EXPRESSIVE_HIGHLIGHT -> {
                 currentText?.visibility = View.VISIBLE
                 animateTextChange(prevText, prevLine, animate)
                 animateTextChange(currentText, currLine, animate)
@@ -815,7 +842,7 @@ class LyricsDesktopWidget(
                 false
             } else {
                 when (style) {
-                    LyricsStyle.SINGLE_LINE, LyricsStyle.FOCUS_THREE_LINE -> lyrics.isSynced && playbackTracker.hasValidPosition
+                    LyricsStyle.SINGLE_LINE, LyricsStyle.FOCUS_THREE_LINE, LyricsStyle.EXPRESSIVE_HIGHLIGHT -> lyrics.isSynced && playbackTracker.hasValidPosition
                     LyricsStyle.SCROLLING_CARD -> (lyrics.isSynced && playbackTracker.hasValidPosition) || !lyrics.plainLyrics.isNullOrBlank()
                 }
             }

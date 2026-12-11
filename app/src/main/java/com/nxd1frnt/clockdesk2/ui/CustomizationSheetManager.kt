@@ -45,6 +45,8 @@ import com.nxd1frnt.clockdesk2.ui.adapters.DateStyleAdapter
 import com.nxd1frnt.clockdesk2.ui.adapters.FontAdapter
 import com.nxd1frnt.clockdesk2.ui.adapters.LyricsStyleAdapter
 import com.nxd1frnt.clockdesk2.ui.adapters.MediaStyleAdapter
+import com.nxd1frnt.clockdesk2.ui.adapters.SmartChipStyleAdapter
+import com.nxd1frnt.clockdesk2.ui.adapters.WeatherStyleAdapter
 import com.nxd1frnt.clockdesk2.ui.view.ClockTextView
 import com.nxd1frnt.clockdesk2.utils.ClockDigitAnimation
 import com.nxd1frnt.clockdesk2.utils.ClockManager
@@ -56,12 +58,16 @@ import com.nxd1frnt.clockdesk2.utils.FontManager
 import com.nxd1frnt.clockdesk2.utils.LyricsStyle
 import com.nxd1frnt.clockdesk2.utils.MediaStyle
 import com.nxd1frnt.clockdesk2.utils.MotionUtils
+import com.nxd1frnt.clockdesk2.utils.SmartChipStyle
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
+import com.nxd1frnt.clockdesk2.utils.WeatherStyle
 import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetManager
 import com.nxd1frnt.clockdesk2.widgets.WidgetFeature
 import com.nxd1frnt.clockdesk2.widgets.impl.DateDesktopWidget
 import com.nxd1frnt.clockdesk2.widgets.impl.LyricsDesktopWidget
 import com.nxd1frnt.clockdesk2.widgets.impl.MediaDesktopWidget
+import com.nxd1frnt.clockdesk2.widgets.impl.SmartChipsDesktopWidget
+import com.nxd1frnt.clockdesk2.widgets.impl.WeatherDesktopWidget
 import com.skydoves.colorpickerview.listeners.ColorEnvelopeListener
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -145,6 +151,12 @@ class CustomizationSheetManager(
     private val bsLyricsStyleRecyclerView by lazy { sideSheetView.findViewById<RecyclerView>(R.id.lyrics_style_recycler_view) }
     private val bsLyricsStyleCard by lazy { sideSheetView.findViewById<View>(R.id.card_lyrics_style) }
     private var lyricsStyleAdapter: LyricsStyleAdapter? = null
+    private val bsWeatherStyleRecyclerView by lazy { sideSheetView.findViewById<RecyclerView>(R.id.weather_style_recycler_view) }
+    private val bsWeatherStyleCard by lazy { sideSheetView.findViewById<View>(R.id.card_weather_style) }
+    private var weatherStyleAdapter: WeatherStyleAdapter? = null
+    private val bsSmartChipStyleRecyclerView by lazy { sideSheetView.findViewById<RecyclerView>(R.id.smart_chip_style_recycler_view) }
+    private val bsSmartChipStyleCard by lazy { sideSheetView.findViewById<View>(R.id.card_smart_chip_style) }
+    private var smartChipStyleAdapter: SmartChipStyleAdapter? = null
 
     private val bsApplyButton by lazy { sideSheetView.findViewById<Button>(R.id.apply_button) }
     private val bsCancelButton by lazy { sideSheetView.findViewById<Button>(R.id.cancel_button) }
@@ -422,6 +434,8 @@ class CustomizationSheetManager(
         setupDateStyleAdapter()
         setupMediaStyleAdapter()
         setupLyricsStyleAdapter()
+        setupWeatherStyleAdapter()
+        setupSmartChipStyleAdapter()
     }
 
     private fun setupInsets() {
@@ -802,6 +816,8 @@ class CustomizationSheetManager(
         val isDateStyleVisible = features?.contains(WidgetFeature.DATE_STYLE) ?: isDate
         val isMediaStyleVisible = features?.contains(WidgetFeature.MEDIA_STYLE) ?: isLastFm
         val isLyricsStyleVisible = features?.contains(WidgetFeature.LYRICS_STYLE) == true || view.id == R.id.lyrics_layout
+        val isWeatherStyleVisible = features?.contains(WidgetFeature.WEATHER_STYLE) == true || view.id == R.id.weather_layout
+        val isSmartChipStyleVisible = features?.contains(WidgetFeature.SMART_CHIP_STYLE) ?: isSmartChip
         val isMediaIconVisible = features?.contains(WidgetFeature.MEDIA_ICON) ?: isLastFm
         val isChipStackVisible = features?.contains(WidgetFeature.CHIP_STACK_OVERFLOW) ?: isSmartChip
 
@@ -810,10 +826,12 @@ class CustomizationSheetManager(
         bsDateStyleCard.visibility = if (isDateStyleVisible) View.VISIBLE else View.GONE
         bsMediaStyleCard.visibility = if (isMediaStyleVisible) View.VISIBLE else View.GONE
         bsLyricsStyleCard.visibility = if (isLyricsStyleVisible) View.VISIBLE else View.GONE
+        bsWeatherStyleCard.visibility = if (isWeatherStyleVisible) View.VISIBLE else View.GONE
+        bsSmartChipStyleCard.visibility = if (isSmartChipStyleVisible) View.VISIBLE else View.GONE
         sideSheetView.findViewById<View>(R.id.card_show_media_icon)?.visibility = if (isMediaIconVisible) View.VISIBLE else View.GONE
         bsChipStackOverflowCard.visibility = if (isChipStackVisible) View.VISIBLE else View.GONE
 
-        val hasStyleSection = isClockStyleVisible || isDateStyleVisible || isMediaStyleVisible || isLyricsStyleVisible || isMediaIconVisible || isChipStackVisible
+        val hasStyleSection = isClockStyleVisible || isDateStyleVisible || isMediaStyleVisible || isLyricsStyleVisible || isWeatherStyleVisible || isSmartChipStyleVisible || isMediaIconVisible || isChipStackVisible
         bsSectionStyleAnchor.visibility = if (hasStyleSection) View.VISIBLE else View.GONE
 
         bsTimeFormatGroup.visibility = if (isTime) View.VISIBLE else View.GONE
@@ -853,6 +871,7 @@ class CustomizationSheetManager(
         bsColorModeGroup.visibility = if (features?.contains(WidgetFeature.BACKGROUND_COLOR) ?: (isSmartChip || isLastFm)) View.VISIBLE else View.GONE
         bsRemoveWidgetCard.visibility = View.VISIBLE
 
+        updateContextualStyleControls(view)
         updateSectionNavVisibility(hasStyleSection, showLayoutControls, hasFormatsSection)
         applyGroupedCardShapes(appearanceGroupCards)
         if (showLayoutControls) {
@@ -1065,6 +1084,12 @@ class CustomizationSheetManager(
             }
             if (view.id == R.id.lyrics_layout) {
                 lyricsStyleAdapter?.setSelectedStyle(fontManager.getLyricsStyle())
+            }
+            if (view.id == R.id.weather_layout) {
+                weatherStyleAdapter?.setSelectedStyle(fontManager.getWeatherStyle())
+            }
+            if (view.id == R.id.smart_chip_container || view.id == R.id.smart_chip_scrollview) {
+                smartChipStyleAdapter?.setSelectedStyle(fontManager.getSmartChipStyle())
             }
 
             bsNightShiftSwitch.isChecked = fontManager.isNightShiftEnabledForView(view)
@@ -1577,8 +1602,31 @@ class CustomizationSheetManager(
         preventSheetDragForRecyclerView(bsClockStyleRecyclerView)
     }
 
+    private fun updateContextualStyleControls(view: View) {
+        if (view.id != R.id.time_text) return
+        val style = fontManager.getClockStyle()
+        val isOptical = style == ClockStyle.OPTICAL_CONTRAST
+        val hideGravity = style.isAnalog || style.isSplitContainer
+
+        if (isOptical) {
+            bsVarCard.visibility = View.GONE
+        } else {
+            updateVariationVisibility()
+        }
+
+        val controller = widgetManager?.getControllerForView(view)
+        val features = controller?.definition?.supportedFeatures
+        val supportsGravity = features?.contains(WidgetFeature.TEXT_GRAVITY) ?: true
+        sideSheetView.findViewById<View>(R.id.card_gravity)?.visibility =
+            if (supportsGravity && !hideGravity) View.VISIBLE else View.GONE
+
+        applyGroupedCardShapes(appearanceGroupCards)
+        applyGroupedCardShapes(positioningGroupCards)
+    }
+
     private fun updateClockAnimationsVisibility(style: ClockStyle) {
-        val customDrawn = style.isAnalog || style.isNumberOverlap || style.isInflate
+        val customDrawn = style.isAnalog || style.isNumberOverlap || style.isInflate ||
+            style.isSplitContainer || style.isOpticalContrast
         bsClockAnimationsSwitch.visibility = if (customDrawn) View.GONE else View.VISIBLE
         bsClockAnimationStyleGroup.visibility = if (!customDrawn && bsClockAnimationsSwitch.isChecked) {
             View.VISIBLE
@@ -1619,6 +1667,7 @@ class CustomizationSheetManager(
 
                 fontManager.setClockStyle(newStyle)
                 updateClockAnimationsVisibility(newStyle)
+                updateContextualStyleControls(view)
                 clockManager.updateTimeText()
                 applyRealTimeFocusUpdate(true)
 
@@ -1858,5 +1907,39 @@ class CustomizationSheetManager(
         dateStyleAdapter?.notifyDataSetChanged()
         mediaStyleAdapter?.notifyDataSetChanged()
         lyricsStyleAdapter?.notifyDataSetChanged()
+        weatherStyleAdapter?.notifyDataSetChanged()
+        smartChipStyleAdapter?.notifyDataSetChanged()
+    }
+
+    private fun setupSmartChipStyleAdapter() {
+        smartChipStyleAdapter = SmartChipStyleAdapter(
+            styles = SmartChipStyle.values().toList(),
+            onStyleSelected = { selectedStyle ->
+                fontManager.setSmartChipStyle(selectedStyle)
+                focusedView?.let { view ->
+                    (widgetManager?.getControllerForView(view) as? SmartChipsDesktopWidget)?.smartChipManager?.onSmartChipStyleChanged()
+                }
+                applyRealTimeFocusUpdate(true)
+            }
+        )
+        bsSmartChipStyleRecyclerView.layoutManager = LinearLayoutManager(sideSheetView.context, LinearLayoutManager.HORIZONTAL, false)
+        bsSmartChipStyleRecyclerView.adapter = smartChipStyleAdapter
+        preventSheetDragForRecyclerView(bsSmartChipStyleRecyclerView)
+    }
+
+    private fun setupWeatherStyleAdapter() {
+        weatherStyleAdapter = WeatherStyleAdapter(
+            styles = WeatherStyle.values().toList(),
+            onStyleSelected = { selectedStyle ->
+                fontManager.setWeatherStyle(selectedStyle)
+                focusedView?.let { view ->
+                    (widgetManager?.getControllerForView(view) as? WeatherDesktopWidget)?.updateWeatherStyle(selectedStyle)
+                }
+                applyRealTimeFocusUpdate(true)
+            }
+        )
+        bsWeatherStyleRecyclerView.layoutManager = LinearLayoutManager(sideSheetView.context, LinearLayoutManager.HORIZONTAL, false)
+        bsWeatherStyleRecyclerView.adapter = weatherStyleAdapter
+        preventSheetDragForRecyclerView(bsWeatherStyleRecyclerView)
     }
 }

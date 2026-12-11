@@ -44,6 +44,9 @@ import androidx.transition.TransitionManager
 import androidx.transition.TransitionSet
 import androidx.transition.TransitionValues
 import androidx.transition.Visibility
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.shape.RelativeCornerSize
+import com.google.android.material.shape.ShapeAppearanceModel
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.smartchips.plugins.AlarmChipPlugin
 import com.nxd1frnt.clockdesk2.smartchips.plugins.BackgroundProgressPlugin
@@ -53,6 +56,8 @@ import com.nxd1frnt.clockdesk2.smartchips.plugins.WeatherAlertPlugin
 import com.nxd1frnt.clockdesk2.smartchips.plugins.WeatherChipPlugin
 import com.nxd1frnt.clockdesk2.utils.FontManager
 import com.nxd1frnt.clockdesk2.utils.Logger
+import com.nxd1frnt.clockdesk2.utils.SmartChipStyle
+import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 import org.xmlpull.v1.XmlPullParser
 
 class SmartChipManager(
@@ -156,6 +161,10 @@ class SmartChipManager(
             autoCollapseHandler.removeCallbacks(autoCollapseRunnable)
         }
         onPreferencesChanged()
+    }
+
+    fun onSmartChipStyleChanged() {
+        sortAndRedrawChips(contentChanged = true)
     }
 
     fun handleExpandedStackTouch(ev: MotionEvent): Boolean {
@@ -416,6 +425,7 @@ class SmartChipManager(
     }
 
     init {
+        fontManager.onSmartChipsAppearanceChanged = { onSmartChipStyleChanged() }
         chipContainer.viewTreeObserver.addOnScrollChangedListener {
             if (isStackExpanded || !sharedPreferences.getBoolean("smart_chips_stack_overflow", false)) {
                 resetAllChipsScale()
@@ -896,6 +906,137 @@ class SmartChipManager(
         executeSortAndRedrawChips(changed)
     }
 
+    private fun getChipSpacingPx(style: SmartChipStyle): Int {
+        val density = context.resources.displayMetrics.density
+        val dp = when (style) {
+            SmartChipStyle.CONNECTED_GROUP -> 2
+            SmartChipStyle.COMPACT_BADGE -> 4
+            SmartChipStyle.PILL_CAPSULE -> 5
+            SmartChipStyle.STANDARD -> 6
+        }
+        return (dp * density).toInt()
+    }
+
+    private fun applyConnectedGroupAppearance(
+        visibleChips: List<ChipInfo>,
+        style: SmartChipStyle,
+        isStackedCollapsed: Boolean
+    ) {
+        val palette = fontManager.getExpressivePaletteForView(R.id.smart_chip_container)
+        val density = context.resources.displayMetrics.density
+        val scaleFactor = ((fontManager.getSettings(chipContainer)?.size ?: 14f) / 14f).coerceAtLeast(0.4f)
+        val defaultShape = ShapeAppearanceModel.builder().setAllCornerSizes(16f * density * scaleFactor).build()
+        val pillShape = ShapeAppearanceModel.builder().setAllCornerSizes(RelativeCornerSize(0.5f)).build()
+        val compactShape = ShapeAppearanceModel.builder().setAllCornerSizes(12f * density * scaleFactor).build()
+        val isConnectedGroup = style == SmartChipStyle.CONNECTED_GROUP && !isStackedCollapsed
+
+        visibleChips.forEachIndexed { index, chipInfo ->
+            val card = chipInfo.view as? MaterialCardView ?: return@forEachIndexed
+            val contentLayout = card.findViewById<View>(R.id.chip_content_layout)
+            val targetContentWidth = if (isConnectedGroup) {
+                ViewGroup.LayoutParams.MATCH_PARENT
+            } else {
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            }
+            contentLayout?.layoutParams?.let { lp ->
+                if (lp.width != targetContentWidth) {
+                    lp.width = targetContentWidth
+                    contentLayout.layoutParams = lp
+                }
+            }
+
+            // Padding & text/icon compactness (scaled with SmartChip size setting)
+            val padStart: Int
+            val padTop: Int
+            val padEnd: Int
+            val padBot: Int
+            when (style) {
+                SmartChipStyle.COMPACT_BADGE -> {
+                    padStart = (6 * density * scaleFactor).toInt().coerceAtLeast(2)
+                    padTop = (4 * density * scaleFactor).toInt().coerceAtLeast(2)
+                    padEnd = (8 * density * scaleFactor).toInt().coerceAtLeast(3)
+                    padBot = (4 * density * scaleFactor).toInt().coerceAtLeast(2)
+                }
+                SmartChipStyle.PILL_CAPSULE -> {
+                    padStart = (10 * density * scaleFactor).toInt().coerceAtLeast(3)
+                    padTop = (8 * density * scaleFactor).toInt().coerceAtLeast(2)
+                    padEnd = (14 * density * scaleFactor).toInt().coerceAtLeast(4)
+                    padBot = (8 * density * scaleFactor).toInt().coerceAtLeast(2)
+                }
+                else -> {
+                    padStart = (8 * density * scaleFactor).toInt().coerceAtLeast(2)
+                    padTop = (8 * density * scaleFactor).toInt().coerceAtLeast(2)
+                    padEnd = (12 * density * scaleFactor).toInt().coerceAtLeast(3)
+                    padBot = (8 * density * scaleFactor).toInt().coerceAtLeast(2)
+                }
+            }
+            contentLayout?.setPaddingRelative(padStart, padTop, padEnd, padBot)
+
+            val iconView = card.findViewById<ImageView>(R.id.chip_icon)
+            val textView = card.findViewById<TextView>(R.id.chip_text)
+            if (style == SmartChipStyle.COMPACT_BADGE) {
+                iconView?.let { iv ->
+                    val sz = (16 * density * scaleFactor).toInt().coerceAtLeast(8)
+                    iv.layoutParams?.let { lp ->
+                        if (lp.width != sz || lp.height != sz) {
+                            lp.width = sz
+                            lp.height = sz
+                            iv.layoutParams = lp
+                        }
+                    }
+                }
+                textView?.textSize = (12f * scaleFactor).coerceAtLeast(8f)
+                textView?.maxWidth = (110 * density * scaleFactor).toInt().coerceAtLeast(48)
+                card.setTag(R.id.chip_text, true)
+            } else if (card.getTag(R.id.chip_text) == true) {
+                card.setTag(R.id.chip_text, null)
+                textView?.maxWidth = Int.MAX_VALUE
+                fontManager.applyStyleToSmartChip(card)
+            }
+
+            when {
+                isConnectedGroup -> {
+                    val shapeRes = when {
+                        visibleChips.size <= 1 -> R.style.ShapeAppearance_ClockDesk_Single
+                        index == 0 -> R.style.ShapeAppearance_ClockDesk_Top
+                        index == visibleChips.lastIndex -> R.style.ShapeAppearance_ClockDesk_Bottom
+                        else -> R.style.ShapeAppearance_ClockDesk_Middle
+                    }
+                    card.shapeAppearanceModel = ShapeAppearanceModel.builder(context, shapeRes, 0).build()
+                }
+                style == SmartChipStyle.PILL_CAPSULE -> card.shapeAppearanceModel = pillShape
+                style == SmartChipStyle.COMPACT_BADGE -> card.shapeAppearanceModel = compactShape
+                else -> card.shapeAppearanceModel = defaultShape
+            }
+
+            if (isConnectedGroup || style == SmartChipStyle.PILL_CAPSULE || style == SmartChipStyle.COMPACT_BADGE) {
+                when (chipInfo.channelId) {
+                    "show_battery_alert", "show_weather_alert_chip" -> {
+                        card.setCardBackgroundColor(palette.errorContainer)
+                        textView?.setTextColor(palette.onErrorContainer)
+                        iconView?.setColorFilter(palette.onErrorContainer)
+                        card.setTag(R.id.smart_chip_container, true)
+                    }
+                    "show_alarm_chip", "show_timer_chip" -> {
+                        card.setCardBackgroundColor(palette.tertiaryContainer)
+                        textView?.setTextColor(palette.onTertiaryContainer)
+                        iconView?.setColorFilter(palette.onTertiaryContainer)
+                        card.setTag(R.id.smart_chip_container, true)
+                    }
+                    else -> {
+                        if (card.getTag(R.id.smart_chip_container) == true) {
+                            card.setTag(R.id.smart_chip_container, null)
+                            fontManager.applyStyleToSmartChip(card)
+                        }
+                    }
+                }
+            } else if (card.getTag(R.id.smart_chip_container) == true) {
+                card.setTag(R.id.smart_chip_container, null)
+                fontManager.applyStyleToSmartChip(card)
+            }
+        }
+    }
+
     private fun sortAndRedrawChips(contentChanged: Boolean = false) {
         if (contentChanged) pendingContentChanged = true
         if (isRedrawPending) return
@@ -943,7 +1084,7 @@ class SmartChipManager(
         val location = IntArray(2)
         scrollView.getLocationOnScreen(location)
         val availableHeight = (bounds.bottom - location[1]).coerceAtLeast(1)
-        val spacing = (6 * context.resources.displayMetrics.density).toInt()
+        val spacing = getChipSpacingPx(fontManager.getSmartChipStyle())
         val contentHeight = visibleChips.sumOf { getChipHeight(it.view) } +
             spacing * (visibleChips.size - 1).coerceAtLeast(0) +
             chipContainer.paddingTop + chipContainer.paddingBottom +
@@ -968,7 +1109,7 @@ class SmartChipManager(
 
     private fun calculateStackAnchor(visibleChips: List<ChipInfo>, usableHeight: Int): Int {
         if (visibleChips.size <= 1) return -1
-        val chipMargin = (6 * context.resources.displayMetrics.density).toInt()
+        val chipMargin = getChipSpacingPx(fontManager.getSmartChipStyle())
         val peekReserve = (16 * context.resources.displayMetrics.density).toInt()
 
         var totalHeight = 0
@@ -1019,7 +1160,11 @@ class SmartChipManager(
         }
 
         val density = context.resources.displayMetrics.density
-        val spacingPx = (6 * density).toInt()
+        val chipStyle = fontManager.getSmartChipStyle()
+        val isConnectedGroup = chipStyle == SmartChipStyle.CONNECTED_GROUP
+        val spacingPx = getChipSpacingPx(chipStyle)
+
+        applyConnectedGroupAppearance(visibleChips, chipStyle, hasOverflow && !isStackExpanded)
 
         val constraintSet = ConstraintSet().apply {
             clone(container)
@@ -1070,9 +1215,15 @@ class SmartChipManager(
             } else {
                 visibleChips.forEachIndexed { index, chipInfo ->
                     val id = chipInfo.view.id
-                    constrainWidth(id, ConstraintSet.WRAP_CONTENT)
+                    if (isConnectedGroup) {
+                        constrainWidth(id, ConstraintSet.MATCH_CONSTRAINT)
+                        constrainedWidth(id, false)
+                        constrainDefaultWidth(id, ConstraintSet.MATCH_CONSTRAINT_SPREAD)
+                    } else {
+                        constrainWidth(id, ConstraintSet.WRAP_CONTENT)
+                        constrainedWidth(id, true)
+                    }
                     constrainHeight(id, ConstraintSet.WRAP_CONTENT)
-                    constrainedWidth(id, true)
                     setMargin(id, ConstraintSet.BOTTOM, 0)
                     connect(id, ConstraintSet.START, ConstraintSet.PARENT_ID, ConstraintSet.START)
                     connect(id, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END)
@@ -1484,7 +1635,7 @@ class SmartChipManager(
 
     fun isChipRelatedPreference(key: String?): Boolean {
         if (key == null) return false
-        if (key == "smart_chips_stack_overflow" || key == "smart_chip_order") return true
+        if (key == "smart_chips_stack_overflow" || key == "smart_chip_order" || key == "smartChipStyle") return true
         if (internalPlugins.any { it.preferenceKey == key }) return true
         if (externalPlugins.any { it.preferenceKey == key }) return true
         if (key.startsWith("weather_alert_") || key.startsWith("battery_alert_")) return true

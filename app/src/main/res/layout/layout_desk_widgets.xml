@@ -296,6 +296,7 @@
         </com.google.android.material.card.MaterialCardView>
 
         <include layout="@layout/widget_media_artwork" />
+        <include layout="@layout/widget_media_expressive" />
     </FrameLayout>
 
     <com.nxd1frnt.clockdesk2.ui.view.DateTextView
@@ -311,33 +312,16 @@
         app:layout_constraintBottom_toTopOf="@id/time_text"
         app:layout_constraintStart_toStartOf="parent" />
 
-    <LinearLayout
+    <include
         android:id="@+id/weather_layout"
+        layout="@layout/widget_weather_template"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="16dp"
         android:layout_marginLeft="16dp"
-        android:orientation="horizontal"
         android:visibility="gone"
         app:layout_constraintBottom_toTopOf="@id/time_text"
-        app:layout_constraintStart_toEndOf="@id/date_text">
-
-        <ImageView
-            android:id="@+id/weather_icon"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:src="@drawable/ic_clear_day" />
-
-        <TextView
-            android:id="@+id/weather_text"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="@font/kanit_regular"
-            android:gravity="center"
-            android:text="0°C"
-            android:textColor="#DEFFFFFF"
-            android:textSize="24sp" />
-    </LinearLayout>
+        app:layout_constraintStart_toEndOf="@id/date_text" />
 
     <com.nxd1frnt.clockdesk2.ui.view.ClockTextView
         android:id="@+id/time_text"

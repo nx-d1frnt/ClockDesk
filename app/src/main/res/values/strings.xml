@@ -47,6 +47,9 @@
     <string name="clock_style_two_line_outline">Outline 2-Line</string>
     <string name="clock_style_analog">Analog Dial</string>
     <string name="clock_style_analog_minimal">Analog Clean</string>
+    <string name="clock_style_analog_expressive">Scalloped Analog</string>
+    <string name="clock_style_split_container">Split Container</string>
+    <string name="clock_style_optical_contrast">Optical Contrast</string>
     <string name="clock_style_number_overlap">Number Overlap</string>
     <string name="clock_style_number_overlap_single">Number Overlap (1-Line)</string>
     <string name="clock_style_inflate">Inflate</string>
@@ -59,6 +62,8 @@
     <string name="date_style_calendar_badge">Calendar Badge</string>
     <string name="date_style_hero_day">Hero Day</string>
     <string name="date_style_chip_pill">Pill Chip</string>
+    <string name="date_style_shaped_emblem">Shaped Emblem</string>
+    <string name="date_style_connected_split_pill">Split Pill</string>
 
     <!-- Media Widget Styles -->
     <string name="media_style">Now Playing Widget Style</string>
@@ -967,6 +972,8 @@
         <item>sparkle_swipe</item>
     </string-array>
     <string name="media_style_artwork_player">Artwork Player</string>
+    <string name="media_style_floating_pill">Floating Pill</string>
+    <string name="media_style_shaped_expressive">Expressive Card</string>
     <string name="media_preview_song">Song</string>
 
     <!-- App notification settings and alerts -->
@@ -1124,6 +1131,17 @@
     <string name="lyrics_style_single_line">Single Line</string>
     <string name="lyrics_style_focus_three_line">Focus (3-Line)</string>
     <string name="lyrics_style_scrolling_card">Scrolling Card</string>
+    <string name="lyrics_style_expressive_highlight">Expressive Highlight</string>
+    <string name="weather_style">Weather style</string>
+    <string name="weather_style_minimal">Minimal</string>
+    <string name="weather_style_shape_badge">Shape Badge</string>
+    <string name="weather_style_hero_temp_pill">Hero Pill</string>
+    <string name="weather_style_split_pill">Split Pill</string>
+    <string name="smart_chip_style">Smart chips style</string>
+    <string name="smart_chip_style_standard">Standard</string>
+    <string name="smart_chip_style_connected_group">Connected Group</string>
+    <string name="smart_chip_style_pill_capsule">Full Pill</string>
+    <string name="smart_chip_style_compact_badge">Compact Badges</string>
     <string name="lyrics_preview_line_prev">Hold on to the rhythm</string>
     <string name="lyrics_preview_line_current">Dancing through the midnight sky</string>
     <string name="lyrics_preview_line_next">Until the morning light</string>

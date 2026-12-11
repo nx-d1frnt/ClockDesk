@@ -2,6 +2,7 @@ package com.nxd1frnt.clockdesk2.widgets.impl
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -12,6 +13,7 @@ import android.graphics.Outline
 import android.graphics.PorterDuff
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -35,7 +37,10 @@ import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.music.MusicTrack
 import com.nxd1frnt.clockdesk2.music.PluginState
 import com.nxd1frnt.clockdesk2.ui.view.SquigglyProgressBar
+import com.nxd1frnt.clockdesk2.utils.ExpressiveShapePaths
 import com.nxd1frnt.clockdesk2.utils.MediaStyle
+import com.nxd1frnt.clockdesk2.utils.MotionUtils
+import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetDefinition
 import com.nxd1frnt.clockdesk2.widgets.WidgetInstance
 import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetController
@@ -100,8 +105,27 @@ class MediaDesktopWidget(
     private var artworkPlayPause: ImageView? = null
     private var artworkColors = ArtworkColors.DEFAULT
 
-    private fun progressBars() = listOfNotNull(expandedProgressBar, artworkProgress)
-    private fun isPlayerShown() = mediaExpandedCard?.isShown == true || artworkCard?.isShown == true
+    // Style 5: Floating Pill Toolbar
+    private var mediaFloatingPillCard: MaterialCardView? = null
+    private var pillCoverArt: ImageView? = null
+    private var pillTitleText: TextView? = null
+    private var pillArtistText: TextView? = null
+    private var btnPillPlayPause: ImageView? = null
+
+    // Style 6: Shaped Artwork + Connected Controls
+    private var mediaExpressiveCard: MaterialCardView? = null
+    private var expressiveCoverArt: ImageView? = null
+    private var expressiveTitleText: TextView? = null
+    private var expressiveArtistText: TextView? = null
+    private var expressiveProgressBar: SquigglyProgressBar? = null
+    private var expressiveControlsRow: View? = null
+    private var btnExpressivePrev: ImageView? = null
+    private var btnExpressivePlayPause: ImageView? = null
+    private var btnExpressiveNext: ImageView? = null
+    private val shapeAnimators = mutableMapOf<Int, ValueAnimator>()
+
+    private fun progressBars() = listOfNotNull(expandedProgressBar, artworkProgress, expressiveProgressBar)
+    private fun isPlayerShown() = mediaExpandedCard?.isShown == true || artworkCard?.isShown == true || mediaExpressiveCard?.isShown == true
 
     var lastTrackInfo: String? = null
         private set
@@ -203,6 +227,38 @@ class MediaDesktopWidget(
             if (!host.isEditMode && canControlPlayback) onNextAction?.invoke()
         }
 
+        // 5. Floating Pill Toolbar
+        mediaFloatingPillCard = view.findViewById(R.id.media_floating_pill_card)
+        pillCoverArt = view.findViewById(R.id.pill_cover_art)
+        pillTitleText = view.findViewById<TextView>(R.id.pill_title_text)?.apply { isSelected = true }
+        pillArtistText = view.findViewById<TextView>(R.id.pill_artist_text)?.apply { isSelected = true }
+        btnPillPlayPause = view.findViewById(R.id.btn_pill_play_pause)
+        btnPillPlayPause?.setOnClickListener {
+            if (!host.isEditMode && canControlPlayback) onPlayPauseAction?.invoke()
+        }
+
+        // 6. Shaped Artwork + Connected Controls
+        mediaExpressiveCard = view.findViewById(R.id.media_expressive_card)
+        expressiveCoverArt = view.findViewById(R.id.expressive_cover_art)
+        expressiveTitleText = view.findViewById<TextView>(R.id.expressive_title_text)?.apply { isSelected = true }
+        expressiveArtistText = view.findViewById<TextView>(R.id.expressive_artist_text)?.apply { isSelected = true }
+        expressiveProgressBar = view.findViewById(R.id.expressive_progress_bar)
+        expressiveControlsRow = view.findViewById(R.id.expressive_controls_row)
+        btnExpressivePrev = view.findViewById(R.id.btn_expressive_prev)
+        btnExpressivePlayPause = view.findViewById(R.id.btn_expressive_play_pause)
+        btnExpressiveNext = view.findViewById(R.id.btn_expressive_next)
+
+        btnExpressivePrev?.setOnClickListener {
+            if (!host.isEditMode && canControlPlayback) onPrevAction?.invoke()
+        }
+        btnExpressivePlayPause?.setOnClickListener {
+            if (!host.isEditMode && canControlPlayback) onPlayPauseAction?.invoke()
+        }
+        btnExpressiveNext?.setOnClickListener {
+            if (!host.isEditMode && canControlPlayback) onNextAction?.invoke()
+        }
+        applyExpressiveConnectedControlStyling()
+
         // Setup transport controls in Expanded mode
         btnPrev?.setOnClickListener {
             if (!host.isEditMode && canControlPlayback) onPrevAction?.invoke()
@@ -243,6 +299,7 @@ class MediaDesktopWidget(
 
         mediaTickerLayout?.setOnTouchListener(touchListener)
         mediaCompactCard?.setOnTouchListener(touchListener)
+        mediaFloatingPillCard?.setOnTouchListener(touchListener)
 
         val currentStyle = host.fontManager?.getMediaStyle() ?: MediaStyle.MINIMAL_TICKER
         applyStyleVisibility(currentStyle)
@@ -255,9 +312,12 @@ class MediaDesktopWidget(
         compactCoverArt?.tag = null
         expandedCoverArt?.tag = null
         artworkCover?.tag = null
+        pillCoverArt?.tag = null
+        expressiveCoverArt?.tag = null
         artworkSourceIcon?.tag = null
         compactSourceIcon?.tag = null
         expandedSourceIcon?.tag = null
+        applyExpressiveConnectedControlStyling()
         currentTrack?.let { populateTrackData(it, playbackTracker.isPlaying) }
     }
 
@@ -266,6 +326,8 @@ class MediaDesktopWidget(
         mediaCompactCard?.visibility = if (style == MediaStyle.COMPACT_CARD) View.VISIBLE else View.GONE
         mediaExpandedCard?.visibility = if (style == MediaStyle.EXPANDED_PLAYER) View.VISIBLE else View.GONE
         artworkCard?.visibility = if (style == MediaStyle.ARTWORK_PLAYER) View.VISIBLE else View.GONE
+        mediaFloatingPillCard?.visibility = if (style == MediaStyle.FLOATING_PILL) View.VISIBLE else View.GONE
+        mediaExpressiveCard?.visibility = if (style == MediaStyle.SHAPED_EXPRESSIVE) View.VISIBLE else View.GONE
         resumeProgressTracker()
     }
 
@@ -291,6 +353,10 @@ class MediaDesktopWidget(
                 updateTextIfChanged(expandedArtistText, "Artist")
                 updateTextIfChanged(artworkTitle, placeholder)
                 updateTextIfChanged(artworkArtist, "Artist")
+                updateTextIfChanged(pillTitleText, placeholder)
+                updateTextIfChanged(pillArtistText, "Artist")
+                updateTextIfChanged(expressiveTitleText, placeholder)
+                updateTextIfChanged(expressiveArtistText, "Artist")
             }
             val trackToPreview = currentTrack ?: MusicTrack(
                 title = host.hostContext.getString(R.string.now_playing_placeholder),
@@ -329,6 +395,7 @@ class MediaDesktopWidget(
         canControlPlayback = canControl
         val visibility = if (canControl) View.VISIBLE else View.GONE
         listOf(btnPrev, btnPlayPause, btnNext, artworkPlayPause,
+            btnPillPlayPause, expressiveControlsRow,
             rootView?.findViewById<View>(R.id.btn_artwork_prev),
             rootView?.findViewById<View>(R.id.btn_artwork_next)).forEach {
             it?.visibility = visibility
@@ -496,12 +563,23 @@ class MediaDesktopWidget(
         updateTextIfChanged(artworkArtist, track.artist.ifEmpty { "Unknown Artist" })
         loadArtwork(track, artworkCover)
 
+        updateTextIfChanged(pillTitleText, track.title.ifEmpty { trackInfoText })
+        updateTextIfChanged(pillArtistText, track.artist.ifEmpty { "Unknown Artist" })
+        loadArtwork(track, pillCoverArt)
+
+        updateTextIfChanged(expressiveTitleText, track.title.ifEmpty { trackInfoText })
+        updateTextIfChanged(expressiveArtistText, track.artist.ifEmpty { "Unknown Artist" })
+        loadArtwork(track, expressiveCoverArt)
+
         val playPauseRes = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow
-        listOfNotNull(btnPlayPause, artworkPlayPause).forEach { button ->
+        listOfNotNull(btnPlayPause, artworkPlayPause, btnPillPlayPause, btnExpressivePlayPause).forEach { button ->
             if (button.tag != playPauseRes) {
                 button.setImageResource(playPauseRes)
                 button.tag = playPauseRes
             }
+        }
+        listOfNotNull(btnPillPlayPause, btnExpressivePlayPause, artworkPlayPause).forEach { button ->
+            animatePlayPauseShape(button, isPlaying)
         }
 
         currentPositionMs = playbackTracker.estimatedPositionMs()
@@ -574,6 +652,67 @@ class MediaDesktopWidget(
         }
 
         view.setImageResource(R.drawable.music_note)
+    }
+
+    private fun applyExpressiveConnectedControlStyling() {
+        val context = rootView?.context ?: return
+        val palette = UiMonetThemeManager.getPalette(context)
+        val density = context.resources.displayMetrics.density
+        val outer = 24f * density
+        val inner = 6f * density
+
+        btnExpressivePrev?.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadii = ExpressiveShapePaths.buildConnectedPillRadii(true, outer, inner)
+            setColor(palette.secondaryContainer)
+        }
+        btnExpressivePrev?.imageTintList = ColorStateList.valueOf(palette.onSecondaryContainer)
+
+        btnExpressiveNext?.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadii = ExpressiveShapePaths.buildConnectedPillRadii(false, outer, inner)
+            setColor(palette.secondaryContainer)
+        }
+        btnExpressiveNext?.imageTintList = ColorStateList.valueOf(palette.onSecondaryContainer)
+
+        listOfNotNull(btnPillPlayPause, btnExpressivePlayPause).forEach { btn ->
+            val currentBg = btn.background as? GradientDrawable ?: GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 24f * density
+            }
+            currentBg.setColor(palette.primaryContainer)
+            btn.background = currentBg
+            btn.imageTintList = ColorStateList.valueOf(palette.onPrimaryContainer)
+        }
+    }
+
+    private fun animatePlayPauseShape(button: ImageView, isPlaying: Boolean) {
+        val density = button.resources.displayMetrics.density
+        val targetRadius = (if (isPlaying) 14f else 28f) * density
+        val drawable = (button.background?.mutate() as? GradientDrawable) ?: return
+        button.background = drawable
+
+        val prevTag = button.getTag(R.id.btn_expressive_play_pause) as? Boolean
+        if (prevTag == isPlaying) return
+        button.setTag(R.id.btn_expressive_play_pause, isPlaying)
+
+        shapeAnimators.remove(button.id)?.cancel()
+
+        if (!MotionUtils.areAnimatorsEnabled() || isPowerSaving) {
+            drawable.cornerRadius = targetRadius
+            return
+        }
+
+        val startRadius = if (isPlaying) 28f * density else 14f * density
+        val animator = ValueAnimator.ofFloat(startRadius, targetRadius).apply {
+            duration = 220L
+            interpolator = MotionUtils.EXPRESSIVE_SPRING
+            addUpdateListener { anim ->
+                drawable.cornerRadius = anim.animatedValue as Float
+            }
+            start()
+        }
+        shapeAnimators[button.id] = animator
     }
 
     private fun applyArtworkColors(colors: ArtworkColors) {
@@ -976,6 +1115,24 @@ class MediaDesktopWidget(
         artworkArtist = null
         artworkProgress = null
         artworkPlayPause = null
+        shapeAnimators.values.forEach { it.cancel() }
+        shapeAnimators.clear()
+        pillCoverArt?.let { Glide.with(host.hostContext).clear(it) }
+        expressiveCoverArt?.let { Glide.with(host.hostContext).clear(it) }
+        mediaFloatingPillCard = null
+        pillCoverArt = null
+        pillTitleText = null
+        pillArtistText = null
+        btnPillPlayPause = null
+        mediaExpressiveCard = null
+        expressiveCoverArt = null
+        expressiveTitleText = null
+        expressiveArtistText = null
+        expressiveProgressBar = null
+        expressiveControlsRow = null
+        btnExpressivePrev = null
+        btnExpressivePlayPause = null
+        btnExpressiveNext = null
         onTimeoutAction = null
         playbackTracker.reset()
         super.onDestroy()

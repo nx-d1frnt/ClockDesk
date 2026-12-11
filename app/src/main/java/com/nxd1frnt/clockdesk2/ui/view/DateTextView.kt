@@ -12,6 +12,8 @@ import android.util.AttributeSet
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.core.graphics.ColorUtils
 import com.nxd1frnt.clockdesk2.utils.DateStyle
+import com.nxd1frnt.clockdesk2.utils.ExpressiveShapePaths
+import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -29,7 +31,7 @@ class DateTextView @JvmOverloads constructor(
             field = value
             isBadgeMode = value.isBadge
             isTwoLineMode = value.isTwoLine
-            if (changed && (value.isHeroDay || value.isChipPill)) {
+            if (changed && (value.isHeroDay || value.isChipPill || value.isShapedEmblem || value.isConnectedSplitPill)) {
                 requestLayout()
                 invalidate()
             }
@@ -48,7 +50,8 @@ class DateTextView @JvmOverloads constructor(
         set(value) {
             if (field != value) {
                 field = value
-                if (!isBadgeMode && dateStyle != DateStyle.HERO_DAY && dateStyle != DateStyle.CHIP_PILL) {
+                if (!isBadgeMode && dateStyle != DateStyle.HERO_DAY && dateStyle != DateStyle.CHIP_PILL &&
+                    dateStyle != DateStyle.SHAPED_EMBLEM && dateStyle != DateStyle.CONNECTED_SPLIT_PILL) {
                     requestLayout()
                     invalidate()
                 }
@@ -58,8 +61,18 @@ class DateTextView @JvmOverloads constructor(
     var customFontVariationSettings: String? = null
         set(value) {
             field = value
-            if (isBadgeMode || dateStyle.isHeroDay || dateStyle.isChipPill) {
+            if (isBadgeMode || dateStyle.isHeroDay || dateStyle.isChipPill || dateStyle.isShapedEmblem || dateStyle.isConnectedSplitPill) {
                 invalidate()
+            }
+        }
+
+    var expressivePaletteOverride: com.nxd1frnt.clockdesk2.utils.UiMonetPalette? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                if (dateStyle.isShapedEmblem || dateStyle.isConnectedSplitPill) {
+                    invalidate()
+                }
             }
         }
 
@@ -93,13 +106,17 @@ class DateTextView @JvmOverloads constructor(
     private var chipFallbackFmt: SimpleDateFormat? = null
     private var monthShortFmt: SimpleDateFormat? = null
     private var weekdayFullFmt: SimpleDateFormat? = null
+    private var weekdayShortFmt: SimpleDateFormat? = null
     private var monthFullFmt: SimpleDateFormat? = null
+    private var monthDayShortFmt: SimpleDateFormat? = null
 
     private var cachedDayPlain: String = ""
     private var cachedDayPadded: String = ""
     private var cachedMonthShort: String = ""
     private var cachedWeekdayFull: String = ""
+    private var cachedWeekdayShort: String = ""
     private var cachedMonthFull: String = ""
+    private var cachedMonthDayShort: String = ""
     private var cachedChipFallback: String = ""
 
     init {
@@ -113,7 +130,9 @@ class DateTextView @JvmOverloads constructor(
         chipFallbackFmt = SimpleDateFormat("EEE, MMM d", locale)
         monthShortFmt = SimpleDateFormat("MMM", locale)
         weekdayFullFmt = SimpleDateFormat("EEEE", locale)
+        weekdayShortFmt = SimpleDateFormat("EEE", locale)
         monthFullFmt = SimpleDateFormat("MMMM", locale)
+        monthDayShortFmt = SimpleDateFormat("MMM d", locale)
     }
 
     private fun updateCachedDateStrings() {
@@ -125,14 +144,16 @@ class DateTextView @JvmOverloads constructor(
         cachedDayPadded = String.format(locale, "%02d", day)
         cachedMonthShort = try { monthShortFmt?.format(time)?.uppercase(locale).orEmpty() } catch (_: Exception) { " " }
         cachedWeekdayFull = try { weekdayFullFmt?.format(time)?.uppercase(locale).orEmpty() } catch (_: Exception) { "" }
+        cachedWeekdayShort = try { weekdayShortFmt?.format(time)?.uppercase(locale).orEmpty() } catch (_: Exception) { "" }
         cachedMonthFull = try { monthFullFmt?.format(time)?.uppercase(locale).orEmpty() } catch (_: Exception) { "" }
+        cachedMonthDayShort = try { monthDayShortFmt?.format(time)?.uppercase(locale).orEmpty() } catch (_: Exception) { "" }
         cachedChipFallback = try { chipFallbackFmt?.format(time).orEmpty() } catch (_: Exception) { "" }
     }
 
     fun setDate(date: Date) {
         calendar.time = date
         updateCachedDateStrings()
-        if (isBadgeMode || dateStyle.isHeroDay || dateStyle.isChipPill) {
+        if (isBadgeMode || dateStyle.isHeroDay || dateStyle.isChipPill || dateStyle.isShapedEmblem || dateStyle.isConnectedSplitPill) {
             invalidate()
         }
     }
@@ -224,6 +245,43 @@ class DateTextView @JvmOverloads constructor(
             val w = resolveSize(desiredW, widthMeasureSpec)
             val h = resolveSize(desiredH, heightMeasureSpec)
             setMeasuredDimension(w, h)
+        } else if (dateStyle == DateStyle.SHAPED_EMBLEM) {
+            val tf = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD
+            val emblemSize = textSize * 2.15f
+            val sideSize = textSize * 0.50f
+
+            heroSideTextPaint.typeface = tf
+            heroSideTextPaint.textSize = sideSize
+            heroSideTextPaint.isFakeBoldText = true
+            applyFontVariation(heroSideTextPaint)
+
+            val sideWidth = maxOf(
+                heroSideTextPaint.measureText(cachedWeekdayFull),
+                heroSideTextPaint.measureText(cachedMonthFull)
+            )
+            val gap = textSize * 0.42f
+            val desiredW = (emblemSize + gap + sideWidth + compoundPaddingLeft + compoundPaddingRight + 16f).toInt()
+            val desiredH = (emblemSize + compoundPaddingTop + compoundPaddingBottom + 8f).toInt()
+
+            setMeasuredDimension(resolveSize(desiredW, widthMeasureSpec), resolveSize(desiredH, heightMeasureSpec))
+        } else if (dateStyle == DateStyle.CONNECTED_SPLIT_PILL) {
+            val tf = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD
+            dayTextPaint.typeface = tf
+            dayTextPaint.textSize = textSize * 0.85f
+            dayTextPaint.isFakeBoldText = true
+            applyFontVariation(dayTextPaint)
+
+            val leftW = dayTextPaint.measureText(cachedWeekdayShort)
+            val rightW = dayTextPaint.measureText(cachedMonthDayShort)
+            val fm = dayTextPaint.fontMetrics
+            val textH = fm.descent - fm.ascent
+            val padX = textSize * 0.55f
+            val padY = textSize * 0.32f
+            val gap = textSize * 0.14f
+            val desiredW = (leftW + rightW + padX * 4f + gap + compoundPaddingLeft + compoundPaddingRight + 8f).toInt()
+            val desiredH = (textH + padY * 2f + compoundPaddingTop + compoundPaddingBottom + 8f).toInt()
+
+            setMeasuredDimension(resolveSize(desiredW, widthMeasureSpec), resolveSize(desiredH, heightMeasureSpec))
         } else if (isTwoLineMode) {
             val rawText = text?.toString() ?: ""
             val parts = rawText.split('\n')
@@ -268,6 +326,12 @@ class DateTextView @JvmOverloads constructor(
             }
             dateStyle == DateStyle.HERO_DAY -> {
                 drawHeroDay(canvas)
+            }
+            dateStyle == DateStyle.SHAPED_EMBLEM -> {
+                drawShapedEmblem(canvas)
+            }
+            dateStyle == DateStyle.CONNECTED_SPLIT_PILL -> {
+                drawConnectedSplitPill(canvas)
             }
             else -> {
                 super.onDraw(canvas)
@@ -533,6 +597,120 @@ class DateTextView @JvmOverloads constructor(
         // Month with slightly softened opacity for editorial hierarchy
         heroSideTextPaint.color = ColorUtils.setAlphaComponent(accentColor, (viewAlpha * 180).toInt().coerceIn(0, 255))
         canvas.drawText(monthStr, sideX, bottomSideY, heroSideTextPaint)
+    }
+
+    private fun drawShapedEmblem(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        val palette = expressivePaletteOverride ?: UiMonetThemeManager.getPalette(context)
+        val viewAlpha = alpha
+        val tf = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD
+        val pad = 4f
+        val emblemSize = minOf(h - pad * 2f, textSize * 2.15f).coerceAtLeast(24f)
+        val cx = pad + emblemSize * 0.5f
+        val cy = h * 0.5f
+
+        ExpressiveShapePaths.buildScallopPath(cardPath, cx, cy, emblemSize * 0.5f, lobes = 10, depthFraction = 0.10f)
+        cardBackgroundPaint.color = ColorUtils.setAlphaComponent(palette.primaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        canvas.drawPath(cardPath, cardBackgroundPaint)
+
+        dayTextPaint.typeface = tf
+        dayTextPaint.textSize = emblemSize * 0.48f
+        dayTextPaint.textAlign = Paint.Align.CENTER
+        dayTextPaint.isFakeBoldText = true
+        dayTextPaint.color = ColorUtils.setAlphaComponent(palette.onPrimaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        applyFontVariation(dayTextPaint)
+        val dayFm = dayTextPaint.fontMetrics
+        canvas.drawText(cachedDayPadded, cx, cy - (dayFm.descent + dayFm.ascent) * 0.5f, dayTextPaint)
+
+        val sideX = pad + emblemSize + textSize * 0.42f
+        if (sideX < w - 4f) {
+            heroSideTextPaint.typeface = tf
+            heroSideTextPaint.textSize = (textSize * 0.50f).coerceAtMost(emblemSize * 0.28f)
+            heroSideTextPaint.textAlign = Paint.Align.LEFT
+            heroSideTextPaint.isFakeBoldText = true
+            applyFontVariation(heroSideTextPaint)
+
+            val sideFm = heroSideTextPaint.fontMetrics
+            val lineH = (sideFm.descent - sideFm.ascent) * 1.08f
+            val topY = cy - lineH - sideFm.ascent + lineH * 0.12f
+            val botY = topY + lineH
+
+            heroSideTextPaint.color = currentTextColor
+            canvas.drawText(cachedWeekdayFull, sideX, topY, heroSideTextPaint)
+            heroSideTextPaint.color = ColorUtils.setAlphaComponent(currentTextColor, (viewAlpha * 185).toInt().coerceIn(0, 255))
+            canvas.drawText(cachedMonthFull, sideX, botY, heroSideTextPaint)
+        }
+    }
+
+    private fun drawConnectedSplitPill(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        val palette = expressivePaletteOverride ?: UiMonetThemeManager.getPalette(context)
+        val viewAlpha = alpha
+        val tf = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD
+
+        dayTextPaint.typeface = tf
+        dayTextPaint.textSize = textSize * 0.85f
+        dayTextPaint.textAlign = Paint.Align.CENTER
+        dayTextPaint.isFakeBoldText = true
+        applyFontVariation(dayTextPaint)
+
+        val padX = textSize * 0.55f
+        val padY = textSize * 0.32f
+        val gap = (textSize * 0.14f).coerceAtLeast(3f)
+
+        val leftLabel = cachedWeekdayShort.ifEmpty { "MON" }
+        val rightLabel = cachedMonthDayShort.ifEmpty { "OCT 4" }
+
+        var leftTextW = dayTextPaint.measureText(leftLabel)
+        var rightTextW = dayTextPaint.measureText(rightLabel)
+        val availW = (w - 8f - gap).coerceAtLeast(24f)
+        val neededW = leftTextW + rightTextW + padX * 4f
+        if (neededW > availW && neededW > 0f) {
+            val scale = (availW / neededW).coerceIn(0.4f, 1.0f)
+            dayTextPaint.textSize *= scale
+            leftTextW = dayTextPaint.measureText(leftLabel)
+            rightTextW = dayTextPaint.measureText(rightLabel)
+        }
+
+        val fm = dayTextPaint.fontMetrics
+        val pillH = minOf(h - 8f, (fm.descent - fm.ascent) + padY * 2f).coerceAtLeast(16f)
+        val effPadX = (availW - leftTextW - rightTextW).coerceAtLeast(8f) * 0.25f
+        val leftW = leftTextW + effPadX * 2f
+        val rightW = rightTextW + effPadX * 2f
+        val totalW = leftW + gap + rightW
+
+        val startX = ((w - totalW) * 0.5f).coerceAtLeast(4f)
+        val topY = ((h - pillH) * 0.5f).coerceAtLeast(4f)
+        val outerR = pillH * 0.5f
+        val innerR = (pillH * 0.16f).coerceAtMost(outerR)
+
+        // Left pill: weekday in tertiaryContainer
+        cardRect.set(startX, topY, startX + leftW, topY + pillH)
+        cardPath.reset()
+        cardPath.addRoundRect(cardRect, ExpressiveShapePaths.buildConnectedPillRadii(true, outerR, innerR), Path.Direction.CW)
+        cardBackgroundPaint.color = ColorUtils.setAlphaComponent(palette.tertiaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        canvas.drawPath(cardPath, cardBackgroundPaint)
+
+        val textY = cardRect.centerY() - (fm.descent + fm.ascent) * 0.5f
+        dayTextPaint.color = ColorUtils.setAlphaComponent(palette.onTertiaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        canvas.drawText(leftLabel, cardRect.centerX(), textY, dayTextPaint)
+
+        // Right pill: month + day in surfaceContainerHigh
+        val rightStart = startX + leftW + gap
+        headerRect.set(rightStart, topY, (rightStart + rightW).coerceAtMost(w - 4f), topY + pillH)
+        cardPath.reset()
+        cardPath.addRoundRect(headerRect, ExpressiveShapePaths.buildConnectedPillRadii(false, outerR, innerR), Path.Direction.CW)
+        cardBackgroundPaint.color = ColorUtils.setAlphaComponent(palette.surfaceContainerHigh, (viewAlpha * 245).toInt().coerceIn(0, 255))
+        canvas.drawPath(cardPath, cardBackgroundPaint)
+
+        dayTextPaint.color = ColorUtils.setAlphaComponent(palette.onSurface, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        canvas.drawText(rightLabel, headerRect.centerX(), textY, dayTextPaint)
     }
 
     private fun applyFontVariation(targetPaint: Paint) {

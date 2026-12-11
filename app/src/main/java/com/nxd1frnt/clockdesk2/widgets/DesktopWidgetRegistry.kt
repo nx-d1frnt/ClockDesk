@@ -147,7 +147,8 @@ object SmartChipsWidgetDefinition : DesktopWidgetDefinition {
         WidgetFeature.FONT_ALPHA,
         WidgetFeature.BACKGROUND_COLOR,
         WidgetFeature.NIGHT_SHIFT,
-        WidgetFeature.CHIP_STACK_OVERFLOW
+        WidgetFeature.CHIP_STACK_OVERFLOW,
+        WidgetFeature.SMART_CHIP_STYLE
     )
 
     override fun createView(context: Context, parent: ViewGroup): View {
@@ -175,6 +176,7 @@ object WeatherWidgetDefinition : DesktopWidgetDefinition {
         WidgetFeature.HORIZONTAL_ALIGNMENT,
         WidgetFeature.VERTICAL_ALIGNMENT,
         WidgetFeature.FREE_MOVEMENT,
+        WidgetFeature.WEATHER_STYLE,
         WidgetFeature.NIGHT_SHIFT
     )
 

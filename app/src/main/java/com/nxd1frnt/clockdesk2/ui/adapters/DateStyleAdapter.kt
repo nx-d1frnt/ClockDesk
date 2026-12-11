@@ -118,6 +118,19 @@ class DateStyleAdapter(
                 holder.chipPillPreview.setTextColor(textColor)
                 holder.chipPillPreview.typeface = boldTypeface
             }
+            DateStyle.SHAPED_EMBLEM, DateStyle.CONNECTED_SPLIT_PILL -> {
+                holder.badgePreview.visibility = View.VISIBLE
+                holder.badgePreview.isBadgeMode = false
+                holder.badgePreview.dateStyle = style
+                holder.badgePreview.textSize = 11f
+                holder.badgePreview.setTextColor(textColor)
+
+                val cal = Calendar.getInstance().apply {
+                    set(Calendar.MONTH, Calendar.OCTOBER)
+                    set(Calendar.DAY_OF_MONTH, 4)
+                }
+                holder.badgePreview.setDate(cal.time)
+            }
             DateStyle.STANDARD -> {
                 holder.singleLinePreview.visibility = View.VISIBLE
                 holder.singleLinePreview.text = style.previewTop

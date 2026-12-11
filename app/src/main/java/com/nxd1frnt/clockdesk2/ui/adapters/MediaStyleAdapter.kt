@@ -9,6 +9,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.nxd1frnt.clockdesk2.R
+import com.nxd1frnt.clockdesk2.utils.ExpressiveShape
+import com.nxd1frnt.clockdesk2.utils.ExpressiveShapeDrawable
+import com.nxd1frnt.clockdesk2.utils.ExpressiveShapePaths
 import com.nxd1frnt.clockdesk2.utils.MediaStyle
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 
@@ -33,6 +36,19 @@ class MediaStyleAdapter(
         val expandedContainer: LinearLayout = itemView.findViewById(R.id.expanded_player_preview)
         val expandedTitle: TextView = itemView.findViewById(R.id.expanded_preview_title)
         val expandedArtist: TextView = itemView.findViewById(R.id.expanded_preview_artist)
+
+        val floatingPillContainer: LinearLayout = itemView.findViewById(R.id.floating_pill_preview)
+        val pillPreviewArt: View = itemView.findViewById(R.id.pill_preview_art)
+        val pillPreviewLine: View = itemView.findViewById(R.id.pill_preview_line)
+        val pillPreviewBtn: View = itemView.findViewById(R.id.pill_preview_btn)
+
+        val shapedExpressiveContainer: LinearLayout = itemView.findViewById(R.id.shaped_expressive_preview)
+        val expressivePreviewArt: View = itemView.findViewById(R.id.expressive_preview_art)
+        val expressivePreviewBar1: View = itemView.findViewById(R.id.expressive_preview_bar1)
+        val expressivePreviewBar2: View = itemView.findViewById(R.id.expressive_preview_bar2)
+        val expressivePreviewBtn1: View = itemView.findViewById(R.id.expressive_preview_btn1)
+        val expressivePreviewBtn2: View = itemView.findViewById(R.id.expressive_preview_btn2)
+        val expressivePreviewBtn3: View = itemView.findViewById(R.id.expressive_preview_btn3)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MediaStyleViewHolder {
@@ -65,6 +81,10 @@ class MediaStyleAdapter(
         holder.compactContainer.visibility = View.GONE
         holder.expandedContainer.visibility = View.GONE
         holder.artworkContainer.visibility = View.GONE
+        holder.floatingPillContainer.visibility = View.GONE
+        holder.shapedExpressiveContainer.visibility = View.GONE
+
+        val density = context.resources.displayMetrics.density
 
         when (style) {
             MediaStyle.MINIMAL_TICKER -> {
@@ -84,6 +104,47 @@ class MediaStyleAdapter(
                 holder.expandedContainer.visibility = View.VISIBLE
                 holder.expandedTitle.setTextColor(textColor)
                 holder.expandedArtist.setTextColor(textColor)
+            }
+            MediaStyle.FLOATING_PILL -> {
+                holder.floatingPillContainer.visibility = View.VISIBLE
+                holder.floatingPillContainer.background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                    cornerRadius = 14f * density
+                    setColor(palette.surfaceContainerHighest)
+                }
+                holder.pillPreviewArt.background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(palette.secondaryContainer)
+                }
+                holder.pillPreviewLine.setBackgroundColor(palette.onSurface)
+                holder.pillPreviewBtn.background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                    cornerRadius = 8f * density
+                    setColor(palette.primaryContainer)
+                }
+            }
+            MediaStyle.SHAPED_EXPRESSIVE -> {
+                holder.shapedExpressiveContainer.visibility = View.VISIBLE
+                holder.expressivePreviewArt.background = ExpressiveShapeDrawable(
+                    shape = ExpressiveShape.SCALLOP,
+                    fillColor = palette.secondaryContainer
+                )
+                holder.expressivePreviewBar1.setBackgroundColor(textColor)
+                holder.expressivePreviewBar2.setBackgroundColor(textColor)
+                val outer = 6f * density
+                val inner = 2f * density
+                holder.expressivePreviewBtn1.background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadii = ExpressiveShapePaths.buildConnectedPillRadii(true, outer, inner)
+                    setColor(palette.secondaryContainer)
+                }
+                holder.expressivePreviewBtn2.background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 4f * density
+                    setColor(palette.primaryContainer)
+                }
+                holder.expressivePreviewBtn3.background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadii = ExpressiveShapePaths.buildConnectedPillRadii(false, outer, inner)
+                    setColor(palette.secondaryContainer)
+                }
             }
         }
 

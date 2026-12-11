@@ -48,6 +48,8 @@ enum class WidgetFeature {
     MEDIA_ICON,
     MEDIA_STYLE,
     LYRICS_STYLE,
+    WEATHER_STYLE,
+    SMART_CHIP_STYLE,
     BACKGROUND_COLOR,
     CHIP_STACK_OVERFLOW
 }

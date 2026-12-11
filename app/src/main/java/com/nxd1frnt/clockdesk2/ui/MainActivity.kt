@@ -38,6 +38,7 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.ViewStub
 import android.animation.TimeInterpolator
+import android.view.ViewGroup
 import android.view.WindowManager
 import com.nxd1frnt.clockdesk2.utils.MotionUtils
 import android.widget.Button
@@ -131,7 +132,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     private lateinit var dateText: TextView
     private lateinit var weatherText: TextView
     private lateinit var weatherIcon: ImageView
-    private lateinit var weatherLayout: LinearLayout
+    private lateinit var weatherLayout: ViewGroup
     private lateinit var lastfmLayout: FrameLayout
     private lateinit var lyricsLayout: FrameLayout
     private lateinit var lastfmIcon: ImageView
@@ -829,6 +830,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             lyricsView = lyricsLayout
         )
         setupMediaWidgetCallbacks()
+        desktopWidgetManager.getController<com.nxd1frnt.clockdesk2.widgets.impl.SmartChipsDesktopWidget>()?.smartChipManager = smartChipManager
 
         val activeViews = desktopWidgetManager.getViews()
         val movableViews = activeViews.filter { it !== smartChipScrollView && it !== chipContainer }
@@ -852,7 +854,9 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 lyricsView = lyricsLayout
             )
             fontManager.loadFont()
+            desktopWidgetManager.getController<com.nxd1frnt.clockdesk2.widgets.impl.SmartChipsDesktopWidget>()?.smartChipManager = smartChipManager
             setupMediaWidgetCallbacks()
+        desktopWidgetManager.getController<com.nxd1frnt.clockdesk2.widgets.impl.SmartChipsDesktopWidget>()?.smartChipManager = smartChipManager
             val liveMusicState = currentMusicState
             desktopWidgetManager.getController<MediaDesktopWidget>()?.apply {
                 updateMediaStyle(fontManager.getMediaStyle())
@@ -863,6 +867,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 updateLyricsStyle(fontManager.getLyricsStyle())
                 handleMusicStateUpdate(liveMusicState, animate = false)
             }
+            desktopWidgetManager.getController<com.nxd1frnt.clockdesk2.widgets.impl.WeatherDesktopWidget>()?.updateWeatherStyle(fontManager.getWeatherStyle())
             clockManager.refreshForDeskSwitch(reschedule = isResumed)
             val currentActiveViews = desktopWidgetManager.getViews()
             widgetMover.setViews(currentActiveViews.filter { it !== smartChipScrollView && it !== chipContainer })
@@ -891,6 +896,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         fontManager.loadFont()
         desktopWidgetManager.getController<MediaDesktopWidget>()?.updateMediaStyle(fontManager.getMediaStyle())
         desktopWidgetManager.getController<LyricsDesktopWidget>()?.updateLyricsStyle(fontManager.getLyricsStyle())
+        desktopWidgetManager.getController<com.nxd1frnt.clockdesk2.widgets.impl.WeatherDesktopWidget>()?.updateWeatherStyle(fontManager.getWeatherStyle())
         setupPreferencesListener(deskAppearancePreferences)
         com.nxd1frnt.clockdesk2.background.provider.BackgroundProviderManager.getInstance(this).addListener(backgroundProviderListener)
     }
@@ -2093,6 +2099,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             }
         }
         setupMediaWidgetCallbacks()
+        desktopWidgetManager.getController<com.nxd1frnt.clockdesk2.widgets.impl.SmartChipsDesktopWidget>()?.smartChipManager = smartChipManager
     }
 
     private fun setupMediaWidgetCallbacks() {

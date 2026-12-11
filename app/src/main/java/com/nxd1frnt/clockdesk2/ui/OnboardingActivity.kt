@@ -387,8 +387,8 @@ class OnboardingActivity : AppCompatActivity() {
             ClockStyle.TWO_LINE -> R.id.chip_style_two_line
             ClockStyle.NUMBER_OVERLAP, ClockStyle.NUMBER_OVERLAP_SINGLE -> R.id.chip_style_overlap
             ClockStyle.INFLATE, ClockStyle.INFLATE_SINGLE -> R.id.chip_style_inflate
-            ClockStyle.ANALOG, ClockStyle.ANALOG_MINIMAL -> R.id.chip_style_analog
-            ClockStyle.STANDARD -> R.id.chip_style_standard
+            ClockStyle.ANALOG, ClockStyle.ANALOG_MINIMAL, ClockStyle.ANALOG_EXPRESSIVE -> R.id.chip_style_analog
+            ClockStyle.STANDARD, ClockStyle.SPLIT_CONTAINER, ClockStyle.OPTICAL_CONTRAST -> R.id.chip_style_standard
         }
         styleChips.check(styleChipId)
 

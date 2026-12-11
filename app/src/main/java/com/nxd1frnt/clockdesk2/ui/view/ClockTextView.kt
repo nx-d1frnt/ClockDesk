@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
@@ -21,7 +22,9 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.utils.ClockDigitAnimation
+import com.nxd1frnt.clockdesk2.utils.ExpressiveShapePaths
 import com.nxd1frnt.clockdesk2.utils.MotionUtils
+import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 import java.util.Calendar
 import java.util.Date
 
@@ -67,7 +70,8 @@ class ClockTextView @JvmOverloads constructor(
         if (old == next) return
         stopDigitAnimation()
         val systemAnimations = MotionUtils.areAnimatorsEnabled()
-        if (!digitAnimationsEnabled || isAnalogMode || isNumberOverlapMode || isInflateMode || !isShown ||
+        if (!digitAnimationsEnabled || isAnalogMode || isNumberOverlapMode || isInflateMode ||
+            isSplitContainerMode || isOpticalContrastMode || !isShown ||
             powerManager?.isPowerSaveMode == true || !systemAnimations || old == null ||
             old.length != next.length || old.indices.any { old[it] != next[it] &&
                 (!old[it].isDigit() || !next[it].isDigit()) }) return
@@ -223,6 +227,43 @@ class ClockTextView @JvmOverloads constructor(
             }
         }
 
+    var isExpressiveAnalogMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+                invalidate()
+            }
+        }
+
+    var isSplitContainerMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+                invalidate()
+            }
+        }
+
+    var isOpticalContrastMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+                invalidate()
+            }
+        }
+
+    var expressivePaletteOverride: com.nxd1frnt.clockdesk2.utils.UiMonetPalette? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                if (isExpressiveAnalogMode || isSplitContainerMode || isOpticalContrastMode) {
+                    invalidate()
+                }
+            }
+        }
+
     var customFontVariationSettings: String? = null
         set(value) {
             if (field != value) {
@@ -281,9 +322,19 @@ class ClockTextView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
 
+    private val secondHandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+
+    private val expressivePath = Path()
+    private val splitLeftRect = RectF()
+    private val splitRightRect = RectF()
+    private val opticalPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
     fun setTime(date: Date) {
         calendar.time = date
-        if (isAnalogMode || isNumberOverlapMode || isInflateMode) {
+        if (isAnalogMode || isNumberOverlapMode || isInflateMode || isSplitContainerMode || isOpticalContrastMode) {
             invalidate()
         }
     }
@@ -347,6 +398,29 @@ class ClockTextView @JvmOverloads constructor(
             val w = resolveSpecDimension(desiredW, widthMeasureSpec).coerceAtLeast(40)
             val h = resolveSpecDimension(desiredH, heightMeasureSpec).coerceAtLeast(40)
             setMeasuredDimension(w, h)
+        } else if (isSplitContainerMode) {
+            val desiredW = (textSize * 2.7f + compoundPaddingLeft + compoundPaddingRight).toInt().coerceAtLeast(64)
+            val desiredH = (textSize * 1.25f + compoundPaddingTop + compoundPaddingBottom).toInt().coerceAtLeast(36)
+            val w = resolveSpecDimension(desiredW, widthMeasureSpec).coerceAtLeast(48)
+            val h = resolveSpecDimension(desiredH, heightMeasureSpec).coerceAtLeast(32)
+            setMeasuredDimension(w, h)
+        } else if (isOpticalContrastMode) {
+            val (hStr, mStr) = extractHourMinuteStrings()
+            val tf = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD
+            opticalPaint.typeface = tf
+            opticalPaint.textSize = textSize
+            opticalPaint.isFakeBoldText = true
+            applyOpticalVariation(opticalPaint, "'wght' 900, 'wdth' 115")
+            val hw = opticalPaint.measureText(hStr)
+            val cw = opticalPaint.measureText(":")
+            opticalPaint.isFakeBoldText = false
+            applyOpticalVariation(opticalPaint, "'wght' 300, 'wdth' 85")
+            val mw = opticalPaint.measureText(mStr)
+            val desiredW = (hw + cw + mw + compoundPaddingLeft + compoundPaddingRight + textSize * 0.16f).toInt().coerceAtLeast(48)
+            val desiredH = (textSize * 1.15f + compoundPaddingTop + compoundPaddingBottom).toInt().coerceAtLeast(32)
+            val w = resolveSpecDimension(desiredW, widthMeasureSpec).coerceAtLeast(40)
+            val h = resolveSpecDimension(desiredH, heightMeasureSpec).coerceAtLeast(32)
+            setMeasuredDimension(w, h)
         } else if (isTwoLineMode) {
             val rawText = text?.toString() ?: ""
             val parts = rawText.split('\n')
@@ -376,7 +450,7 @@ class ClockTextView @JvmOverloads constructor(
     }
 
     override fun onSetAlpha(alpha: Int): Boolean {
-        if (isAnalogMode || isNumberOverlapMode || isInflateMode) return false
+        if (isAnalogMode || isNumberOverlapMode || isInflateMode || isSplitContainerMode || isOpticalContrastMode) return false
         return super.onSetAlpha(alpha)
     }
 
@@ -389,8 +463,20 @@ class ClockTextView @JvmOverloads constructor(
             drawInflate(canvas)
             return
         }
+        if (isSplitContainerMode) {
+            drawSplitContainer(canvas)
+            return
+        }
+        if (isOpticalContrastMode) {
+            drawOpticalContrast(canvas)
+            return
+        }
         if (!isAnalogMode) {
             if (!drawAnimatedDigits(canvas)) super.onDraw(canvas)
+            return
+        }
+        if (isExpressiveAnalogMode) {
+            drawExpressiveAnalog(canvas)
             return
         }
 
@@ -458,6 +544,198 @@ class ClockTextView @JvmOverloads constructor(
         centerDotPaint.color = color
         centerDotPaint.alpha = Color.alpha(color)
         canvas.drawCircle(cx, cy, radius * 0.05f, centerDotPaint)
+    }
+
+    private fun extractHourMinuteStrings(): Pair<String, String> {
+        val raw = text?.toString().orEmpty().trim()
+        val colonIdx = raw.indexOf(':')
+        if (colonIdx > 0 && colonIdx < raw.length - 1) {
+            val h = raw.substring(0, colonIdx).filter { it.isDigit() }.ifEmpty { "09" }
+            val m = raw.substring(colonIdx + 1).takeWhile { it.isDigit() }.ifEmpty { "30" }
+            return h to m
+        }
+        val digits = raw.filter { it.isDigit() }
+        if (digits.length >= 4) {
+            return digits.substring(0, 2) to digits.substring(2, 4)
+        }
+        val locale = java.util.Locale.getDefault()
+        val h = String.format(locale, "%02d", calendar.get(Calendar.HOUR_OF_DAY))
+        val m = String.format(locale, "%02d", calendar.get(Calendar.MINUTE))
+        return h to m
+    }
+
+    private fun applyOpticalVariation(targetPaint: Paint, settings: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                targetPaint.fontVariationSettings = settings
+            } catch (_: Throwable) {}
+        }
+    }
+
+    private fun drawExpressiveAnalog(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+        val radius = minOf(cx, cy) * 0.94f
+        val palette = expressivePaletteOverride ?: UiMonetThemeManager.getPalette(context)
+        val viewAlpha = (Color.alpha(currentTextColor) / 255f * alpha).coerceIn(0f, 1f)
+
+        // 1. 12-lobe scalloped M3 Expressive dial backdrop
+        ExpressiveShapePaths.buildScallopPath(expressivePath, cx, cy, radius * 0.95f, lobes = 12, depthFraction = 0.08f)
+        backdropPaint.color = ColorUtils.setAlphaComponent(palette.surfaceContainerHigh, (viewAlpha * 235).toInt().coerceIn(0, 255))
+        canvas.drawPath(expressivePath, backdropPaint)
+
+        // 2. Bold cardinal numerals (12, 3, 6, 9)
+        numberPaint.color = ColorUtils.setAlphaComponent(palette.onSurface, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        numberPaint.typeface = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD
+        numberPaint.textSize = radius * 0.36f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                val varSettings = resolveFontVariationSettings()
+                if (!varSettings.isNullOrEmpty()) numberPaint.fontVariationSettings = varSettings
+            } catch (_: Throwable) {}
+        }
+        val fm = numberPaint.fontMetrics
+        val textOffset = (fm.descent + fm.ascent) / 2f
+        val numRadius = radius * 0.60f
+        canvas.drawText("12", cx, cy - numRadius - textOffset, numberPaint)
+        canvas.drawText("3", cx + numRadius, cy - textOffset, numberPaint)
+        canvas.drawText("6", cx, cy + numRadius - textOffset, numberPaint)
+        canvas.drawText("9", cx - numRadius, cy - textOffset, numberPaint)
+
+        val hours = calendar.get(Calendar.HOUR)
+        val minutes = calendar.get(Calendar.MINUTE)
+        val seconds = calendar.get(Calendar.SECOND)
+        val hourAngle = (hours % 12 + minutes / 60f) * 30f
+        val minuteAngle = (minutes + seconds / 60f) * 6f
+        val secondAngle = seconds * 6f
+
+        // 3. Chunky primary hour hand
+        hourHandPaint.color = ColorUtils.setAlphaComponent(palette.primary, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        hourHandPaint.strokeWidth = radius * 0.14f
+        drawHand(canvas, cx, cy, hourAngle, radius * 0.42f, hourHandPaint)
+
+        // 4. Sleek onSurface minute hand
+        minuteHandPaint.color = ColorUtils.setAlphaComponent(palette.onSurface, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        minuteHandPaint.strokeWidth = radius * 0.075f
+        drawHand(canvas, cx, cy, minuteAngle, radius * 0.70f, minuteHandPaint)
+
+        // 5. Expressive tertiary second hand + center pin
+        secondHandPaint.color = ColorUtils.setAlphaComponent(palette.tertiary, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        secondHandPaint.strokeWidth = (radius * 0.03f).coerceAtLeast(2f)
+        drawHand(canvas, cx, cy, secondAngle, radius * 0.76f, secondHandPaint)
+
+        centerDotPaint.color = secondHandPaint.color
+        canvas.drawCircle(cx, cy, radius * 0.065f, centerDotPaint)
+    }
+
+    private fun drawSplitContainer(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        val (hStr, mStr) = extractHourMinuteStrings()
+        val palette = expressivePaletteOverride ?: UiMonetThemeManager.getPalette(context)
+        val viewAlpha = (Color.alpha(currentTextColor) / 255f * alpha).coerceIn(0f, 1f)
+        val pad = 4f
+        val gap = (w * 0.035f).coerceAtLeast(4f)
+        val boxW = ((w - pad * 2f - gap) * 0.5f).coerceAtLeast(16f)
+        val boxH = (h - pad * 2f).coerceAtLeast(16f)
+
+        splitLeftRect.set(pad, pad, pad + boxW, pad + boxH)
+        splitRightRect.set(pad + boxW + gap, pad, w - pad, pad + boxH)
+
+        // Left: Pill container (primaryContainer)
+        backdropPaint.color = ColorUtils.setAlphaComponent(palette.primaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        canvas.drawRoundRect(splitLeftRect, boxH * 0.5f, boxH * 0.5f, backdropPaint)
+
+        // Right: Squircle container (tertiaryContainer)
+        backdropPaint.color = ColorUtils.setAlphaComponent(palette.tertiaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        val squircleR = boxH * 0.28f
+        canvas.drawRoundRect(splitRightRect, squircleR, squircleR, backdropPaint)
+
+        val tf = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD
+        numberPaint.typeface = tf
+        numberPaint.textAlign = Paint.Align.CENTER
+        numberPaint.isFakeBoldText = true
+        numberPaint.textSize = (boxH * 0.58f).coerceAtMost(boxW * 0.54f)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                val varSettings = resolveFontVariationSettings()
+                if (!varSettings.isNullOrEmpty()) numberPaint.fontVariationSettings = varSettings
+            } catch (_: Throwable) {}
+        }
+        val fm = numberPaint.fontMetrics
+        val textY = splitLeftRect.centerY() - (fm.descent + fm.ascent) * 0.5f
+
+        numberPaint.color = ColorUtils.setAlphaComponent(palette.onPrimaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        canvas.drawText(hStr, splitLeftRect.centerX(), textY, numberPaint)
+
+        numberPaint.color = ColorUtils.setAlphaComponent(palette.onTertiaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        canvas.drawText(mStr, splitRightRect.centerX(), textY, numberPaint)
+    }
+
+    private fun drawOpticalContrast(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        val (hStr, mStr) = extractHourMinuteStrings()
+        val palette = expressivePaletteOverride ?: UiMonetThemeManager.getPalette(context)
+        val viewAlpha = (Color.alpha(currentTextColor) / 255f * alpha).coerceIn(0f, 1f)
+        val tf = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD
+
+        opticalPaint.typeface = tf
+        opticalPaint.textAlign = Paint.Align.LEFT
+
+        // Fit horizontally if constrained
+        opticalPaint.textSize = textSize
+        opticalPaint.isFakeBoldText = true
+        applyOpticalVariation(opticalPaint, "'wght' 900, 'wdth' 115")
+        val hw0 = opticalPaint.measureText(hStr)
+        val cw0 = opticalPaint.measureText(":")
+        opticalPaint.isFakeBoldText = false
+        applyOpticalVariation(opticalPaint, "'wght' 300, 'wdth' 85")
+        val mw0 = opticalPaint.measureText(mStr)
+        val rawTotal = hw0 + cw0 + mw0
+        val availW = (w - compoundPaddingLeft - compoundPaddingRight).coerceAtLeast(16f)
+        val drawSize = if (rawTotal > availW && rawTotal > 0f) textSize * (availW / rawTotal) else textSize
+
+        opticalPaint.textSize = drawSize
+        opticalPaint.isFakeBoldText = true
+        applyOpticalVariation(opticalPaint, "'wght' 900, 'wdth' 115")
+        val hw = opticalPaint.measureText(hStr)
+        val cw = opticalPaint.measureText(":")
+
+        opticalPaint.isFakeBoldText = false
+        applyOpticalVariation(opticalPaint, "'wght' 300, 'wdth' 85")
+        val mw = opticalPaint.measureText(mStr)
+        val totalW = hw + cw + mw
+        val startX = (w - totalW) * 0.5f
+
+        val fm = opticalPaint.fontMetrics
+        val baseY = h * 0.5f - (fm.descent + fm.ascent) * 0.5f
+
+        // Heavy hours
+        opticalPaint.isFakeBoldText = true
+        applyOpticalVariation(opticalPaint, "'wght' 900, 'wdth' 115")
+        opticalPaint.color = currentTextColor
+        opticalPaint.alpha = (viewAlpha * 255).toInt().coerceIn(0, 255)
+        canvas.drawText(hStr, startX, baseY, opticalPaint)
+
+        // Accent colon
+        opticalPaint.isFakeBoldText = false
+        opticalPaint.color = ColorUtils.setAlphaComponent(palette.primary, (viewAlpha * 235).toInt().coerceIn(0, 255))
+        canvas.drawText(":", startX + hw, baseY, opticalPaint)
+
+        // Light narrow minutes
+        applyOpticalVariation(opticalPaint, "'wght' 300, 'wdth' 85")
+        opticalPaint.color = currentTextColor
+        opticalPaint.alpha = (viewAlpha * 215).toInt().coerceIn(0, 255)
+        canvas.drawText(mStr, startX + hw + cw, baseY, opticalPaint)
     }
 
     private fun drawHand(canvas: Canvas, cx: Float, cy: Float, angleDegrees: Float, length: Float, paint: Paint) {
@@ -765,7 +1043,7 @@ class ClockTextView @JvmOverloads constructor(
         if (width <= 0 || height <= 0 || !isShown || isSamplingContour) return null
         if (digitAnimator?.isRunning == true && cachedContour != null) return cachedContour
 
-        val key = "${text}|$width|$height|$textSize|$isAnalogMode|$isNumberOverlapMode|$isInflateMode|${typeface?.hashCode()}|$showBackdrop"
+        val key = "${text}|$width|$height|$textSize|$isAnalogMode|$isExpressiveAnalogMode|$isNumberOverlapMode|$isInflateMode|$isSplitContainerMode|$isOpticalContrastMode|${typeface?.hashCode()}|$showBackdrop"
         if (key == cachedContourKey && cachedContour != null) return cachedContour
 
         val bw = (width * 0.25f).toInt().coerceIn(32, 140)

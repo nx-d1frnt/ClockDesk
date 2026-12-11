@@ -13,7 +13,10 @@ enum class ClockStyle(
     val hasBackdrop: Boolean = true,
     val isNumberOverlap: Boolean = false,
     val isInflate: Boolean = false,
-    val isSingleLineGrid: Boolean = false
+    val isSingleLineGrid: Boolean = false,
+    val isExpressiveAnalog: Boolean = false,
+    val isSplitContainer: Boolean = false,
+    val isOpticalContrast: Boolean = false
 ) {
     STANDARD("STANDARD", R.string.clock_style_standard, "09:30", null, isTwoLine = false),
     TWO_LINE("TWO_LINE", R.string.clock_style_two_line, "09", "30", isTwoLine = true),
@@ -22,7 +25,10 @@ enum class ClockStyle(
     INFLATE("INFLATE", R.string.clock_style_inflate, "09", "30", isInflate = true),
     INFLATE_SINGLE("INFLATE_SINGLE", R.string.clock_style_inflate_single, "09", "30", isInflate = true, isSingleLineGrid = true),
     ANALOG("ANALOG", R.string.clock_style_analog, "12", "6", isTwoLine = false, isAnalog = true, hasBackdrop = true),
-    ANALOG_MINIMAL("ANALOG_MINIMAL", R.string.clock_style_analog_minimal, "12", "6", isTwoLine = false, isAnalog = true, hasBackdrop = false);
+    ANALOG_MINIMAL("ANALOG_MINIMAL", R.string.clock_style_analog_minimal, "12", "6", isTwoLine = false, isAnalog = true, hasBackdrop = false),
+    ANALOG_EXPRESSIVE("ANALOG_EXPRESSIVE", R.string.clock_style_analog_expressive, "12", "6", isTwoLine = false, isAnalog = true, hasBackdrop = true, isExpressiveAnalog = true),
+    SPLIT_CONTAINER("SPLIT_CONTAINER", R.string.clock_style_split_container, "09", "30", isSplitContainer = true),
+    OPTICAL_CONTRAST("OPTICAL_CONTRAST", R.string.clock_style_optical_contrast, "09", "30", isOpticalContrast = true);
 
     companion object {
         fun fromId(id: String?): ClockStyle {

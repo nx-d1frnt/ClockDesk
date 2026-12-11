@@ -270,5 +270,6 @@
     </com.google.android.material.card.MaterialCardView>
 
     <include layout="@layout/widget_media_artwork" />
+    <include layout="@layout/widget_media_expressive" />
 
 </FrameLayout>
