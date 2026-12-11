@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
@@ -22,6 +23,7 @@ class LyricsStyleAdapter(
 
     class LyricsStyleViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         val cardContainer: FrameLayout = itemView.findViewById(R.id.lyrics_style_card_container)
+        val selectedBadge: ImageView = itemView.findViewById(R.id.style_selected_badge)
         val titleText: TextView = itemView.findViewById(R.id.lyrics_style_title)
         val singlePreview: LinearLayout = itemView.findViewById(R.id.lyrics_preview_single)
         val singleText: TextView = itemView.findViewById(R.id.lyrics_preview_single_text)
@@ -44,24 +46,20 @@ class LyricsStyleAdapter(
         val style = styles[position]
         val context = holder.itemView.context
         val label = context.getString(style.titleRes)
-        holder.titleText.text = label
-        holder.itemView.contentDescription = label
-
         val isSelected = position == selectedPosition
-        holder.itemView.isSelected = isSelected
-
         val palette = UiMonetThemeManager.getPalette(context)
-        if (isSelected) {
-            holder.cardContainer.setBackgroundResource(R.drawable.bg_clock_style_selected)
-            (holder.cardContainer.background?.mutate() as? GradientDrawable)?.setColor(palette.primary)
-            holder.titleText.setTextColor(palette.onSurface)
-        } else {
-            holder.cardContainer.setBackgroundResource(R.drawable.bg_clock_style_unselected)
-            (holder.cardContainer.background?.mutate() as? GradientDrawable)?.setColor(palette.surfaceContainer)
-            holder.titleText.setTextColor(palette.onSurfaceVariant)
-        }
 
-        val fgColor = if (isSelected) palette.onPrimary else palette.onSurface
+        StyleTileSelectionHelper.apply(
+            itemView = holder.itemView,
+            cardContainer = holder.cardContainer,
+            checkBadge = holder.selectedBadge,
+            titleText = holder.titleText,
+            label = label,
+            isSelected = isSelected,
+            palette = palette
+        )
+
+        val fgColor = palette.onSurface
         holder.singlePreview.visibility = View.GONE
         holder.focusPreview.visibility = View.GONE
         holder.cardPreview.visibility = View.GONE

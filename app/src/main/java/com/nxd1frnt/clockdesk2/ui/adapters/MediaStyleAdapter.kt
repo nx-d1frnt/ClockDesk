@@ -24,6 +24,8 @@ class MediaStyleAdapter(
 
     class MediaStyleViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         val cardContainer: FrameLayout = itemView.findViewById(R.id.media_card_container)
+        val selectedBadge: ImageView = itemView.findViewById(R.id.style_selected_badge)
+        val titleText: TextView = itemView.findViewById(R.id.media_style_title)
         val minimalContainer: LinearLayout = itemView.findViewById(R.id.minimal_ticker_preview)
         val minimalText: TextView = itemView.findViewById(R.id.minimal_preview_text)
         val minimalIcon: ImageView = itemView.findViewById(R.id.minimal_preview_icon)
@@ -59,23 +61,21 @@ class MediaStyleAdapter(
     override fun onBindViewHolder(holder: MediaStyleViewHolder, position: Int) {
         val style = styles[position]
         val context = holder.itemView.context
-        holder.itemView.contentDescription = context.getString(style.titleRes)
+        val label = context.getString(style.titleRes)
         val isSelected = position == selectedPosition
         val palette = UiMonetThemeManager.getPalette(context)
 
-        if (isSelected) {
-            holder.cardContainer.setBackgroundResource(R.drawable.bg_clock_style_selected)
-            (holder.cardContainer.background?.mutate() as? android.graphics.drawable.GradientDrawable)?.setColor(palette.primary)
-        } else {
-            holder.cardContainer.setBackgroundResource(R.drawable.bg_clock_style_unselected)
-            (holder.cardContainer.background?.mutate() as? android.graphics.drawable.GradientDrawable)?.setColor(palette.surfaceContainer)
-        }
+        StyleTileSelectionHelper.apply(
+            itemView = holder.itemView,
+            cardContainer = holder.cardContainer,
+            checkBadge = holder.selectedBadge,
+            titleText = holder.titleText,
+            label = label,
+            isSelected = isSelected,
+            palette = palette
+        )
 
-        val textColor = if (isSelected) {
-            palette.onPrimary
-        } else {
-            palette.onSurface
-        }
+        val textColor = palette.onSurface
 
         holder.minimalContainer.visibility = View.GONE
         holder.compactContainer.visibility = View.GONE

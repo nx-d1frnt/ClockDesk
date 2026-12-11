@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
@@ -16,7 +17,7 @@ import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 import java.util.Calendar
 
 class ClockStyleAdapter(
-    private val styles: List<ClockStyle>,
+    private var styles: List<ClockStyle>,
     private val onStyleSelected: (ClockStyle) -> Unit
 ) : RecyclerView.Adapter<ClockStyleAdapter.ClockStyleViewHolder>() {
 
@@ -24,12 +25,13 @@ class ClockStyleAdapter(
 
     class ClockStyleViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         val cardContainer: FrameLayout = itemView.findViewById(R.id.clock_card_container)
+        val selectedBadge: ImageView = itemView.findViewById(R.id.style_selected_badge)
+        val titleText: TextView = itemView.findViewById(R.id.clock_style_title)
         val twoLineContainer: LinearLayout = itemView.findViewById(R.id.two_line_container)
         val previewTop: TextView = itemView.findViewById(R.id.preview_top)
         val previewBottom: TextView = itemView.findViewById(R.id.preview_bottom)
         val singleLinePreview: TextView = itemView.findViewById(R.id.single_line_preview)
         val analogPreview: ClockTextView = itemView.findViewById(R.id.analog_preview)
-        val selectionDivider: View = itemView.findViewById(R.id.selection_divider)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ClockStyleViewHolder {
@@ -42,22 +44,19 @@ class ClockStyleAdapter(
         val context = holder.itemView.context
         val isSelected = position == selectedPosition
         val palette = UiMonetThemeManager.getPalette(context)
+        val label = context.getString(style.titleRes)
 
-        // Selection background & divider
-        if (isSelected) {
-            holder.cardContainer.setBackgroundResource(R.drawable.bg_clock_style_selected)
-            (holder.cardContainer.background?.mutate() as? android.graphics.drawable.GradientDrawable)?.setColor(palette.primary)
-        } else {
-            holder.cardContainer.setBackgroundResource(R.drawable.bg_clock_style_unselected)
-            (holder.cardContainer.background?.mutate() as? android.graphics.drawable.GradientDrawable)?.setColor(palette.surfaceContainer)
-        }
-        holder.selectionDivider.setBackgroundColor(palette.primary)
+        StyleTileSelectionHelper.apply(
+            itemView = holder.itemView,
+            cardContainer = holder.cardContainer,
+            checkBadge = holder.selectedBadge,
+            titleText = holder.titleText,
+            label = label,
+            isSelected = isSelected,
+            palette = palette
+        )
 
-        val textColor = if (isSelected) {
-            palette.onPrimary
-        } else {
-            palette.onSurface
-        }
+        val textColor = palette.onSurface
 
         if (style.isAnalog || style.isNumberOverlap || style.isInflate || style.isSplitContainer || style.isOpticalContrast) {
             holder.twoLineContainer.visibility = View.GONE
@@ -143,6 +142,12 @@ class ClockStyleAdapter(
     }
 
     override fun getItemCount(): Int = styles.size
+
+    fun updateStyles(newStyles: List<ClockStyle>, selectedStyle: ClockStyle) {
+        styles = newStyles
+        selectedPosition = styles.indexOf(selectedStyle)
+        notifyDataSetChanged()
+    }
 
     fun setSelectedStyle(style: ClockStyle) {
         val index = styles.indexOf(style)

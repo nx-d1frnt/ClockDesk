@@ -1232,4 +1232,11 @@
     <string name="desk_type_web_kiosk_desc">Pin any dashboard or webpage as a desk</string>
     <string name="desk_type_notifications_desc">Live notification feed from connected devices</string>
     <string name="desk_type_agenda_desc">Calendar view and upcoming daily events</string>
+
+    <!-- Widget customization UX -->
+    <string name="clock_category_digital">Digital</string>
+    <string name="clock_category_expressive">Expressive</string>
+    <string name="clock_category_analog">Analog</string>
+    <string name="font_locked_inflate_hint">Uses the built-in Inflate variable font</string>
+    <string name="color_seeds_palette_hint">Seeds the widget\'s tonal container palette</string>
 </resources>

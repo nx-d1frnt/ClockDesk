@@ -75,60 +75,18 @@
                 tools:visibility="visible" />
         </LinearLayout>
 
-        <HorizontalScrollView
-            android:id="@+id/section_nav_scroll"
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/section_nav_tabs"
+            style="@style/Widget.Material3.TabLayout.Secondary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingTop="10dp"
-            android:scrollbars="none"
-            android:clipToPadding="false">
-
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/section_nav_chip_group"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                app:singleSelection="true"
-                app:selectionRequired="true"
-                app:singleLine="true"
-                app:chipSpacingHorizontal="8dp">
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_nav_style"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/section_style"
-                    app:checkedIconVisible="false"
-                    app:ensureMinTouchTargetSize="true" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_nav_appearance"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/appearance"
-                    app:checkedIconVisible="false"
-                    app:ensureMinTouchTargetSize="true" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_nav_positioning"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/positioning"
-                    app:checkedIconVisible="false"
-                    app:ensureMinTouchTargetSize="true" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_nav_formats"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/formats"
-                    app:checkedIconVisible="false"
-                    app:ensureMinTouchTargetSize="true" />
-            </com.google.android.material.chip.ChipGroup>
-        </HorizontalScrollView>
+            android:layout_marginTop="8dp"
+            android:background="@android:color/transparent"
+            app:tabMode="scrollable"
+            app:tabGravity="start"
+            app:tabIndicatorFullWidth="false"
+            app:tabPaddingStart="12dp"
+            app:tabPaddingEnd="12dp" />
     </LinearLayout>
 
     <View
@@ -187,7 +145,62 @@
                             android:text="@string/clock_style"
                             android:textAppearance="?attr/textAppearanceTitleMedium"
                             android:paddingHorizontal="16dp"
-                            android:paddingBottom="12dp" />
+                            android:paddingBottom="10dp" />
+
+                        <com.google.android.material.button.MaterialButtonToggleGroup
+                            android:id="@+id/clock_style_category_group"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="16dp"
+                            android:layout_marginBottom="10dp"
+                            app:singleSelection="true"
+                            app:selectionRequired="true">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/clock_cat_digital"
+                                style="?attr/materialButtonOutlinedStyle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:minHeight="40dp"
+                                android:insetTop="2dp"
+                                android:insetBottom="2dp"
+                                android:paddingHorizontal="6dp"
+                                android:maxLines="1"
+                                android:ellipsize="end"
+                                android:text="@string/clock_category_digital"
+                                android:textAppearance="?attr/textAppearanceLabelMedium" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/clock_cat_expressive"
+                                style="?attr/materialButtonOutlinedStyle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:minHeight="40dp"
+                                android:insetTop="2dp"
+                                android:insetBottom="2dp"
+                                android:paddingHorizontal="6dp"
+                                android:maxLines="1"
+                                android:ellipsize="end"
+                                android:text="@string/clock_category_expressive"
+                                android:textAppearance="?attr/textAppearanceLabelMedium" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/clock_cat_analog"
+                                style="?attr/materialButtonOutlinedStyle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:minHeight="40dp"
+                                android:insetTop="2dp"
+                                android:insetBottom="2dp"
+                                android:paddingHorizontal="6dp"
+                                android:maxLines="1"
+                                android:ellipsize="end"
+                                android:text="@string/clock_category_analog"
+                                android:textAppearance="?attr/textAppearanceLabelMedium" />
+                        </com.google.android.material.button.MaterialButtonToggleGroup>
 
                         <androidx.recyclerview.widget.RecyclerView
                             android:id="@+id/clock_style_recycler_view"
@@ -763,7 +776,19 @@
                             android:text="@string/font"
                             android:textAppearance="?attr/textAppearanceTitleMedium"
                             android:paddingHorizontal="16dp"
-                            android:paddingBottom="12dp" />
+                            android:paddingBottom="8dp" />
+
+                        <TextView
+                            android:id="@+id/font_style_hint"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingHorizontal="16dp"
+                            android:paddingTop="2dp"
+                            android:text="@string/font_locked_inflate_hint"
+                            android:textAppearance="?attr/textAppearanceBodySmall"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:visibility="gone"
+                            tools:visibility="visible" />
 
                         <androidx.recyclerview.widget.RecyclerView
                             android:id="@+id/font_recycler_view"
@@ -832,7 +857,19 @@
                             android:text="@string/color"
                             android:textAppearance="?attr/textAppearanceTitleMedium"
                             android:paddingHorizontal="16dp"
-                            android:paddingBottom="12dp" />
+                            android:paddingBottom="8dp" />
+
+                        <TextView
+                            android:id="@+id/color_style_hint"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingHorizontal="16dp"
+                            android:paddingBottom="10dp"
+                            android:text="@string/color_seeds_palette_hint"
+                            android:textAppearance="?attr/textAppearanceBodySmall"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:visibility="gone"
+                            tools:visibility="visible" />
 
                         <com.google.android.material.button.MaterialButtonToggleGroup
                             android:id="@+id/color_mode_toggle_group"

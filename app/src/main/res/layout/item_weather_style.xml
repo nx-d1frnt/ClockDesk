@@ -149,6 +149,17 @@
                     android:textStyle="bold" />
             </FrameLayout>
         </LinearLayout>
+
+        <ImageView
+            android:id="@+id/style_selected_badge"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_gravity="top|end"
+            android:importantForAccessibility="no"
+            android:padding="3dp"
+            android:src="@drawable/ic_check"
+            android:visibility="gone"
+            tools:visibility="visible" />
     </FrameLayout>
 
     <TextView

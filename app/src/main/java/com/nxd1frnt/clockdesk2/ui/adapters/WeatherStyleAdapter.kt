@@ -26,6 +26,7 @@ class WeatherStyleAdapter(
 
     class WeatherStyleViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         val cardContainer: FrameLayout = itemView.findViewById(R.id.weather_style_card_container)
+        val selectedBadge: ImageView = itemView.findViewById(R.id.style_selected_badge)
         val titleText: TextView = itemView.findViewById(R.id.weather_style_title)
 
         val previewMinimal: LinearLayout = itemView.findViewById(R.id.weather_preview_minimal)
@@ -57,25 +58,21 @@ class WeatherStyleAdapter(
         val style = styles[position]
         val context = holder.itemView.context
         val label = context.getString(style.titleRes)
-        holder.titleText.text = label
-        holder.itemView.contentDescription = label
-
         val isSelected = position == selectedPosition
-        holder.itemView.isSelected = isSelected
         val palette = UiMonetThemeManager.getPalette(context)
         val density = context.resources.displayMetrics.density
 
-        if (isSelected) {
-            holder.cardContainer.setBackgroundResource(R.drawable.bg_clock_style_selected)
-            (holder.cardContainer.background?.mutate() as? GradientDrawable)?.setColor(palette.primary)
-            holder.titleText.setTextColor(palette.onSurface)
-        } else {
-            holder.cardContainer.setBackgroundResource(R.drawable.bg_clock_style_unselected)
-            (holder.cardContainer.background?.mutate() as? GradientDrawable)?.setColor(palette.surfaceContainer)
-            holder.titleText.setTextColor(palette.onSurfaceVariant)
-        }
+        StyleTileSelectionHelper.apply(
+            itemView = holder.itemView,
+            cardContainer = holder.cardContainer,
+            checkBadge = holder.selectedBadge,
+            titleText = holder.titleText,
+            label = label,
+            isSelected = isSelected,
+            palette = palette
+        )
 
-        val fgColor = if (isSelected) palette.onPrimary else palette.onSurface
+        val fgColor = palette.onSurface
 
         holder.previewMinimal.visibility = View.GONE
         holder.previewBadge.visibility = View.GONE

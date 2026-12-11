@@ -713,6 +713,13 @@ class DateTextView @JvmOverloads constructor(
         canvas.drawText(rightLabel, headerRect.centerX(), textY, dayTextPaint)
     }
 
+    val hasContainerSurface: Boolean
+        get() = dateStyle.isBadge || dateStyle.isChipPill || dateStyle.isShapedEmblem || dateStyle.isConnectedSplitPill
+
+    fun drawForWeatherContour(canvas: Canvas) {
+        onDraw(canvas)
+    }
+
     private fun applyFontVariation(targetPaint: Paint) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {

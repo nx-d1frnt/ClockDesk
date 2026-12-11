@@ -48,7 +48,7 @@ class ViewTopContourSampler {
     private val entries = HashMap<Int, Entry>()
     private var isSampling = false
 
-    fun sample(view: View, cacheKey: String): FloatArray? {
+    fun sample(view: View, cacheKey: String, includeChildBackgrounds: Boolean = false): FloatArray? {
         if (view.width <= 0 || view.height <= 0 || !view.isShown || isSampling) return null
         val entry = entries.getOrPut(view.id) { Entry() }
         if (entry.lastKey == cacheKey && entry.contour != null) {
@@ -71,7 +71,7 @@ class ViewTopContourSampler {
         try {
             val c = Canvas(bmp)
             c.scale(bw / view.width.toFloat(), bh / view.height.toFloat())
-            drawContentWithoutBackground(view, c)
+            drawContentWithoutBackground(view, c, isRoot = true, includeChildBackgrounds = includeChildBackgrounds)
         } finally {
             isSampling = false
         }
@@ -123,9 +123,20 @@ class ViewTopContourSampler {
         return smoothed
     }
 
-    private fun drawContentWithoutBackground(view: View, canvas: Canvas) {
+    private fun drawContentWithoutBackground(
+        view: View,
+        canvas: Canvas,
+        isRoot: Boolean,
+        includeChildBackgrounds: Boolean
+    ) {
         when {
+            view is DateTextView -> {
+                view.drawForWeatherContour(canvas)
+            }
             view is TextView && view.layout != null -> {
+                if (!isRoot && includeChildBackgrounds) {
+                    view.background?.draw(canvas)
+                }
                 view.paint.color = view.currentTextColor
                 canvas.save()
                 canvas.translate(view.totalPaddingLeft.toFloat(), view.totalPaddingTop.toFloat())
@@ -133,16 +144,24 @@ class ViewTopContourSampler {
                 canvas.restore()
             }
             view is ViewGroup -> {
+                if (!isRoot && includeChildBackgrounds) {
+                    view.background?.draw(canvas)
+                }
                 for (i in 0 until view.childCount) {
                     val child = view.getChildAt(i)
                     if (!child.isShown || child.width <= 0 || child.height <= 0) continue
                     canvas.save()
                     canvas.translate(child.left.toFloat(), child.top.toFloat())
-                    drawContentWithoutBackground(child, canvas)
+                    drawContentWithoutBackground(child, canvas, isRoot = false, includeChildBackgrounds = includeChildBackgrounds)
                     canvas.restore()
                 }
             }
-            else -> view.draw(canvas)
+            else -> {
+                if (!isRoot && includeChildBackgrounds) {
+                    view.background?.draw(canvas)
+                }
+                view.draw(canvas)
+            }
         }
     }
 
@@ -168,13 +187,24 @@ class WidgetWeatherSurfaceCollector {
     private val tmpRect = RectF()
     private val mappedContours = HashMap<Int, FloatArray>()
     private val contourSampler = ViewTopContourSampler()
-    private val cachedWeatherText = WeakHashMap<View, TextView>()
+    private val cachedWeatherViews = WeakHashMap<View, WeatherStyleViews>()
     private val cachedChipContainer = WeakHashMap<View, ViewGroup>()
+
+    private class WeatherStyleViews(
+        val minimalContainer: View?,
+        val minimalText: TextView?,
+        val badgeContainer: View?,
+        val badgeText: TextView?,
+        val heroContainer: View?,
+        val heroText: TextView?,
+        val splitContainer: View?,
+        val splitText: TextView?
+    )
 
     fun clear() {
         mappedContours.clear()
         contourSampler.clear()
-        cachedWeatherText.clear()
+        cachedWeatherViews.clear()
         cachedChipContainer.clear()
     }
 
@@ -258,7 +288,7 @@ class WidgetWeatherSurfaceCollector {
                             target = view,
                             cornerRadius = 0f,
                             supportsPrecipitation = true,
-                            isClockGlyph = !view.isAnalogMode,
+                            isClockGlyph = true,
                             effectiveAlpha = view.alpha,
                             overlayW = overlayW,
                             overlayH = overlayH,
@@ -287,8 +317,17 @@ class WidgetWeatherSurfaceCollector {
                 }
 
                 view is DateTextView || view.id == R.id.date_text -> {
+                    val dateView = view as? DateTextView
                     val tv = view as? TextView
-                    val cacheKey = "${tv?.text}|${view.width}|${view.height}|${tv?.textSize ?: 0f}"
+                    val styleId = dateView?.dateStyle?.id ?: "STANDARD"
+                    val isContainer = dateView?.hasContainerSurface == true
+                    val cacheKey = buildDateContourCacheKey(
+                        styleId = styleId,
+                        text = tv?.text,
+                        width = view.width,
+                        height = view.height,
+                        textSize = tv?.textSize ?: 0f
+                    )
                     val contour = contourSampler.sample(view, cacheKey)
                     val mapped = if (contour != null) mapContourToOverlay(view, contour) else null
                     addFullView(
@@ -302,15 +341,37 @@ class WidgetWeatherSurfaceCollector {
                         overlayW = overlayW,
                         overlayH = overlayH,
                         topContourY = mapped,
-                        snowScale = 0.42f
+                        snowScale = resolveDateSnowScale(isContainer)
                     )
                 }
 
                 view.id == R.id.weather_layout -> {
-                    val weatherTv = cachedWeatherText[view]
-                        ?: view.findViewById<TextView>(R.id.weather_text)?.also { cachedWeatherText[view] = it }
-                    val cacheKey = "${weatherTv?.text}|${view.width}|${view.height}|${weatherTv?.textSize ?: 0f}"
-                    val contour = contourSampler.sample(view, cacheKey)
+                    val wViews = cachedWeatherViews[view] ?: WeatherStyleViews(
+                        minimalContainer = view.findViewById(R.id.weather_minimal_container),
+                        minimalText = view.findViewById(R.id.weather_text),
+                        badgeContainer = view.findViewById(R.id.weather_shape_badge_container),
+                        badgeText = view.findViewById(R.id.weather_badge_temp),
+                        heroContainer = view.findViewById(R.id.weather_hero_container),
+                        heroText = view.findViewById(R.id.weather_hero_temp),
+                        splitContainer = view.findViewById(R.id.weather_split_pill_container),
+                        splitText = view.findViewById(R.id.weather_split_temp)
+                    ).also { cachedWeatherViews[view] = it }
+
+                    val (activeContainer, activeTv, isMinimal) = when {
+                        wViews.badgeContainer?.isShown == true -> Triple(wViews.badgeContainer, wViews.badgeText, false)
+                        wViews.heroContainer?.isShown == true -> Triple(wViews.heroContainer, wViews.heroText, false)
+                        wViews.splitContainer?.isShown == true -> Triple(wViews.splitContainer, wViews.splitText, false)
+                        else -> Triple(wViews.minimalContainer, wViews.minimalText, true)
+                    }
+                    val containerId = activeContainer?.id ?: view.id
+                    val cacheKey = buildWeatherContourCacheKey(
+                        containerId = containerId,
+                        text = activeTv?.text,
+                        width = view.width,
+                        height = view.height,
+                        textSize = activeTv?.textSize ?: 0f
+                    )
+                    val contour = contourSampler.sample(view, cacheKey, includeChildBackgrounds = !isMinimal)
                     val mapped = if (contour != null) mapContourToOverlay(view, contour) else null
                     addFullView(
                         out = out,
@@ -323,7 +384,7 @@ class WidgetWeatherSurfaceCollector {
                         overlayW = overlayW,
                         overlayH = overlayH,
                         topContourY = mapped,
-                        snowScale = 0.42f
+                        snowScale = resolveWeatherSnowScale(isMinimal)
                     )
                 }
 
@@ -334,7 +395,7 @@ class WidgetWeatherSurfaceCollector {
                             out = out,
                             id = "lyrics_card_${card.id}",
                             target = card,
-                            cornerRadius = card.radius,
+                            cornerRadius = effectiveCardCornerRadius(card, tmpRect),
                             supportsPrecipitation = true,
                             isClockGlyph = false,
                             effectiveAlpha = view.alpha * card.alpha,
@@ -366,7 +427,7 @@ class WidgetWeatherSurfaceCollector {
                             out = out,
                             id = "media_card_${card.id}",
                             target = card,
-                            cornerRadius = card.radius,
+                            cornerRadius = effectiveCardCornerRadius(card, tmpRect),
                             supportsPrecipitation = true,
                             isClockGlyph = false,
                             effectiveAlpha = view.alpha * card.alpha,
@@ -412,7 +473,7 @@ class WidgetWeatherSurfaceCollector {
                             if (!child.isShown || child.alpha <= 0.02f || child.alpha < targetAlpha * 0.85f || child.width <= 0 || child.height <= 0) {
                                 continue
                             }
-                            val radius = (child as? MaterialCardView)?.radius
+                            val radius = (child as? MaterialCardView)?.let { effectiveCardCornerRadius(it, tmpRect) }
                                 ?: (child.height * 0.35f).coerceAtMost(24f * density)
                             addFullView(
                                 out = out,
@@ -457,7 +518,7 @@ class WidgetWeatherSurfaceCollector {
                             out = out,
                             id = "card_${view.id}_${card.id}",
                             target = card,
-                            cornerRadius = card.radius,
+                            cornerRadius = effectiveCardCornerRadius(card, tmpRect),
                             supportsPrecipitation = true,
                             isClockGlyph = false,
                             effectiveAlpha = view.alpha * card.alpha,
@@ -596,4 +657,36 @@ class WidgetWeatherSurfaceCollector {
             )
         )
     }
+}
+
+internal fun buildDateContourCacheKey(
+    styleId: String,
+    text: CharSequence?,
+    width: Int,
+    height: Int,
+    textSize: Float
+): String = "$styleId|$text|$width|$height|$textSize"
+
+internal fun resolveDateSnowScale(hasContainerSurface: Boolean): Float =
+    if (hasContainerSurface) 0.78f else 0.42f
+
+internal fun buildWeatherContourCacheKey(
+    containerId: Int,
+    text: CharSequence?,
+    width: Int,
+    height: Int,
+    textSize: Float
+): String = "$containerId|$text|$width|$height|$textSize"
+
+internal fun resolveWeatherSnowScale(isMinimal: Boolean): Float =
+    if (isMinimal) 0.42f else 0.78f
+
+internal fun effectiveCardCornerRadius(card: MaterialCardView, scratchRect: RectF = RectF()): Float {
+    val w = card.width.toFloat()
+    val h = card.height.toFloat()
+    if (w <= 0f || h <= 0f) return card.radius.coerceAtLeast(0f)
+    scratchRect.set(0f, 0f, w, h)
+    val modelRadius = card.shapeAppearanceModel.topLeftCornerSize.getCornerSize(scratchRect)
+    val raw = if (modelRadius > 0f) modelRadius else card.radius
+    return raw.coerceIn(0f, minOf(w, h) * 0.5f)
 }

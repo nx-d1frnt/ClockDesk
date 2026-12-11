@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
@@ -24,6 +25,8 @@ class DateStyleAdapter(
 
     class DateStyleViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         val cardContainer: FrameLayout = itemView.findViewById(R.id.date_card_container)
+        val selectedBadge: ImageView = itemView.findViewById(R.id.style_selected_badge)
+        val titleText: TextView = itemView.findViewById(R.id.date_style_title)
         val twoLineContainer: LinearLayout = itemView.findViewById(R.id.two_line_container)
         val previewTop: TextView = itemView.findViewById(R.id.preview_top)
         val previewBottom: TextView = itemView.findViewById(R.id.preview_bottom)
@@ -34,7 +37,6 @@ class DateStyleAdapter(
         val heroDayWeekday: TextView = itemView.findViewById(R.id.hero_day_weekday)
         val heroDayMonth: TextView = itemView.findViewById(R.id.hero_day_month)
         val chipPillPreview: TextView = itemView.findViewById(R.id.chip_pill_preview)
-        val selectionDivider: View = itemView.findViewById(R.id.selection_divider)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): DateStyleViewHolder {
@@ -47,21 +49,19 @@ class DateStyleAdapter(
         val context = holder.itemView.context
         val isSelected = position == selectedPosition
         val palette = UiMonetThemeManager.getPalette(context)
+        val label = context.getString(style.titleRes)
 
-        if (isSelected) {
-            holder.cardContainer.setBackgroundResource(R.drawable.bg_clock_style_selected)
-            (holder.cardContainer.background?.mutate() as? android.graphics.drawable.GradientDrawable)?.setColor(palette.primary)
-        } else {
-            holder.cardContainer.setBackgroundResource(R.drawable.bg_clock_style_unselected)
-            (holder.cardContainer.background?.mutate() as? android.graphics.drawable.GradientDrawable)?.setColor(palette.surfaceContainer)
-        }
-        holder.selectionDivider.setBackgroundColor(palette.primary)
+        StyleTileSelectionHelper.apply(
+            itemView = holder.itemView,
+            cardContainer = holder.cardContainer,
+            checkBadge = holder.selectedBadge,
+            titleText = holder.titleText,
+            label = label,
+            isSelected = isSelected,
+            palette = palette
+        )
 
-        val textColor = if (isSelected) {
-            palette.onPrimary
-        } else {
-            palette.onSurface
-        }
+        val textColor = palette.onSurface
 
         val boldTypeface = try {
             ResourcesCompat.getFont(context, R.font.googlesans_bold) ?: Typeface.DEFAULT_BOLD

@@ -1,6 +1,12 @@
 package com.nxd1frnt.clockdesk2.ui
 
 import android.content.SharedPreferences
+import com.nxd1frnt.clockdesk2.utils.ClockStyle
+import com.nxd1frnt.clockdesk2.utils.DateStyle
+import com.nxd1frnt.clockdesk2.utils.LyricsStyle
+import com.nxd1frnt.clockdesk2.utils.MediaStyle
+import com.nxd1frnt.clockdesk2.utils.WeatherStyle
+import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetType
 import kotlin.math.roundToInt
 
 /**
@@ -101,4 +107,90 @@ fun restorePreferencesSnapshot(prefs: SharedPreferences, snapshot: Map<String, A
         }
     }
     editor.apply()
+}
+
+/**
+ * Style-contextual visibility rules for the customization sheet so controls that have no effect
+ * on the active widget style are hidden (or replaced with a concise lock hint).
+ */
+data class ContextualStyleVisibility(
+    val showFontCard: Boolean = true,
+    val showFontPicker: Boolean = true,
+    val showFontLockedHint: Boolean = false,
+    val showVariableAxes: Boolean = true,
+    val showColorPaletteHint: Boolean = false,
+    val showColorModeToggle: Boolean = false,
+    val showMediaIconCard: Boolean = false,
+    val showTextGravity: Boolean = true,
+    val showTimeFormatCard: Boolean = false,
+    val showTimeCustomAndAmPm: Boolean = true,
+    val showDateFormatCard: Boolean = false
+)
+
+fun resolveContextualStyleVisibility(
+    widgetType: DesktopWidgetType?,
+    clockStyle: ClockStyle = ClockStyle.STANDARD,
+    dateStyle: DateStyle = DateStyle.STANDARD,
+    mediaStyle: MediaStyle = MediaStyle.MINIMAL_TICKER,
+    lyricsStyle: LyricsStyle = LyricsStyle.FOCUS_THREE_LINE,
+    weatherStyle: WeatherStyle = WeatherStyle.MINIMAL
+): ContextualStyleVisibility {
+    return when (widgetType) {
+        DesktopWidgetType.TIME -> {
+            val isAnalog = clockStyle.isAnalog
+            val isInflate = clockStyle.isInflate
+            val isOptical = clockStyle.isOpticalContrast
+            val hideGravity = isAnalog || clockStyle.isSplitContainer
+            val twoPartTimeOnly = clockStyle.isTwoLine || clockStyle.isNumberOverlap || clockStyle.isInflate ||
+                clockStyle.isSplitContainer || clockStyle.isOpticalContrast
+            ContextualStyleVisibility(
+                showFontCard = !isAnalog,
+                showFontPicker = !isAnalog && !isInflate,
+                showFontLockedHint = isInflate,
+                showVariableAxes = !isAnalog && !isInflate && !isOptical,
+                showColorPaletteHint = clockStyle.isSplitContainer || clockStyle.isOpticalContrast || clockStyle.isExpressiveAnalog,
+                showTextGravity = !hideGravity,
+                showTimeFormatCard = !isAnalog,
+                showTimeCustomAndAmPm = !isAnalog && !twoPartTimeOnly
+            )
+        }
+        DesktopWidgetType.DATE -> {
+            val showDateFormat = dateStyle == DateStyle.STANDARD ||
+                dateStyle == DateStyle.TWO_LINE ||
+                dateStyle == DateStyle.CHIP_PILL
+            val seedsPalette = dateStyle.isBadge || dateStyle.isShapedEmblem ||
+                dateStyle.isConnectedSplitPill || dateStyle.isChipPill
+            ContextualStyleVisibility(
+                showColorPaletteHint = seedsPalette,
+                showDateFormatCard = showDateFormat
+            )
+        }
+        DesktopWidgetType.MEDIA -> {
+            val supportsIcon = mediaStyle == MediaStyle.MINIMAL_TICKER ||
+                mediaStyle == MediaStyle.COMPACT_CARD ||
+                mediaStyle == MediaStyle.EXPANDED_PLAYER ||
+                mediaStyle == MediaStyle.ARTWORK_PLAYER
+            ContextualStyleVisibility(
+                showColorModeToggle = mediaStyle.isCard,
+                showMediaIconCard = supportsIcon
+            )
+        }
+        DesktopWidgetType.LYRICS -> {
+            ContextualStyleVisibility(
+                showColorModeToggle = lyricsStyle.isCard
+            )
+        }
+        DesktopWidgetType.WEATHER -> {
+            ContextualStyleVisibility(
+                showColorPaletteHint = weatherStyle != WeatherStyle.MINIMAL
+            )
+        }
+        DesktopWidgetType.SMART_CHIPS -> {
+            ContextualStyleVisibility(
+                showColorModeToggle = true,
+                showTextGravity = false
+            )
+        }
+        null -> ContextualStyleVisibility()
+    }
 }

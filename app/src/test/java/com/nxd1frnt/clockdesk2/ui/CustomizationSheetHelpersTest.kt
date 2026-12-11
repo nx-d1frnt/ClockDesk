@@ -1,6 +1,13 @@
 package com.nxd1frnt.clockdesk2.ui
 
 import android.content.SharedPreferences
+import com.nxd1frnt.clockdesk2.utils.ClockStyle
+import com.nxd1frnt.clockdesk2.utils.ClockStyleCategory
+import com.nxd1frnt.clockdesk2.utils.DateStyle
+import com.nxd1frnt.clockdesk2.utils.LyricsStyle
+import com.nxd1frnt.clockdesk2.utils.MediaStyle
+import com.nxd1frnt.clockdesk2.utils.WeatherStyle
+import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -152,6 +159,68 @@ class CustomizationSheetHelpersTest {
         assertEquals("standard", prefs.getString("style", null))
         assertEquals(setOf("x", "y"), prefs.getStringSet("tags", null)?.toSet())
         assertFalse(prefs.contains("extra_added"))
+    }
+
+    @Test
+    fun resolveContextualStyleVisibility_clockVariants() {
+        val analog = resolveContextualStyleVisibility(DesktopWidgetType.TIME, clockStyle = ClockStyle.ANALOG)
+        assertFalse(analog.showFontCard)
+        assertFalse(analog.showTimeFormatCard)
+        assertFalse(analog.showTextGravity)
+        assertFalse(analog.showVariableAxes)
+
+        val inflate = resolveContextualStyleVisibility(DesktopWidgetType.TIME, clockStyle = ClockStyle.INFLATE)
+        assertTrue(inflate.showFontCard)
+        assertFalse(inflate.showFontPicker)
+        assertTrue(inflate.showFontLockedHint)
+        assertFalse(inflate.showVariableAxes)
+        assertTrue(inflate.showTimeFormatCard)
+        assertFalse(inflate.showTimeCustomAndAmPm)
+
+        val standard = resolveContextualStyleVisibility(DesktopWidgetType.TIME, clockStyle = ClockStyle.STANDARD)
+        assertTrue(standard.showFontCard)
+        assertTrue(standard.showFontPicker)
+        assertFalse(standard.showFontLockedHint)
+        assertTrue(standard.showVariableAxes)
+        assertTrue(standard.showTimeFormatCard)
+        assertTrue(standard.showTimeCustomAndAmPm)
+        assertTrue(standard.showTextGravity)
+    }
+
+    @Test
+    fun resolveContextualStyleVisibility_dateMediaLyricsWeather() {
+        val dateBadge = resolveContextualStyleVisibility(DesktopWidgetType.DATE, dateStyle = DateStyle.CALENDAR_BADGE)
+        assertFalse(dateBadge.showDateFormatCard)
+        assertTrue(dateBadge.showColorPaletteHint)
+
+        val dateStandard = resolveContextualStyleVisibility(DesktopWidgetType.DATE, dateStyle = DateStyle.STANDARD)
+        assertTrue(dateStandard.showDateFormatCard)
+        assertFalse(dateStandard.showColorPaletteHint)
+
+        val mediaMinimal = resolveContextualStyleVisibility(DesktopWidgetType.MEDIA, mediaStyle = MediaStyle.MINIMAL_TICKER)
+        assertFalse(mediaMinimal.showColorModeToggle)
+        assertTrue(mediaMinimal.showMediaIconCard)
+
+        val mediaPill = resolveContextualStyleVisibility(DesktopWidgetType.MEDIA, mediaStyle = MediaStyle.FLOATING_PILL)
+        assertTrue(mediaPill.showColorModeToggle)
+        assertFalse(mediaPill.showMediaIconCard)
+
+        val lyricsCard = resolveContextualStyleVisibility(DesktopWidgetType.LYRICS, lyricsStyle = LyricsStyle.SCROLLING_CARD)
+        assertTrue(lyricsCard.showColorModeToggle)
+        val lyricsLine = resolveContextualStyleVisibility(DesktopWidgetType.LYRICS, lyricsStyle = LyricsStyle.SINGLE_LINE)
+        assertFalse(lyricsLine.showColorModeToggle)
+
+        val weatherBadge = resolveContextualStyleVisibility(DesktopWidgetType.WEATHER, weatherStyle = WeatherStyle.SHAPE_BADGE)
+        assertTrue(weatherBadge.showColorPaletteHint)
+        val weatherMinimal = resolveContextualStyleVisibility(DesktopWidgetType.WEATHER, weatherStyle = WeatherStyle.MINIMAL)
+        assertFalse(weatherMinimal.showColorPaletteHint)
+    }
+
+    @Test
+    fun clockStyleCategories_coverAllStylesWithoutDuplicates() {
+        val grouped = ClockStyleCategory.values().flatMap { ClockStyle.byCategory(it) }
+        assertEquals(ClockStyle.values().size, grouped.size)
+        assertEquals(ClockStyle.values().toSet(), grouped.toSet())
     }
 
     private class FakeSharedPreferences(

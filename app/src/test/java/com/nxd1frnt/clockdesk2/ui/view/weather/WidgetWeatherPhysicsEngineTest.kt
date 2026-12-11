@@ -300,4 +300,19 @@ class WidgetWeatherPhysicsEngineTest {
         // Already below top edge
         assertTrue(DynamicBackgroundView.checkParticleColliderHit(410f, 400f, 425f, 1000, 1000, colliders).isNaN())
     }
+
+    @Test
+    fun dateAndWeatherSurfaceHelpersDistinguishStyles() {
+        val standardKey = buildDateContourCacheKey("STANDARD", " ", 120, 48, 24f)
+        val badgeKey = buildDateContourCacheKey("CALENDAR_BADGE", " ", 120, 48, 24f)
+        assertTrue(standardKey != badgeKey)
+        assertEquals(0.42f, resolveDateSnowScale(false), 0.001f)
+        assertEquals(0.78f, resolveDateSnowScale(true), 0.001f)
+
+        val minimalKey = buildWeatherContourCacheKey(1, "22°C", 140, 60, 24f)
+        val splitKey = buildWeatherContourCacheKey(2, "22°C", 140, 60, 24f)
+        assertTrue(minimalKey != splitKey)
+        assertEquals(0.42f, resolveWeatherSnowScale(true), 0.001f)
+        assertEquals(0.78f, resolveWeatherSnowScale(false), 0.001f)
+    }
 }
