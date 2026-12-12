@@ -820,7 +820,8 @@ object UiMonetThemeManager {
             R.id.btn_pixel_preset_balanced,
             R.id.btn_pixel_preset_strong,
             R.id.btn_replay_notification_preview,
-            R.id.btn_clear_all_notifications -> {
+            R.id.btn_clear_all_notifications,
+            R.id.btn_attachment_target -> {
                 val states = arrayOf(
                     intArrayOf(android.R.attr.state_enabled),
                     intArrayOf(-android.R.attr.state_enabled)

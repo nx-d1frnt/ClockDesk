@@ -1316,62 +1316,20 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:paddingHorizontal="16dp"
-                        android:paddingVertical="12dp">
+                        android:padding="16dp">
 
-                        <androidx.constraintlayout.widget.ConstraintLayout
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:minHeight="48dp">
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
 
-                            <ImageView
-                                android:id="@+id/icon_widget_attachment"
-                                android:layout_width="24dp"
-                                android:layout_height="24dp"
-                                android:importantForAccessibility="no"
-                                app:srcCompat="@drawable/ic_link"
-                                app:tint="?attr/colorOnSurfaceVariant"
-                                app:layout_constraintStart_toStartOf="parent"
-                                app:layout_constraintTop_toTopOf="parent"
-                                app:layout_constraintBottom_toBottomOf="parent" />
-
-                            <LinearLayout
+                            <TextView
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:orientation="vertical"
-                                android:layout_marginStart="16dp"
-                                android:layout_marginEnd="8dp"
-                                app:layout_constraintStart_toEndOf="@id/icon_widget_attachment"
-                                app:layout_constraintEnd_toStartOf="@id/btn_attachment_target"
-                                app:layout_constraintTop_toTopOf="parent"
-                                app:layout_constraintBottom_toBottomOf="parent">
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="@string/widget_attachment_title"
-                                    android:textAppearance="?attr/textAppearanceBodyLarge"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/attachment_status_text"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="@string/widget_attachment_none"
-                                    android:textAppearance="?attr/textAppearanceBodyMedium"
-                                    android:textColor="?attr/colorOnSurfaceVariant" />
-                            </LinearLayout>
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btn_attachment_target"
-                                style="@style/Widget.Material3.Button.TonalButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:minHeight="36dp"
-                                android:text="@string/widget_attachment_none"
-                                app:layout_constraintEnd_toStartOf="@id/btn_attachment_detach"
-                                app:layout_constraintTop_toTopOf="parent"
-                                app:layout_constraintBottom_toBottomOf="parent" />
+                                android:layout_weight="1"
+                                android:text="@string/widget_attachment_title"
+                                android:textAppearance="?attr/textAppearanceTitleMedium" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btn_attachment_detach"
@@ -1379,36 +1337,44 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:minWidth="0dp"
-                                android:minHeight="36dp"
-                                android:layout_marginStart="4dp"
+                                android:minHeight="48dp"
+                                android:layout_marginStart="8dp"
                                 android:text="@string/widget_attachment_detach"
-                                android:visibility="gone"
-                                app:layout_constraintEnd_toEndOf="parent"
-                                app:layout_constraintTop_toTopOf="parent"
-                                app:layout_constraintBottom_toBottomOf="parent" />
-                        </androidx.constraintlayout.widget.ConstraintLayout>
+                                android:visibility="gone" />
+                        </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_attachment_target"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:minHeight="48dp"
+                            android:text="@string/widget_attachment_none"
+                            app:icon="@drawable/ic_link"
+                            app:iconGravity="textStart"
+                            app:iconPadding="8dp" />
 
                         <LinearLayout
                             android:id="@+id/attachment_details_container"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
-                            android:layout_marginTop="12dp"
+                            android:layout_marginTop="16dp"
                             android:visibility="gone">
 
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/widget_attachment_side"
-                                android:textAppearance="?attr/textAppearanceLabelMedium"
+                                android:textAppearance="?attr/textAppearanceLabelLarge"
                                 android:textColor="?attr/colorOnSurfaceVariant"
-                                android:layout_marginBottom="6dp" />
+                                android:layout_marginBottom="8dp" />
 
                             <com.google.android.material.button.MaterialButtonToggleGroup
                                 android:id="@+id/attach_side_group"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginBottom="12dp"
                                 app:singleSelection="true"
                                 app:selectionRequired="true">
 
@@ -1418,12 +1384,12 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:minHeight="38dp"
-                                    android:paddingHorizontal="4dp"
-                                    android:maxLines="1"
-                                    android:ellipsize="end"
-                                    android:text="@string/attach_side_top"
-                                    android:textAppearance="?attr/textAppearanceLabelMedium" />
+                                    android:minHeight="48dp"
+                                    android:contentDescription="@string/attach_side_top"
+                                    android:tooltipText="@string/attach_side_top"
+                                    app:icon="@drawable/align_vertical_top"
+                                    app:iconGravity="textStart"
+                                    app:iconPadding="0dp" />
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/attach_side_bottom"
@@ -1431,12 +1397,12 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:minHeight="38dp"
-                                    android:paddingHorizontal="4dp"
-                                    android:maxLines="1"
-                                    android:ellipsize="end"
-                                    android:text="@string/attach_side_bottom"
-                                    android:textAppearance="?attr/textAppearanceLabelMedium" />
+                                    android:minHeight="48dp"
+                                    android:contentDescription="@string/attach_side_bottom"
+                                    android:tooltipText="@string/attach_side_bottom"
+                                    app:icon="@drawable/align_vertical_bottom"
+                                    app:iconGravity="textStart"
+                                    app:iconPadding="0dp" />
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/attach_side_left"
@@ -1444,12 +1410,12 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:minHeight="38dp"
-                                    android:paddingHorizontal="4dp"
-                                    android:maxLines="1"
-                                    android:ellipsize="end"
-                                    android:text="@string/attach_side_left"
-                                    android:textAppearance="?attr/textAppearanceLabelMedium" />
+                                    android:minHeight="48dp"
+                                    android:contentDescription="@string/attach_side_left"
+                                    android:tooltipText="@string/attach_side_left"
+                                    app:icon="@drawable/align_horizontal_left"
+                                    app:iconGravity="textStart"
+                                    app:iconPadding="0dp" />
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/attach_side_right"
@@ -1457,27 +1423,27 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:minHeight="38dp"
-                                    android:paddingHorizontal="4dp"
-                                    android:maxLines="1"
-                                    android:ellipsize="end"
-                                    android:text="@string/attach_side_right"
-                                    android:textAppearance="?attr/textAppearanceLabelMedium" />
+                                    android:minHeight="48dp"
+                                    android:contentDescription="@string/attach_side_right"
+                                    android:tooltipText="@string/attach_side_right"
+                                    app:icon="@drawable/align_horizontal_right"
+                                    app:iconGravity="textStart"
+                                    app:iconPadding="0dp" />
                             </com.google.android.material.button.MaterialButtonToggleGroup>
 
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/widget_attachment_align"
-                                android:textAppearance="?attr/textAppearanceLabelMedium"
+                                android:textAppearance="?attr/textAppearanceLabelLarge"
                                 android:textColor="?attr/colorOnSurfaceVariant"
-                                android:layout_marginBottom="6dp" />
+                                android:layout_marginTop="16dp"
+                                android:layout_marginBottom="8dp" />
 
                             <com.google.android.material.button.MaterialButtonToggleGroup
                                 android:id="@+id/attach_align_group"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginBottom="12dp"
                                 app:singleSelection="true"
                                 app:selectionRequired="true">
 
@@ -1487,12 +1453,12 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:minHeight="38dp"
-                                    android:paddingHorizontal="4dp"
+                                    android:minHeight="48dp"
+                                    android:paddingHorizontal="6dp"
                                     android:maxLines="1"
                                     android:ellipsize="end"
                                     android:text="@string/attach_align_start"
-                                    android:textAppearance="?attr/textAppearanceLabelMedium" />
+                                    android:textAppearance="?attr/textAppearanceLabelLarge" />
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/attach_align_center"
@@ -1500,12 +1466,12 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:minHeight="38dp"
-                                    android:paddingHorizontal="4dp"
+                                    android:minHeight="48dp"
+                                    android:paddingHorizontal="6dp"
                                     android:maxLines="1"
                                     android:ellipsize="end"
                                     android:text="@string/attach_align_center"
-                                    android:textAppearance="?attr/textAppearanceLabelMedium" />
+                                    android:textAppearance="?attr/textAppearanceLabelLarge" />
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/attach_align_end"
@@ -1513,26 +1479,27 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:minHeight="38dp"
-                                    android:paddingHorizontal="4dp"
+                                    android:minHeight="48dp"
+                                    android:paddingHorizontal="6dp"
                                     android:maxLines="1"
                                     android:ellipsize="end"
                                     android:text="@string/attach_align_end"
-                                    android:textAppearance="?attr/textAppearanceLabelMedium" />
+                                    android:textAppearance="?attr/textAppearanceLabelLarge" />
                             </com.google.android.material.button.MaterialButtonToggleGroup>
 
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:orientation="horizontal"
-                                android:gravity="center_vertical">
+                                android:gravity="center_vertical"
+                                android:layout_marginTop="16dp">
 
                                 <TextView
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
                                     android:text="@string/widget_attachment_gap"
-                                    android:textAppearance="?attr/textAppearanceLabelMedium"
+                                    android:textAppearance="?attr/textAppearanceLabelLarge"
                                     android:textColor="?attr/colorOnSurfaceVariant" />
 
                                 <TextView
@@ -1540,7 +1507,7 @@
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="12 dp"
-                                    android:textAppearance="?attr/textAppearanceLabelMedium"
+                                    android:textAppearance="?attr/textAppearanceLabelLarge"
                                     android:textColor="?attr/colorPrimary" />
                             </LinearLayout>
 

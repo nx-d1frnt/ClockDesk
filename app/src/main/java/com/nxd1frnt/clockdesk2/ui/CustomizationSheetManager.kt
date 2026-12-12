@@ -179,7 +179,6 @@ class CustomizationSheetManager(
     private val bsAutoAttachSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.auto_attach_switch) }
     private val bsGridSnapSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.grid_snap_switch) }
     private val bsIgnoreCollisionSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.ignore_collision_switch) }
-    private val bsAttachmentStatusText by lazy { sideSheetView.findViewById<TextView>(R.id.attachment_status_text) }
     private val bsAttachmentTargetBtn by lazy { sideSheetView.findViewById<MaterialButton>(R.id.btn_attachment_target) }
     private val bsAttachmentDetachBtn by lazy { sideSheetView.findViewById<MaterialButton>(R.id.btn_attachment_detach) }
     private val bsAttachmentDetailsContainer by lazy { sideSheetView.findViewById<View>(R.id.attachment_details_container) }
@@ -1806,7 +1805,6 @@ class CustomizationSheetManager(
             } else {
                 sideSheetView.context.getString(R.string.widget_attachment_none)
             }
-            bsAttachmentStatusText?.text = anchorName
             bsAttachmentTargetBtn?.text = anchorName
             bsAttachmentDetachBtn?.visibility = if (isAttached) View.VISIBLE else View.GONE
             bsAttachmentDetailsContainer?.visibility = if (isAttached) View.VISIBLE else View.GONE
