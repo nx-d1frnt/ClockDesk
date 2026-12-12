@@ -40,7 +40,9 @@ import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.DynamicColorsOptions
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.color.utilities.CorePalette
+import com.google.android.material.color.utilities.Hct
 import com.google.android.material.color.utilities.Scheme
+import com.google.android.material.color.utilities.TonalPalette
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.BaseProgressIndicator
@@ -280,8 +282,9 @@ object UiMonetThemeManager {
     @SuppressLint("RestrictedApi")
     private fun createSeedPalette(activeSeed: Int, isDark: Boolean): UiMonetPalette {
         val scheme = if (isDark) Scheme.dark(activeSeed) else Scheme.light(activeSeed)
+        val isNeutralSeed = Hct.fromInt(activeSeed).chroma < 6.0
         val core = CorePalette.of(activeSeed)
-        val n1 = core.n1
+        val n1 = if (isNeutralSeed) TonalPalette.fromHueAndChroma(0.0, 0.0) else core.n1
 
         val surfaceTone = if (isDark) n1.tone(6) else n1.tone(98)
         val surfaceContainerLowest = if (isDark) n1.tone(4) else n1.tone(100)
@@ -289,6 +292,45 @@ object UiMonetThemeManager {
         val surfaceContainer = if (isDark) n1.tone(12) else n1.tone(94)
         val surfaceContainerHigh = if (isDark) n1.tone(17) else n1.tone(92)
         val surfaceContainerHighest = if (isDark) n1.tone(22) else n1.tone(90)
+
+        if (isNeutralSeed) {
+            return UiMonetPalette(
+                isDark = isDark,
+                isCustomSeed = true,
+                primary = if (isDark) n1.tone(90) else n1.tone(20),
+                onPrimary = if (isDark) n1.tone(10) else n1.tone(100),
+                primaryContainer = if (isDark) n1.tone(30) else n1.tone(90),
+                onPrimaryContainer = if (isDark) n1.tone(90) else n1.tone(10),
+                secondary = if (isDark) n1.tone(80) else n1.tone(35),
+                onSecondary = if (isDark) n1.tone(20) else n1.tone(100),
+                secondaryContainer = if (isDark) n1.tone(24) else n1.tone(85),
+                onSecondaryContainer = if (isDark) n1.tone(90) else n1.tone(15),
+                tertiary = if (isDark) n1.tone(70) else n1.tone(45),
+                onTertiary = if (isDark) n1.tone(20) else n1.tone(100),
+                tertiaryContainer = if (isDark) n1.tone(35) else n1.tone(80),
+                onTertiaryContainer = if (isDark) n1.tone(95) else n1.tone(15),
+                error = scheme.error,
+                onError = scheme.onError,
+                errorContainer = scheme.errorContainer,
+                onErrorContainer = scheme.onErrorContainer,
+                background = surfaceTone,
+                onBackground = if (isDark) n1.tone(90) else n1.tone(10),
+                surface = surfaceTone,
+                onSurface = if (isDark) n1.tone(90) else n1.tone(10),
+                surfaceVariant = if (isDark) n1.tone(30) else n1.tone(90),
+                onSurfaceVariant = if (isDark) n1.tone(80) else n1.tone(30),
+                surfaceContainerLowest = surfaceContainerLowest,
+                surfaceContainerLow = surfaceContainerLow,
+                surfaceContainer = surfaceContainer,
+                surfaceContainerHigh = surfaceContainerHigh,
+                surfaceContainerHighest = surfaceContainerHighest,
+                outline = if (isDark) n1.tone(60) else n1.tone(50),
+                outlineVariant = if (isDark) n1.tone(30) else n1.tone(80),
+                inverseSurface = if (isDark) n1.tone(90) else n1.tone(20),
+                inverseOnSurface = if (isDark) n1.tone(20) else n1.tone(95),
+                inversePrimary = if (isDark) n1.tone(40) else n1.tone(80)
+            )
+        }
 
         return UiMonetPalette(
             isDark = isDark,

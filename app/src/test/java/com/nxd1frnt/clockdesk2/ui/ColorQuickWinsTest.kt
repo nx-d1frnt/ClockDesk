@@ -36,4 +36,18 @@ class ColorQuickWinsTest {
         assertEquals(roleKeys.size, roleKeys.distinct().size)
         assertEquals(10, items.size)
     }
+
+    @SuppressLint("RestrictedApi")
+    @Test
+    fun resolveColorFromScheme_matchesEveryDynamicColorItem() {
+        val scheme = Scheme.dark(0xFF4285F4.toInt())
+        val items = FontManager.buildDynamicColorItems(scheme)
+        items.forEach { item ->
+            assertEquals(
+                "Role ${item.roleKey} should resolve to its scheme color",
+                item.color,
+                FontManager.resolveColorFromScheme(scheme, item.roleKey)
+            )
+        }
+    }
 }

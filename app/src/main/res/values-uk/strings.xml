@@ -1211,4 +1211,5 @@
     <string name="cd_color_dynamic">Динамічний: %1$s</string>
     <string name="cd_color_custom">Власний колір %1$s</string>
     <string name="cd_color_solid">Колір %1$s</string>
+    <string name="use_artwork_colors">Кольори обкладинки альбому</string>
 </resources>

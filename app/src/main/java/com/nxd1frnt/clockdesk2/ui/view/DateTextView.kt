@@ -70,7 +70,7 @@ class DateTextView @JvmOverloads constructor(
         set(value) {
             if (field != value) {
                 field = value
-                if (dateStyle.isShapedEmblem || dateStyle.isConnectedSplitPill) {
+                if (isBadgeMode || dateStyle.isBadge || dateStyle.isChipPill || dateStyle.isShapedEmblem || dateStyle.isConnectedSplitPill) {
                     invalidate()
                 }
             }
@@ -359,17 +359,11 @@ class DateTextView @JvmOverloads constructor(
         cardPath.reset()
         cardPath.addRoundRect(cardRect, cornerRadius, cornerRadius, Path.Direction.CW)
 
-        val accentColor = currentTextColor
+        val palette = expressivePaletteOverride ?: UiMonetThemeManager.getPalette(context)
         val viewAlpha = alpha
 
-        val isLightAccent = ColorUtils.calculateLuminance(accentColor) > 0.5
-
         // Container background: Surface container tonal elevated surface
-        val bodyBgColor = if (isLightAccent) {
-            Color.argb((viewAlpha * 230).toInt().coerceIn(0, 255), 30, 32, 38)
-        } else {
-            Color.argb((viewAlpha * 230).toInt().coerceIn(0, 255), 242, 244, 250)
-        }
+        val bodyBgColor = ColorUtils.setAlphaComponent(palette.surfaceContainerHigh, (viewAlpha * 235).toInt().coerceIn(0, 255))
 
         canvas.save()
         canvas.clipPath(cardPath)
@@ -379,7 +373,7 @@ class DateTextView @JvmOverloads constructor(
         canvas.drawRect(cardRect, cardBackgroundPaint)
 
         // 2. Draw subtle border stroke (M3 Expressive outline variant)
-        cardBorderPaint.color = ColorUtils.setAlphaComponent(accentColor, (viewAlpha * 40).toInt().coerceIn(0, 255))
+        cardBorderPaint.color = ColorUtils.setAlphaComponent(palette.outlineVariant, (viewAlpha * 140).toInt().coerceIn(0, 255))
         cardBorderPaint.strokeWidth = 2.5f
         canvas.drawRoundRect(cardRect, cornerRadius, cornerRadius, cardBorderPaint)
 
@@ -394,8 +388,7 @@ class DateTextView @JvmOverloads constructor(
         val pillRadius = pillHeight / 2f
 
         headerPillRect.set(pillLeft, pillTop, pillRight, pillBottom)
-        headerPaint.color = accentColor
-        headerPaint.alpha = (viewAlpha * 255).toInt().coerceIn(0, 255)
+        headerPaint.color = ColorUtils.setAlphaComponent(palette.primaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
         canvas.drawRoundRect(headerPillRect, pillRadius, pillRadius, headerPaint)
 
         // 4. Month text inside the floating capsule pill
@@ -407,12 +400,7 @@ class DateTextView @JvmOverloads constructor(
             headerTextPaint.letterSpacing = 0.10f
         }
 
-        val headerTextColor = if (ColorUtils.calculateLuminance(accentColor) > 0.5) {
-            Color.argb((viewAlpha * 245).toInt().coerceIn(0, 255), 18, 19, 24)
-        } else {
-            Color.argb((viewAlpha * 245).toInt().coerceIn(0, 255), 255, 255, 255)
-        }
-        headerTextPaint.color = headerTextColor
+        headerTextPaint.color = ColorUtils.setAlphaComponent(palette.onPrimaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
 
         applyFontVariation(headerTextPaint)
 
@@ -434,12 +422,7 @@ class DateTextView @JvmOverloads constructor(
             dayTextPaint.letterSpacing = -0.02f
         }
 
-        val dayTextColor = if (isLightAccent) {
-            Color.argb((viewAlpha * 255).toInt().coerceIn(0, 255), 245, 246, 250)
-        } else {
-            Color.argb((viewAlpha * 255).toInt().coerceIn(0, 255), 24, 25, 30)
-        }
-        dayTextPaint.color = dayTextColor
+        dayTextPaint.color = ColorUtils.setAlphaComponent(palette.onSurface, (viewAlpha * 255).toInt().coerceIn(0, 255))
 
         applyFontVariation(dayTextPaint)
 
@@ -457,16 +440,15 @@ class DateTextView @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0 || h <= 0) return
 
-        val accentColor = currentTextColor
+        val palette = expressivePaletteOverride ?: UiMonetThemeManager.getPalette(context)
         val viewAlpha = alpha
-        val isLightAccent = ColorUtils.calculateLuminance(accentColor) > 0.5
         val tf = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD
 
         val rawText = text?.toString()?.takeIf { it.isNotBlank() } ?: cachedChipFallback
         dayTextPaint.typeface = tf
         dayTextPaint.textAlign = Paint.Align.CENTER
         dayTextPaint.isFakeBoldText = true
-        dayTextPaint.color = accentColor
+        dayTextPaint.color = ColorUtils.setAlphaComponent(palette.onSecondaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             dayTextPaint.letterSpacing = 0.04f
         }
@@ -510,12 +492,8 @@ class DateTextView @JvmOverloads constructor(
         cardPath.reset()
         cardPath.addRoundRect(cardRect, pillRadius, pillRadius, Path.Direction.CW)
 
-        // Container background: subtle translucent surface
-        val containerBgColor = if (isLightAccent) {
-            Color.argb((viewAlpha * 75).toInt().coerceIn(0, 255), 255, 255, 255)
-        } else {
-            Color.argb((viewAlpha * 50).toInt().coerceIn(0, 255), 0, 0, 0)
-        }
+        // Container background: M3 secondaryContainer tonal surface
+        val containerBgColor = ColorUtils.setAlphaComponent(palette.secondaryContainer, (viewAlpha * 230).toInt().coerceIn(0, 255))
 
         canvas.save()
         canvas.clipPath(cardPath)
@@ -525,7 +503,7 @@ class DateTextView @JvmOverloads constructor(
         canvas.drawRoundRect(cardRect, pillRadius, pillRadius, cardBackgroundPaint)
 
         // 2. Draw subtle pill outline border
-        cardBorderPaint.color = ColorUtils.setAlphaComponent(accentColor, (viewAlpha * 80).toInt().coerceIn(0, 255))
+        cardBorderPaint.color = ColorUtils.setAlphaComponent(palette.outlineVariant, (viewAlpha * 140).toInt().coerceIn(0, 255))
         cardBorderPaint.strokeWidth = 2.5f
         canvas.drawRoundRect(cardRect, pillRadius, pillRadius, cardBorderPaint)
 

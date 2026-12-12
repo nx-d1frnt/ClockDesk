@@ -203,12 +203,29 @@ class CustomizationSheetHelpersTest {
 
         val mediaPill = resolveContextualStyleVisibility(DesktopWidgetType.MEDIA, mediaStyle = MediaStyle.FLOATING_PILL)
         assertTrue(mediaPill.showColorModeToggle)
+        assertTrue(mediaPill.showColorPaletteHint)
+        assertTrue(mediaPill.showArtworkColorsSwitch)
         assertFalse(mediaPill.showMediaIconCard)
+
+        val mediaExpressive = resolveContextualStyleVisibility(DesktopWidgetType.MEDIA, mediaStyle = MediaStyle.SHAPED_EXPRESSIVE)
+        assertTrue(mediaExpressive.showColorPaletteHint)
+        assertTrue(mediaExpressive.showArtworkColorsSwitch)
+
+        val mediaCompact = resolveContextualStyleVisibility(DesktopWidgetType.MEDIA, mediaStyle = MediaStyle.COMPACT_CARD)
+        assertFalse(mediaCompact.showColorPaletteHint)
+        assertTrue(mediaCompact.showArtworkColorsSwitch)
 
         val lyricsCard = resolveContextualStyleVisibility(DesktopWidgetType.LYRICS, lyricsStyle = LyricsStyle.SCROLLING_CARD)
         assertTrue(lyricsCard.showColorModeToggle)
+        assertTrue(lyricsCard.showArtworkColorsSwitch)
         val lyricsLine = resolveContextualStyleVisibility(DesktopWidgetType.LYRICS, lyricsStyle = LyricsStyle.SINGLE_LINE)
         assertFalse(lyricsLine.showColorModeToggle)
+        assertTrue(lyricsLine.showArtworkColorsSwitch)
+
+        assertFalse(resolveContextualStyleVisibility(DesktopWidgetType.TIME).showArtworkColorsSwitch)
+        assertFalse(resolveContextualStyleVisibility(DesktopWidgetType.DATE).showArtworkColorsSwitch)
+        assertFalse(resolveContextualStyleVisibility(DesktopWidgetType.WEATHER).showArtworkColorsSwitch)
+        assertFalse(resolveContextualStyleVisibility(DesktopWidgetType.SMART_CHIPS).showArtworkColorsSwitch)
 
         val weatherBadge = resolveContextualStyleVisibility(DesktopWidgetType.WEATHER, weatherStyle = WeatherStyle.SHAPE_BADGE)
         assertTrue(weatherBadge.showColorPaletteHint)

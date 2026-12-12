@@ -169,6 +169,7 @@ class CustomizationSheetManager(
     private val bsCancelButton by lazy { sideSheetView.findViewById<Button>(R.id.cancel_button) }
 
     private val bsNightShiftSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.night_shift_switch) }
+    private val bsUseArtworkColorsSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.use_artwork_colors_switch) }
     private val bsColorModeGroup by lazy { sideSheetView.findViewById<MaterialButtonToggleGroup>(R.id.color_mode_toggle_group) }
     private val bsFreeModeSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.free_mode_switch) }
     private val bsGridSnapSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.grid_snap_switch) }
@@ -936,7 +937,7 @@ class CustomizationSheetManager(
     private fun updateTransparencyPreviewColor(view: View) {
         val settings = fontManager.getSettings(view) ?: return
         val resolvedColor = if (settings.useDynamicColor) {
-            fontManager.getColorfromRole(settings.dynamicColorRole)
+            fontManager.getColorForViewRole(view, settings.dynamicColorRole)
         } else {
             settings.color
         }
@@ -1125,6 +1126,7 @@ class CustomizationSheetManager(
             }
 
             bsNightShiftSwitch.isChecked = fontManager.isNightShiftEnabledForView(view)
+            bsUseArtworkColorsSwitch.isChecked = settings?.useArtworkColors == true
 
             val isFreeMode = widgetMover.isFreeMovementEnabled(view)
             bsFreeModeSwitch.isChecked = isFreeMode
@@ -1241,6 +1243,14 @@ class CustomizationSheetManager(
             val view = focusedView ?: return@setOnCheckedChangeListener
             fontManager.setNightShiftEnabledForView(view, isChecked)
             fontManager.applyNightShiftTransition(clockManager.getCurrentTime(), dayTimeGetter, true)
+        }
+
+        bsUseArtworkColorsSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (isUpdatingUIFromSettings) return@setOnCheckedChangeListener
+            val view = focusedView ?: return@setOnCheckedChangeListener
+            fontManager.setUseArtworkColors(view, isChecked)
+            fontManager.applyNightShiftTransition(clockManager.getCurrentTime(), dayTimeGetter, true)
+            refreshColorAdapter(view)
         }
 
         bsFreeModeSwitch.setOnCheckedChangeListener { _, isChecked ->
@@ -1481,7 +1491,7 @@ class CustomizationSheetManager(
         val currentRole = if (isEditingBackground) settings.dynamicBackgroundColorRole else settings.dynamicColorRole
 
         return ColorAdapter(
-            items = fontManager.getColorsList(),
+            items = fontManager.getColorsList(view),
             selectedColor = currentColor,
             useDynamic = useDynamic,
             selectedRole = currentRole,
@@ -1534,7 +1544,7 @@ class CustomizationSheetManager(
         val useDynamic = if (isEditingBackground) settings.useDynamicBackgroundColor else settings.useDynamicColor
         val currentRole = if (isEditingBackground) settings.dynamicBackgroundColorRole else settings.dynamicColorRole
         (bsColorRecyclerView.adapter as? ColorAdapter)?.updateData(
-            fontManager.getColorsList(),
+            fontManager.getColorsList(view),
             currentColor,
             useDynamic,
             currentRole
@@ -1561,13 +1571,13 @@ class CustomizationSheetManager(
         val settings = fontManager.getSettings(view)
         val initialColor = if (isEditingBackground) {
             if (settings?.useDynamicBackgroundColor == true) {
-                fontManager.getColorfromRole(settings.dynamicBackgroundColorRole)
+                fontManager.getColorForViewRole(view, settings.dynamicBackgroundColorRole)
             } else {
                 settings?.backgroundColor ?: Color.DKGRAY
             }
         } else {
             if (settings?.useDynamicColor == true) {
-                fontManager.getColorfromRole(settings.dynamicColorRole)
+                fontManager.getColorForViewRole(view, settings.dynamicColorRole)
             } else {
                 settings?.color ?: Color.WHITE
             }
@@ -1697,6 +1707,7 @@ class CustomizationSheetManager(
         }
 
         bsColorStyleHint.visibility = if (visibility.showColorPaletteHint) View.VISIBLE else View.GONE
+        bsUseArtworkColorsSwitch.visibility = if (visibility.showArtworkColorsSwitch) View.VISIBLE else View.GONE
 
         val wasShowingColorMode = bsColorModeGroup.visibility == View.VISIBLE
         bsColorModeGroup.visibility = if (visibility.showColorModeToggle) View.VISIBLE else View.GONE

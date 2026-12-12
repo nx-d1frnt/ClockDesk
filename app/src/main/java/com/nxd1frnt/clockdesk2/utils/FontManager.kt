@@ -52,7 +52,8 @@ data class FontSettings(
     var useDynamicBackgroundColor: Boolean = false,
     var dynamicBackgroundColorRole: String? = null,
     var isNightShiftEnabled: Boolean = true,
-    var maxWidthPercent: Int = 100
+    var maxWidthPercent: Int = 100,
+    var useArtworkColors: Boolean = false
 )
 
 sealed class ColorItem {
@@ -84,6 +85,7 @@ class FontManager(
     var onLyricsAppearanceChanged: ((typeface: Typeface?, variationSettings: String?, textColor: Int, cardBgColor: Int, sizeSp: Float, alpha: Float, maxWidthDp: Int) -> Unit)? = null
     var onWeatherAppearanceChanged: ((typeface: Typeface?, textSizeSp: Float, textColor: Int, alpha: Float) -> Unit)? = null
     var onSmartChipsAppearanceChanged: (() -> Unit)? = null
+    var onMediaColorsApplied: (() -> Unit)? = null
 
     private val keyPrefixMap = mapOf(
         R.id.time_text to "time",
@@ -99,9 +101,13 @@ class FontManager(
     private val customColors: MutableList<Int> = mutableListOf()
     @SuppressLint("RestrictedApi")
     private var currentScheme: Scheme? = null
+    private var artworkSeedColor: Int? = null
+    @SuppressLint("RestrictedApi")
+    private var artworkScheme: Scheme? = null
     private var hasNotifiedDynamicSeed = false
     private var lastNotifiedDynamicSeed: Int? = null
     var onDynamicSchemeChanged: ((Int?) -> Unit)? = null
+    var onArtworkSchemeChanged: (() -> Unit)? = null
     companion object {
         const val BASE_MEDIA_FONT_SIZE_SP = 19f
         const val BASE_LYRICS_FONT_SIZE_SP = 22f
@@ -121,6 +127,67 @@ class FontManager(
             ColorItem.Dynamic(scheme.surface, "surface", "Surface"),
             ColorItem.Dynamic(scheme.inverseSurface, "inverse_surface", "Inv. Surface")
         )
+
+        @SuppressLint("RestrictedApi")
+        internal fun resolveColorFromScheme(scheme: Scheme, role: String?): Int = when (role) {
+            "primary" -> scheme.primary
+            "primary_container" -> scheme.primaryContainer
+            "secondary" -> scheme.secondary
+            "secondary_container" -> scheme.secondaryContainer
+            "tertiary" -> scheme.tertiary
+            "tertiary_container" -> scheme.tertiaryContainer
+            "surface_variant" -> scheme.surfaceVariant
+            "outline" -> scheme.outline
+            "surface" -> scheme.surface
+            "inverse_surface" -> scheme.inverseSurface
+            else -> scheme.primary
+        }
+
+        internal fun pivotPaletteForRole(palette: UiMonetPalette, role: String?): UiMonetPalette = when (role) {
+            "primary", "primary_container" -> palette.copy(
+                tertiaryContainer = palette.primaryContainer,
+                onTertiaryContainer = palette.onPrimaryContainer
+            )
+            "secondary", "secondary_container" -> palette.copy(
+                primary = palette.secondary,
+                onPrimary = palette.onSecondary,
+                primaryContainer = palette.secondaryContainer,
+                onPrimaryContainer = palette.onSecondaryContainer,
+                secondary = palette.tertiary,
+                onSecondary = palette.onTertiary,
+                secondaryContainer = palette.tertiaryContainer,
+                onSecondaryContainer = palette.onTertiaryContainer,
+                tertiaryContainer = palette.secondaryContainer,
+                onTertiaryContainer = palette.onSecondaryContainer
+            )
+            "tertiary", "tertiary_container" -> palette.copy(
+                primary = palette.tertiary,
+                onPrimary = palette.onTertiary,
+                primaryContainer = palette.tertiaryContainer,
+                onPrimaryContainer = palette.onTertiaryContainer,
+                secondary = palette.primary,
+                onSecondary = palette.onPrimary,
+                secondaryContainer = palette.primaryContainer,
+                onSecondaryContainer = palette.onPrimaryContainer
+            )
+            "surface", "surface_variant", "outline" -> palette.copy(
+                primaryContainer = palette.surfaceContainerHighest,
+                onPrimaryContainer = palette.onSurface,
+                secondaryContainer = palette.surfaceContainerHigh,
+                onSecondaryContainer = palette.onSurfaceVariant,
+                tertiaryContainer = palette.surfaceContainerHighest,
+                onTertiaryContainer = palette.onSurface
+            )
+            "inverse_surface" -> palette.copy(
+                primaryContainer = palette.inverseSurface,
+                onPrimaryContainer = palette.inverseOnSurface,
+                secondaryContainer = palette.surfaceContainerHighest,
+                onSecondaryContainer = palette.onSurface,
+                tertiaryContainer = palette.inverseSurface,
+                onTertiaryContainer = palette.inverseOnSurface
+            )
+            else -> palette
+        }
 
         private val typefaceCache = java.util.concurrent.ConcurrentHashMap<String, Typeface>()
         val resourceFontIds = listOf(
@@ -431,15 +498,16 @@ class FontManager(
     fun getCustomColors(): List<Int> = customColors
 
     @SuppressLint("RestrictedApi")
-    fun getColorsList(): List<ColorItem> {
+    fun getColorsList(view: View? = null): List<ColorItem> {
         val list = mutableListOf<ColorItem>()
 
         // 1. Add New Color option
         list.add(ColorItem.AddNew)
 
-        // 2. Dynamic Colors from Theme Scheme
-        currentScheme?.let { scheme ->
-            list.addAll(buildDynamicColorItems(scheme))
+        // 2. Dynamic Colors from Theme Scheme (or Artwork Scheme when enabled for this widget)
+        val scheme = if (view != null) effectiveSchemeFor(getSettings(view)) else currentScheme
+        scheme?.let {
+            list.addAll(buildDynamicColorItems(it))
         }
 
         // 3. User Saved Custom Colors
@@ -681,6 +749,7 @@ class FontManager(
             settings.dynamicBackgroundColorRole = prefs.getString("${prefix}DynamicBgRole", "surface_variant")
             settings.isNightShiftEnabled = prefs.getBoolean("${prefix}isNightShiftEnabled", false)
             settings.maxWidthPercent = prefs.getInt("${prefix}MaxWidth", 100)
+            settings.useArtworkColors = prefs.getBoolean("${prefix}UseArtworkColors", false)
         }
 
         applyAll()
@@ -732,6 +801,7 @@ class FontManager(
             editor.putString("${prefix}DynamicBgRole", settings.dynamicBackgroundColorRole)
             editor.putBoolean("${prefix}isNightShiftEnabled", settings.isNightShiftEnabled)
             editor.putInt("${prefix}MaxWidth", settings.maxWidthPercent)
+            editor.putBoolean("${prefix}UseArtworkColors", settings.useArtworkColors)
         }
         editor.apply()
     }
@@ -798,8 +868,9 @@ class FontManager(
         val settings = settingsMap[viewId] ?: return
         val typeface = getTypeface(settings.fontIndex)
 
-        var finalColor = if (settings.useDynamicColor && currentScheme != null) {
-            getColorFromScheme(currentScheme!!, settings.dynamicColorRole)
+        val activeScheme = effectiveSchemeFor(settings)
+        var finalColor = if (settings.useDynamicColor && activeScheme != null) {
+            getColorFromScheme(activeScheme, settings.dynamicColorRole)
         } else {
             settings.color
         }
@@ -858,9 +929,10 @@ class FontManager(
                     ContextCompat.getColor(context, R.color.md_theme_surfaceContainerHighest)
                 }
 
+                val bgScheme = effectiveSchemeFor(settings)
                 val baseBgColor = if (settings.useDynamicBackgroundColor) {
-                    if (currentScheme != null) {
-                        getColorFromScheme(currentScheme!!, settings.dynamicBackgroundColorRole)
+                    if (bgScheme != null) {
+                        getColorFromScheme(bgScheme, settings.dynamicBackgroundColorRole)
                     } else {
                         getColorfromRole(settings.dynamicBackgroundColorRole)
                     }
@@ -1056,6 +1128,7 @@ class FontManager(
                     btnNext?.alpha = 1.0f
                     applyMediaProportionalScale(settings)
                 }
+                onMediaColorsApplied?.invoke()
             }
             R.id.smart_chip_container -> {
                 for (i in 0 until smartChipContainer.childCount) {
@@ -1153,9 +1226,10 @@ class FontManager(
             ContextCompat.getColor(context, R.color.md_theme_surfaceContainerHighest)
         }
 
+        val bgScheme = effectiveSchemeFor(settings)
         val baseBgColor = if (settings.useDynamicBackgroundColor) {
-            if (currentScheme != null) {
-                getColorFromScheme(currentScheme!!, settings.dynamicBackgroundColorRole)
+            if (bgScheme != null) {
+                getColorFromScheme(bgScheme, settings.dynamicBackgroundColorRole)
             } else {
                 getColorfromRole(settings.dynamicBackgroundColorRole)
             }
@@ -1442,22 +1516,12 @@ class FontManager(
     }
 
     @SuppressLint("RestrictedApi")
-    private fun getColorFromScheme(scheme: Scheme, role: String?): Int {
-        return when (role) {
-            "primary" -> scheme.primary
-            "primary_container" -> scheme.primaryContainer
-            "secondary" -> scheme.secondary
-            "secondary_container" -> scheme.secondaryContainer
-            "tertiary" -> scheme.tertiary
-            "tertiary_container" -> scheme.tertiaryContainer
-            "surface_variant" -> scheme.surfaceVariant
-            "outline" -> scheme.outline
-            else -> scheme.primary
-        }
-    }
+    private fun getColorFromScheme(scheme: Scheme, role: String?): Int =
+        resolveColorFromScheme(scheme, role)
 
     fun getColorfromRole(role: String?): Int {
-        if (currentScheme == null) {
+        val scheme = currentScheme
+        if (scheme == null) {
             return when (role) {
                 "primary" -> ContextCompat.getColor(context, R.color.md_theme_primary)
                 "primary_container" -> ContextCompat.getColor(context, R.color.md_theme_primaryContainer)
@@ -1472,19 +1536,16 @@ class FontManager(
                 else -> ContextCompat.getColor(context, R.color.md_theme_primary)
             }
         }
-        return when (role) {
-            "primary" -> currentScheme!!.primary
-            "primary_container" -> currentScheme!!.primaryContainer
-            "secondary" -> currentScheme!!.secondary
-            "secondary_container" -> currentScheme!!.secondaryContainer
-            "tertiary" -> currentScheme!!.tertiary
-            "tertiary_container" -> currentScheme!!.tertiaryContainer
-            "surface_variant" -> currentScheme!!.surfaceVariant
-            "outline" -> currentScheme!!.outline
-            "surface" -> currentScheme!!.surface
-            "inverse_surface" -> currentScheme!!.inverseSurface
-            else -> currentScheme!!.primary
-        } as Int
+        return resolveColorFromScheme(scheme, role)
+    }
+
+    @SuppressLint("RestrictedApi")
+    private fun effectiveSchemeFor(settings: FontSettings?): Scheme? =
+        if (settings?.useArtworkColors == true) (artworkScheme ?: currentScheme) else currentScheme
+
+    fun getColorForViewRole(view: View, role: String?): Int {
+        val scheme = effectiveSchemeFor(getSettings(view)) ?: return getColorfromRole(role)
+        return resolveColorFromScheme(scheme, role)
     }
 
     @SuppressLint("RestrictedApi")
@@ -1507,8 +1568,9 @@ class FontManager(
         val settings = settingsMap[R.id.smart_chip_container] ?: return
         val typeface = getTypeface(settings.fontIndex)
 
-        var finalColor = if (settings.useDynamicColor && currentScheme != null) {
-            getColorFromScheme(currentScheme!!, settings.dynamicColorRole)
+        val activeScheme = effectiveSchemeFor(settings)
+        var finalColor = if (settings.useDynamicColor && activeScheme != null) {
+            getColorFromScheme(activeScheme, settings.dynamicColorRole)
         } else {
             settings.color
         }
@@ -1833,7 +1895,12 @@ class FontManager(
         val targetId = if (viewId == R.id.smart_chip_scrollview) R.id.smart_chip_container else viewId
         val settings = settingsMap[targetId]
         val base = if (settings == null || settings.useDynamicColor) {
-            UiMonetThemeManager.getPalette(context)
+            val sourcePalette = if (settings?.useArtworkColors == true && artworkSeedColor != null) {
+                UiMonetThemeManager.getPaletteForWidgetSeed(context, artworkSeedColor!!)
+            } else {
+                UiMonetThemeManager.getPalette(context)
+            }
+            pivotPaletteForRole(sourcePalette, settings?.dynamicColorRole)
         } else {
             UiMonetThemeManager.getPaletteForWidgetSeed(context, settings.color)
         }
@@ -1855,6 +1922,13 @@ class FontManager(
             errorContainer = interpolateColor(base.errorContainer, nightTint, cFactor),
             onErrorContainer = interpolateColor(base.onErrorContainer, nightTint, factor)
         )
+    }
+
+    fun applyNightShiftToColor(color: Int, viewId: Int): Int {
+        val targetId = if (viewId == R.id.smart_chip_scrollview) R.id.smart_chip_container else viewId
+        val settings = settingsMap[targetId]
+        val factor = if (settings?.isNightShiftEnabled != false && lastNightFactor > 0f) lastNightFactor else 0f
+        return if (factor > 0f) interpolateColor(color, nightTint, factor) else color
     }
 
     fun setNightShiftEnabledForView(view: View, enabled: Boolean) {
@@ -1883,6 +1957,40 @@ class FontManager(
     fun setDynamicColorFromSeed(seedColor: Int) {
         this.dynamicColor = seedColor
         applyAll()
+    }
+
+    @SuppressLint("RestrictedApi")
+    fun setArtworkDynamicSeed(seedColor: Int) {
+        if (artworkSeedColor == seedColor && artworkScheme != null) return
+        artworkSeedColor = seedColor
+        artworkScheme = Scheme.dark(seedColor)
+        listOf(R.id.lastfm_layout, R.id.lyrics_layout).forEach { id ->
+            if (settingsMap[id]?.useArtworkColors == true) {
+                applyToView(id, colorOnly = true)
+            }
+        }
+        onArtworkSchemeChanged?.invoke()
+    }
+
+    fun clearArtworkDynamicSeed() {
+        if (artworkSeedColor == null && artworkScheme == null) return
+        artworkSeedColor = null
+        artworkScheme = null
+        listOf(R.id.lastfm_layout, R.id.lyrics_layout).forEach { id ->
+            if (settingsMap[id]?.useArtworkColors == true) {
+                applyToView(id, colorOnly = true)
+            }
+        }
+        onArtworkSchemeChanged?.invoke()
+    }
+
+    fun setUseArtworkColors(view: View, enabled: Boolean) {
+        updateSettings(view.id) {
+            it.useArtworkColors = enabled
+            if (enabled && !it.useDynamicColor && !it.useDynamicBackgroundColor) {
+                it.useDynamicColor = true
+            }
+        }
     }
 
     fun setFontColor(view: View, color: Int) {
@@ -1930,8 +2038,9 @@ class FontManager(
         val targetId = if (viewId == R.id.smart_chip_scrollview) R.id.smart_chip_container else viewId
         val settings = settingsMap[targetId] ?: return Color.WHITE
 
-        if (settings.useDynamicColor && currentScheme != null) {
-            return getColorFromScheme(currentScheme!!, settings.dynamicColorRole)
+        val scheme = effectiveSchemeFor(settings)
+        if (settings.useDynamicColor && scheme != null) {
+            return getColorFromScheme(scheme, settings.dynamicColorRole)
         }
         return settings.color
     }
@@ -1939,8 +2048,9 @@ class FontManager(
     fun getFinalColorForView(viewId: Int): Int {
         val targetId = if (viewId == R.id.smart_chip_scrollview) R.id.smart_chip_container else viewId
         val settings = settingsMap[targetId] ?: return Color.WHITE
-        var finalColor = if (settings.useDynamicColor && currentScheme != null) {
-            getColorFromScheme(currentScheme!!, settings.dynamicColorRole)
+        val scheme = effectiveSchemeFor(settings)
+        var finalColor = if (settings.useDynamicColor && scheme != null) {
+            getColorFromScheme(scheme, settings.dynamicColorRole)
         } else {
             settings.color
         }

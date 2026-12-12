@@ -120,6 +120,7 @@ data class ContextualStyleVisibility(
     val showVariableAxes: Boolean = true,
     val showColorPaletteHint: Boolean = false,
     val showColorModeToggle: Boolean = false,
+    val showArtworkColorsSwitch: Boolean = false,
     val showMediaIconCard: Boolean = false,
     val showTextGravity: Boolean = true,
     val showTimeFormatCard: Boolean = false,
@@ -171,13 +172,16 @@ fun resolveContextualStyleVisibility(
                 mediaStyle == MediaStyle.EXPANDED_PLAYER ||
                 mediaStyle == MediaStyle.ARTWORK_PLAYER
             ContextualStyleVisibility(
+                showColorPaletteHint = mediaStyle == MediaStyle.SHAPED_EXPRESSIVE || mediaStyle == MediaStyle.FLOATING_PILL,
                 showColorModeToggle = mediaStyle.isCard,
+                showArtworkColorsSwitch = true,
                 showMediaIconCard = supportsIcon
             )
         }
         DesktopWidgetType.LYRICS -> {
             ContextualStyleVisibility(
-                showColorModeToggle = lyricsStyle.isCard
+                showColorModeToggle = lyricsStyle.isCard,
+                showArtworkColorsSwitch = true
             )
         }
         DesktopWidgetType.WEATHER -> {

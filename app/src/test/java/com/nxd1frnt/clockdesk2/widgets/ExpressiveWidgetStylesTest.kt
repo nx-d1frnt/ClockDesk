@@ -1,5 +1,6 @@
 package com.nxd1frnt.clockdesk2.widgets
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -8,6 +9,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
+import com.google.android.material.color.utilities.Hct
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.smartchips.SmartChipManager
 import com.nxd1frnt.clockdesk2.ui.view.ClockTextView
@@ -179,5 +181,130 @@ class ExpressiveWidgetStylesTest {
         val manualPalette = fontManager.getExpressivePaletteForView(R.id.weather_layout)
         val expectedGreen = UiMonetThemeManager.getPaletteForWidgetSeed(context, Color.GREEN)
         assertEquals(expectedGreen.primaryContainer, manualPalette.primaryContainer)
+    }
+
+    @SuppressLint("RestrictedApi")
+    @Test
+    fun `neutral seeds produce low-chroma monochrome palettes`() {
+        val context = RuntimeEnvironment.getApplication()
+        context.setTheme(R.style.Theme_ClockDesk)
+        listOf(Color.WHITE, Color.BLACK).forEach { seed ->
+            val palette = UiMonetThemeManager.getPaletteForWidgetSeed(context, seed)
+            assertTrue(Hct.fromInt(palette.primaryContainer).chroma < 6.0)
+            assertTrue(Hct.fromInt(palette.secondaryContainer).chroma < 6.0)
+            assertNotEquals(palette.primaryContainer, palette.onPrimaryContainer)
+        }
+    }
+
+    @Test
+    fun `pivotPaletteForRole produces distinct containers across dynamic roles`() {
+        val context = RuntimeEnvironment.getApplication()
+        context.setTheme(R.style.Theme_ClockDesk)
+        val base = UiMonetThemeManager.getPaletteForWidgetSeed(context, Color.BLUE)
+        val primary = FontManager.pivotPaletteForRole(base, "primary")
+        val secondary = FontManager.pivotPaletteForRole(base, "secondary")
+        val tertiary = FontManager.pivotPaletteForRole(base, "tertiary")
+        val surface = FontManager.pivotPaletteForRole(base, "surface")
+        val inverseSurface = FontManager.pivotPaletteForRole(base, "inverse_surface")
+
+        val containers = listOf(
+            primary.primaryContainer,
+            secondary.primaryContainer,
+            tertiary.primaryContainer,
+            surface.primaryContainer,
+            inverseSurface.primaryContainer
+        )
+        assertEquals(containers.size, containers.distinct().size)
+        assertEquals(primary.primaryContainer, primary.tertiaryContainer)
+    }
+
+    @Test
+    fun `date view measures and draws CALENDAR_BADGE and CHIP_PILL with expressivePaletteOverride`() {
+        val context = RuntimeEnvironment.getApplication()
+        context.setTheme(R.style.Theme_ClockDesk)
+        val spec = View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST)
+        val dateView = DateTextView(context).apply {
+            textSize = 20f
+            expressivePaletteOverride = UiMonetThemeManager.getPaletteForWidgetSeed(context, Color.MAGENTA)
+        }
+        listOf(DateStyle.CALENDAR_BADGE, DateStyle.CHIP_PILL).forEach { style ->
+            dateView.dateStyle = style
+            dateView.measure(spec, spec)
+            dateView.layout(0, 0, dateView.measuredWidth, dateView.measuredHeight)
+            assertTrue(dateView.measuredWidth > 0 && dateView.measuredHeight > 0)
+            dateView.draw(Canvas())
+        }
+    }
+
+    @Test
+    fun `artwork color mode scopes dynamic colors to media and lyrics and falls back when cleared`() {
+        val context = RuntimeEnvironment.getApplication()
+        context.setTheme(R.style.Theme_ClockDesk)
+        val timeText = TextView(context).apply { id = R.id.time_text }
+        val dateText = TextView(context).apply { id = R.id.date_text }
+        val mediaLayout = FrameLayout(context).apply { id = R.id.lastfm_layout }
+        val mediaText = TextView(context)
+        val lyricsSingleText = TextView(context).apply { id = R.id.lyrics_single_text }
+        val lyricsCurrentText = TextView(context).apply { id = R.id.lyrics_current_text }
+        val lyricsLayout = FrameLayout(context).apply {
+            id = R.id.lyrics_layout
+            addView(lyricsSingleText)
+            addView(lyricsCurrentText)
+        }
+        val chipContainer = androidx.constraintlayout.widget.ConstraintLayout(context)
+
+        var lastLyricsCallbackColor: Int? = null
+        val fontManager = FontManager(
+            context,
+            timeText,
+            dateText,
+            mediaLayout,
+            mediaText,
+            android.widget.ImageView(context),
+            TextView(context),
+            android.widget.ImageView(context),
+            chipContainer,
+            false
+        ).apply {
+            this.lyricsLayout = lyricsLayout
+            this.onLyricsAppearanceChanged = { _, _, textColor, _, _, _, _ ->
+                lastLyricsCallbackColor = textColor
+            }
+        }
+
+        fontManager.setDynamicScheme(Color.BLUE)
+        fontManager.setDynamicColorForWidget(timeText, "primary")
+        fontManager.setDynamicColorForWidget(mediaLayout, "primary")
+        fontManager.setDynamicColorForWidget(lyricsLayout, "primary")
+
+        val wallpaperTimeColor = fontManager.getFinalColorForView(R.id.time_text)
+        val wallpaperMediaColor = fontManager.getFinalColorForView(R.id.lastfm_layout)
+
+        fontManager.setUseArtworkColors(mediaLayout, true)
+        fontManager.setUseArtworkColors(lyricsLayout, true)
+        fontManager.setArtworkDynamicSeed(Color.RED)
+
+        val artworkMediaColor = fontManager.getFinalColorForView(R.id.lastfm_layout)
+        // Media & Lyrics switch to the artwork seed, while Time keeps the wallpaper seed
+        assertEquals(wallpaperTimeColor, fontManager.getFinalColorForView(R.id.time_text))
+        assertNotEquals(wallpaperMediaColor, artworkMediaColor)
+        assertEquals(artworkMediaColor, fontManager.getFinalColorForView(R.id.lyrics_layout))
+        assertEquals(artworkMediaColor, lastLyricsCallbackColor)
+        assertEquals(artworkMediaColor, lyricsSingleText.currentTextColor)
+        assertEquals(artworkMediaColor, lyricsCurrentText.currentTextColor)
+        assertEquals(artworkMediaColor, mediaText.currentTextColor)
+
+        val expectedArtPalette = UiMonetThemeManager.getPaletteForWidgetSeed(context, Color.RED)
+        assertEquals(
+            expectedArtPalette.primaryContainer,
+            fontManager.getExpressivePaletteForView(R.id.lastfm_layout).primaryContainer
+        )
+
+        // Clearing artwork seed falls back cleanly to the wallpaper scheme
+        fontManager.clearArtworkDynamicSeed()
+        assertEquals(wallpaperMediaColor, fontManager.getFinalColorForView(R.id.lastfm_layout))
+        assertEquals(wallpaperMediaColor, lastLyricsCallbackColor)
+        assertEquals(wallpaperMediaColor, lyricsSingleText.currentTextColor)
+        assertEquals(wallpaperMediaColor, mediaText.currentTextColor)
     }
 }

@@ -221,6 +221,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     private var lastTrackInfo: String? = null
     private var wasMusicBackgroundApplied = false
     private var currentAppliedArtworkSource: Any? = null
+    private var lastExtractedArtworkSource: Any? = null
     private var isUpdatingBackgroundUi = false
     override var isEditMode: Boolean = false
     override val hostContext: Context get() = this
@@ -754,6 +755,13 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
                     applyLiveMonetTheme()
+                }
+            }
+        }
+        fontManager.onArtworkSchemeChanged = {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed && ::customizationSheetManager.isInitialized && customizationSheetManager.isShowing) {
+                    customizationSheetManager.refreshMonetTheme()
                 }
             }
         }
@@ -2250,6 +2258,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
 
         if (state is PluginState.Playing) {
             val track = state.track
+            updateArtworkColorsForTrack(track)
             val trackInfoText = "${track.artist} - ${track.title}"
             val isTextDifferent = trackInfoText != lastTrackInfo
             lastTrackInfo = trackInfoText
@@ -2272,6 +2281,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             }
         } else if (state is PluginState.Paused) {
             val track = state.track
+            updateArtworkColorsForTrack(track)
             lastTrackInfo = "${track.artist} - ${track.title}"
 
             pendingBackgroundRestoreRunnable?.let { handler.removeCallbacks(it) }
@@ -2329,6 +2339,8 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         pendingBackgroundRestoreRunnable = null
 
         desktopWidgetManager.getController<MediaDesktopWidget>()?.performIdleTransition()
+        lastExtractedArtworkSource = null
+        fontManager.clearArtworkDynamicSeed()
 
         if (wasMusicBackgroundApplied) {
             restoreUserBackground(backgroundManager.getSavedBackgroundUri())
@@ -2338,6 +2350,48 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
 
         if (isGraphicsTurbulenceContinuousMusicEnabled || dynamicBackgroundView.isTurbulencePlaying) {
             dynamicBackgroundView.finishTurbulence(1000L)
+        }
+    }
+
+    private fun updateArtworkColorsForTrack(track: MusicTrack) {
+        val artSource: Any? = when {
+            track.artworkBitmap != null && !track.artworkBitmap.isRecycled -> track.artworkBitmap
+            !track.artworkUrl.isNullOrEmpty() -> track.artworkUrl
+            else -> null
+        }
+        if (areArtworkSourcesEqual(artSource, lastExtractedArtworkSource)) return
+        lastExtractedArtworkSource = artSource
+
+        when (artSource) {
+            is Bitmap -> {
+                ColorExtractor.extractColor(artSource) { seed ->
+                    if (!isDestroyed && !isFinishing) {
+                        fontManager.setArtworkDynamicSeed(seed)
+                    }
+                }
+            }
+            is String -> {
+                Glide.with(this)
+                    .asBitmap()
+                    .load(artSource)
+                    .override(128, 128)
+                    .into(object : CustomTarget<Bitmap>() {
+                        override fun onResourceReady(
+                            resource: Bitmap,
+                            transition: com.bumptech.glide.request.transition.Transition<in Bitmap>?
+                        ) {
+                            if (!areArtworkSourcesEqual(artSource, lastExtractedArtworkSource)) return
+                            ColorExtractor.extractColor(resource) { seed ->
+                                if (!isDestroyed && !isFinishing) {
+                                    fontManager.setArtworkDynamicSeed(seed)
+                                }
+                            }
+                        }
+
+                        override fun onLoadCleared(placeholder: Drawable?) {}
+                    })
+            }
+            else -> fontManager.clearArtworkDynamicSeed()
         }
     }
 

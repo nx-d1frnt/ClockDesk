@@ -871,6 +871,18 @@
                             android:visibility="gone"
                             tools:visibility="visible" />
 
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/use_artwork_colors_switch"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:paddingHorizontal="16dp"
+                            android:layout_marginBottom="4dp"
+                            android:text="@string/use_artwork_colors"
+                            android:textAppearance="?attr/textAppearanceBodyLarge"
+                            android:visibility="gone"
+                            tools:visibility="visible" />
+
                         <com.google.android.material.button.MaterialButtonToggleGroup
                             android:id="@+id/color_mode_toggle_group"
                             android:layout_width="match_parent"

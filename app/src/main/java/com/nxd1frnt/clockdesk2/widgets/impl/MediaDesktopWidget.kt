@@ -304,6 +304,7 @@ class MediaDesktopWidget(
         val currentStyle = host.fontManager?.getMediaStyle() ?: MediaStyle.MINIMAL_TICKER
         applyStyleVisibility(currentStyle)
         updateTransportControls(false)
+        host.fontManager?.onMediaColorsApplied = { refreshArtworkColors() }
         powerStateManager.registerObserver(this)
     }
 
@@ -656,7 +657,8 @@ class MediaDesktopWidget(
 
     private fun applyExpressiveConnectedControlStyling() {
         val context = rootView?.context ?: return
-        val palette = UiMonetThemeManager.getPalette(context)
+        val palette = host.fontManager?.getExpressivePaletteForView(R.id.lastfm_layout)
+            ?: UiMonetThemeManager.getPalette(context)
         val density = context.resources.displayMetrics.density
         val outer = 24f * density
         val inner = 6f * density
@@ -715,13 +717,21 @@ class MediaDesktopWidget(
         shapeAnimators[button.id] = animator
     }
 
+    fun refreshArtworkColors() {
+        applyArtworkColors(artworkColors)
+    }
+
     private fun applyArtworkColors(colors: ArtworkColors) {
         artworkColors = colors
+        val effectiveAccent = host.fontManager?.applyNightShiftToColor(colors.accent, R.id.lastfm_layout)
+            ?: colors.accent
+        val effectiveOnAccent = host.fontManager?.applyNightShiftToColor(colors.onAccent, R.id.lastfm_layout)
+            ?: colors.onAccent
         artworkPlayPause?.let { button ->
-            button.backgroundTintList = ColorStateList.valueOf(colors.accent)
-            button.imageTintList = ColorStateList.valueOf(colors.onAccent)
+            button.backgroundTintList = ColorStateList.valueOf(effectiveAccent)
+            button.imageTintList = ColorStateList.valueOf(effectiveOnAccent)
         }
-        artworkSourceIcon?.setColorFilter(colors.accent, PorterDuff.Mode.SRC_IN)
+        artworkSourceIcon?.setColorFilter(effectiveAccent, PorterDuff.Mode.SRC_IN)
     }
 
     private fun syncPositionFromTrack(track: MusicTrack, isPlaying: Boolean) {
@@ -902,7 +912,9 @@ class MediaDesktopWidget(
                 icon.setImageResource(R.drawable.music_note)
                 icon.tag = null
             }
-            icon.setColorFilter(artworkColors.accent, PorterDuff.Mode.SRC_IN)
+            val effectiveAccent = host.fontManager?.applyNightShiftToColor(artworkColors.accent, R.id.lastfm_layout)
+                ?: artworkColors.accent
+            icon.setColorFilter(effectiveAccent, PorterDuff.Mode.SRC_IN)
         }
 
         // Handle badges on Compact & Expanded styles
@@ -1084,6 +1096,7 @@ class MediaDesktopWidget(
 
     override fun onDestroy() {
         onPause()
+        host.fontManager?.onMediaColorsApplied = null
         powerStateManager.unregisterObserver(this)
         rootView?.removeOnAttachStateChangeListener(attachListener)
         playbackTracker.cancelPauseTimeout()

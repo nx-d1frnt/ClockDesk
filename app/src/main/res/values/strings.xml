@@ -1242,4 +1242,5 @@
     <string name="cd_color_dynamic">Dynamic %1$s</string>
     <string name="cd_color_custom">Custom color %1$s</string>
     <string name="cd_color_solid">Color %1$s</string>
+    <string name="use_artwork_colors">Match album art</string>
 </resources>
