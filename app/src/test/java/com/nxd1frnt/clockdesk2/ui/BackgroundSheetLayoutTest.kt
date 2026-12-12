@@ -2,11 +2,20 @@ package com.nxd1frnt.clockdesk2.ui
 
 import android.app.Activity
 import android.app.Application
+import android.content.Context
 import android.view.LayoutInflater
 import android.view.View
 import androidx.constraintlayout.widget.ConstraintLayout
+import com.google.android.material.card.MaterialCardView
 import com.nxd1frnt.clockdesk2.R
+import com.nxd1frnt.clockdesk2.background.BackgroundManager
+import com.nxd1frnt.clockdesk2.daytimegetter.DayTimeGetter
+import com.nxd1frnt.clockdesk2.ui.settings.BackgroundSheetManager
 import com.nxd1frnt.clockdesk2.ui.settings.updateActionsRowHorizontalOffset
+import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView
+import com.nxd1frnt.clockdesk2.utils.LocationManager
+import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
+import com.nxd1frnt.clockdesk2.weathergetter.WeatherGetter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -106,5 +115,50 @@ class BackgroundSheetLayoutTest {
             "Expected shifted actionsRow left ($shiftedLeft) > applyBtn.right (${applyBtn.right})",
             shiftedLeft > applyBtn.right
         )
+    }
+
+    @Test
+    fun `show applies Monet theme colors on first open`() {
+        val prefs = activity.getSharedPreferences(UiMonetThemeManager.PREF_FILE, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putInt(UiMonetThemeManager.KEY_DYNAMIC_SEED_COLOR, 0xffcc3300.toInt())
+            .putBoolean(UiMonetThemeManager.KEY_UI_MONET_FROM_BACKGROUND, true)
+            .commit()
+        val palette = UiMonetThemeManager.getPalette(activity)
+
+        val root = LayoutInflater.from(activity).inflate(R.layout.sheet_backgrounds, null)
+        val locationManager = LocationManager(activity, 0)
+        val manager = BackgroundSheetManager(
+            floatingMenuView = root,
+            mainLayout = View(activity),
+            backgroundCustomizationTab = View(activity),
+            backgroundManager = BackgroundManager(activity),
+            dayTimeGetter = DayTimeGetter(activity, locationManager),
+            weatherGetter = WeatherGetter(activity, locationManager) {},
+            weatherView = DynamicBackgroundView(activity),
+            isMusicBackgroundApplied = { false },
+            onAddBackgroundRequested = {},
+            onPreviewImage = { _, _ -> },
+            onPreviewBlur = {},
+            onPreviewGradient = {},
+            onPreviewMusicAlbumArt = { _, _ -> },
+            onRestoreOriginalState = {},
+            onUpdateFilters = { _, _, _, _, _, _ -> },
+            onApplyCompleted = { _, _ -> },
+            onClearBackground = {},
+            onSheetStateChanged = {},
+            onCropRequested = {}
+        )
+
+        try {
+            manager.show()
+            val settingsCard = root.findViewById<MaterialCardView>(R.id.settings_main_card)
+            val bottomNavCard = root.findViewById<MaterialCardView>(R.id.bottom_nav_card)
+            assertEquals(palette.surfaceContainerHigh, settingsCard.cardBackgroundColor.defaultColor)
+            assertEquals(palette.surfaceContainerHigh, bottomNavCard.cardBackgroundColor.defaultColor)
+        } finally {
+            manager.onDestroy()
+            prefs.edit().clear().commit()
+        }
     }
 }

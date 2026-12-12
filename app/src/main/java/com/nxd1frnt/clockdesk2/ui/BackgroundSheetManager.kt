@@ -613,6 +613,7 @@ class BackgroundSheetManager(
         initialOffsetY = backgroundManager.getBgOffsetY()
         loadCurrentSettings()
         selectTab(currentTabId, animate = false)
+        refreshMonetTheme()
         scaleDownMainLayout()
         hideBackgroundTab()
         hideDock()
