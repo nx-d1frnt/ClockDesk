@@ -670,6 +670,44 @@ class WidgetMoverTest {
         }
     }
 
+    @Test fun childResizeUpdatesOwnAttachedPosition() {
+        withMultiWidgetFixture { _, _, timeView, dateView, _, mover ->
+            // timeView is 200x100 at (300, 300), dateView is 100x50
+            assertTrue(mover.setAttachment(dateView, timeView, mover.ATTACH_BOTTOM, mover.ATTACH_ALIGN_CENTER, 12f))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(350f, dateView.x, 0.5f)
+            assertEquals(412f, dateView.y, 0.5f)
+
+            // Resize attached child itself -> should re-center horizontally on anchor
+            dateView.layoutParams = ConstraintLayout.LayoutParams(160, 80).apply {
+                topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+                startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+            }
+            dateView.requestLayout()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(320f, dateView.x, 0.5f) // 300 + (200 - 160)/2
+            assertEquals(412f, dateView.y, 0.5f)
+        }
+    }
+
+    @Test fun animatedBoundsChangeWithoutLayoutChangeUpdatesAttachedChildViaPreDraw() {
+        withMultiWidgetFixture { _, desktop, timeView, dateView, _, mover ->
+            assertTrue(mover.setAttachment(dateView, timeView, mover.ATTACH_BOTTOM, mover.ATTACH_ALIGN_CENTER, 12f))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(350f, dateView.x, 0.5f)
+            assertEquals(412f, dateView.y, 0.5f)
+
+            // Simulate ChangeBounds updating left/top/right/bottom directly without firing OnLayoutChangeListener
+            timeView.right = timeView.left + 260
+            timeView.bottom = timeView.top + 140
+            desktop.viewTreeObserver.dispatchOnPreDraw()
+
+            assertEquals(380f, dateView.x, 0.5f) // 300 + (260 - 100)/2
+            assertEquals(452f, dateView.y, 0.5f) // 300 + 140 + 12
+        }
+    }
+
     private fun withMultiWidgetFixture(
         block: (Activity, ConstraintLayout, View, View, View, WidgetMover) -> Unit
     ) {

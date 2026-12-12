@@ -14,6 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -62,6 +63,7 @@ class WidgetMover(
                 view.setBackgroundResource(R.drawable.editable_border)
             }
         }
+        updatePreDrawListenerState()
         restoreOrderAndPositions()
     }
 
@@ -76,6 +78,7 @@ class WidgetMover(
                 view.setOnTouchListener(dragListener)
                 view.setBackgroundResource(R.drawable.editable_border)
             }
+            updatePreDrawListenerState()
             restoreOrderAndPositions()
         }
     }
@@ -91,6 +94,7 @@ class WidgetMover(
         if (views.remove(view)) {
             view.removeOnLayoutChangeListener(viewLayoutChangeListener)
             resolvedRestPositions.remove(view)
+            trackedBounds.remove(view)
             view.setOnTouchListener(null)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
                 view.background = null
@@ -98,6 +102,7 @@ class WidgetMover(
                 @Suppress("DEPRECATION")
                 view.setBackgroundDrawable(null)
             }
+            updatePreDrawListenerState()
             restoreOrderAndPositions()
         }
     }
@@ -120,6 +125,7 @@ class WidgetMover(
         prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
         isFirstRestore = true
         loadInitialState()
+        updatePreDrawListenerState()
         if (andRestore) {
             checkAndInitializeDefaults()
             restoreOrderAndPositions()
@@ -140,23 +146,120 @@ class WidgetMover(
 
     // Attachment & Resolution State
     private val resolvedRestPositions = mutableMapOf<View, Pair<Float, Float>>()
+    private val trackedBounds = HashMap<View, IntArray>()
+    private var preDrawListenerAttached = false
     private var pendingDockCandidate: WidgetAttachment? = null
     private var hadAttachmentBeforeDrag = false
     private var lastDockKey: String? = null
     private val dockThresholdPx: Float = 20f * context.resources.displayMetrics.density
+    private val persistFallbackRunnable = Runnable {
+        if (!isDragging && !isStackReordering) {
+            val freeViews = views.filter { isFreeMovementEnabled(it) }
+            if (freeViews.isNotEmpty()) {
+                resolveFreeViewsTopologically(freeViews, persistFallback = true)
+                snapshotTrackedBounds()
+            }
+        }
+    }
     private val viewLayoutChangeListener = View.OnLayoutChangeListener { v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
         if (isDragging || isStackReordering) return@OnLayoutChangeListener
         if (left == oldLeft && top == oldTop && right == oldRight && bottom == oldBottom) return@OnLayoutChangeListener
-        if (views.any { getAnchorView(it) === v }) {
-            parentView.post {
-                if (!isDragging && !isStackReordering) {
-                    val freeViews = views.filter { isFreeMovementEnabled(it) }
-                    if (freeViews.isNotEmpty()) {
-                        resolveFreeViewsTopologically(freeViews, persistFallback = true)
-                    }
-                }
+        if (getAttachment(v) != null || views.any { getAnchorView(it) === v }) {
+            refreshAttachedPositions(persistFallback = true)
+        }
+    }
+    private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
+        if (isDragging || isStackReordering) return@OnPreDrawListener true
+        var changed = false
+        for (v in views) {
+            val isParticipant = getAttachment(v) != null || views.any { getAnchorView(it) === v }
+            if (!isParticipant) continue
+            val prev = trackedBounds[v]
+            if (prev == null ||
+                prev[0] != v.left ||
+                prev[1] != v.top ||
+                prev[2] != v.right ||
+                prev[3] != v.bottom ||
+                prev[4] != v.visibility
+            ) {
+                changed = true
+                break
             }
         }
+        if (changed) {
+            snapshotTrackedBounds()
+            val freeViews = views.filter { isFreeMovementEnabled(it) }
+            if (freeViews.isNotEmpty()) {
+                resolveFreeViewsTopologically(freeViews, persistFallback = false)
+                parentView.removeCallbacks(persistFallbackRunnable)
+                parentView.postDelayed(persistFallbackRunnable, 300L)
+            }
+        }
+        true
+    }
+    private val parentAttachListener = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+            updatePreDrawListenerState()
+        }
+
+        override fun onViewDetachedFromWindow(v: View) {
+            detachPreDrawListener()
+        }
+    }
+
+    private fun hasAnyAttachment(): Boolean = views.any { getAttachment(it) != null }
+
+    private fun snapshotTrackedBounds() {
+        trackedBounds.keys.retainAll(views.toSet())
+        for (v in views) {
+            val arr = trackedBounds.getOrPut(v) { IntArray(5) }
+            arr[0] = v.left
+            arr[1] = v.top
+            arr[2] = v.right
+            arr[3] = v.bottom
+            arr[4] = v.visibility
+        }
+    }
+
+    private fun attachPreDrawListener() {
+        if (!preDrawListenerAttached && parentView.isAttachedToWindow) {
+            val vto = parentView.viewTreeObserver
+            if (vto.isAlive) {
+                vto.addOnPreDrawListener(preDrawListener)
+                preDrawListenerAttached = true
+            }
+        }
+    }
+
+    private fun detachPreDrawListener() {
+        parentView.removeCallbacks(persistFallbackRunnable)
+        if (preDrawListenerAttached) {
+            val vto = parentView.viewTreeObserver
+            if (vto.isAlive) {
+                vto.removeOnPreDrawListener(preDrawListener)
+            }
+            preDrawListenerAttached = false
+        }
+    }
+
+    private fun updatePreDrawListenerState() {
+        if (hasAnyAttachment()) {
+            snapshotTrackedBounds()
+            if (parentView.isAttachedToWindow) {
+                attachPreDrawListener()
+            }
+        } else {
+            detachPreDrawListener()
+        }
+    }
+
+    fun refreshAttachedPositions(persistFallback: Boolean = true) {
+        if (isDragging || isStackReordering) return
+        val freeViews = views.filter { isFreeMovementEnabled(it) }
+        if (freeViews.isNotEmpty()) {
+            resolveFreeViewsTopologically(freeViews, persistFallback = persistFallback)
+        }
+        snapshotTrackedBounds()
     }
 
     // Touch Handling
@@ -245,7 +348,9 @@ class WidgetMover(
     init {
         Logger.d("WidgetMover"){"WidgetMover initialized with ${views.size} views"}
         views.forEach { it.addOnLayoutChangeListener(viewLayoutChangeListener) }
+        parentView.addOnAttachStateChangeListener(parentAttachListener)
         loadInitialState()
+        updatePreDrawListenerState()
 
         if (autoInitialize) parentView.post {
             ensureLayoutReady {
@@ -354,6 +459,7 @@ class WidgetMover(
             clearAttachmentKeys(view)
             onAttachmentChanged?.invoke(view, null)
         }
+        updatePreDrawListenerState()
         restoreOrderAndPositions()
     }
 
@@ -417,6 +523,7 @@ class WidgetMover(
                 savePositionRaw(view, rx, ry)
                 clearAttachmentKeys(view)
                 onAttachmentChanged?.invoke(view, null)
+                updatePreDrawListenerState()
                 restoreOrderAndPositions()
             }
             return true
@@ -439,6 +546,7 @@ class WidgetMover(
             .apply()
         val updated = WidgetAttachment(anchorIdName, clampedSide, clampedAlign, clampedGap)
         onAttachmentChanged?.invoke(view, updated)
+        updatePreDrawListenerState()
         restoreOrderAndPositions()
         return true
     }
@@ -1611,6 +1719,7 @@ class WidgetMover(
             getAttachedDescendants(view).forEach { desc ->
                 savePosition(desc)
             }
+            updatePreDrawListenerState()
         }
         hadAttachmentBeforeDrag = false
     }

@@ -24,6 +24,8 @@ import androidx.core.widget.NestedScrollView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.transition.AutoTransition
+import androidx.transition.Transition
+import androidx.transition.TransitionListenerAdapter
 import androidx.transition.TransitionManager
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -1974,6 +1976,7 @@ class CustomizationSheetManager(
             .setDuration(120)
             .setInterpolator(MotionUtils.EMPHASIZED_ACCELERATE)
             .withEndAction {
+                var transitionScheduled = false
                 if (view.parent is ViewGroup) {
                     try {
                         TransitionManager.beginDelayedTransition(
@@ -1981,13 +1984,26 @@ class CustomizationSheetManager(
                             AutoTransition().apply {
                                 duration = 220
                                 interpolator = MotionUtils.EMPHASIZED
+                                addListener(object : TransitionListenerAdapter() {
+                                    override fun onTransitionEnd(transition: Transition) {
+                                        widgetMover.refreshAttachedPositions(persistFallback = true)
+                                    }
+
+                                    override fun onTransitionCancel(transition: Transition) {
+                                        widgetMover.refreshAttachedPositions(persistFallback = true)
+                                    }
+                                })
                             }
                         )
+                        transitionScheduled = true
                     } catch (_: Exception) {}
                 }
 
                 applyChange()
                 applyRealTimeFocusUpdate(true)
+                if (!transitionScheduled) {
+                    view.post { widgetMover.refreshAttachedPositions(persistFallback = true) }
+                }
 
                 view.animate()
                     .scaleX(1.0f)
