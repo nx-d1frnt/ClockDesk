@@ -3,18 +3,20 @@ package com.nxd1frnt.clockdesk2.widgets.impl
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Looper
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.nxd1frnt.clockdesk2.R
+import com.nxd1frnt.clockdesk2.smartchips.ui.WeatherDialog
 import com.nxd1frnt.clockdesk2.utils.ExpressiveShape
 import com.nxd1frnt.clockdesk2.utils.ExpressiveShapeDrawable
 import com.nxd1frnt.clockdesk2.utils.ExpressiveShapePaths
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 import com.nxd1frnt.clockdesk2.utils.WeatherStyle
-import com.nxd1frnt.clockdesk2.weathergetter.celsiusToFahrenheit
+import com.nxd1frnt.clockdesk2.weathergetter.WeatherGetter
 import com.nxd1frnt.clockdesk2.weathergetter.getWeatherIconRes
 import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetDefinition
 import com.nxd1frnt.clockdesk2.widgets.WidgetInstance
@@ -53,9 +55,20 @@ class WeatherDesktopWidget(
     private var splitTempView: TextView? = null
 
     private var currentStyle: WeatherStyle = WeatherStyle.MINIMAL
-    private var lastTempCelsius: Double? = null
-    private var lastWeatherCode: Int = 0
+    private var lastTemperature: Double? = null
+    private var lastWeatherCode: Int? = null
     private var lastIsDay: Boolean = true
+
+    private val weatherListener: () -> Unit = {
+        val view = rootView
+        if (view != null) {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                syncFromWeatherCache()
+            } else {
+                view.post { syncFromWeatherCache() }
+            }
+        }
+    }
 
     override fun bindView(view: View) {
         super.bindView(view)
@@ -86,13 +99,38 @@ class WeatherDesktopWidget(
         host.fontManager?.refreshWeatherLayout()
         applyStyleVisibility(currentStyle)
         applyExpressiveStyling()
+        WeatherGetter.registerListener(weatherListener)
+        syncFromWeatherCache()
+    }
+
+    override fun setupClickListeners() {
+        rootView?.setOnClickListener {
+            if (host.isEditMode) {
+                host.onWidgetClicked(this)
+            } else {
+                WeatherDialog.show(host.hostContext)
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        syncFromWeatherCache()
+    }
+
+    fun syncFromWeatherCache() {
+        updateWeather(
+            temperature = WeatherGetter.cachedTemperature,
+            weatherCode = WeatherGetter.cachedWeatherCode,
+            isDay = WeatherGetter.cachedIsDay ?: true
+        )
     }
 
     fun updateWeatherStyle(style: WeatherStyle) {
         currentStyle = style
         applyStyleVisibility(style)
         applyExpressiveStyling()
-        updateWeather(lastTempCelsius, lastWeatherCode, lastIsDay)
+        updateWeather(lastTemperature, lastWeatherCode, lastIsDay)
     }
 
     fun applyAppearanceFromFontManager(
@@ -147,7 +185,7 @@ class WeatherDesktopWidget(
         when (currentStyle) {
             WeatherStyle.MINIMAL -> Unit
             WeatherStyle.SHAPE_BADGE -> {
-                val shape = if (lastWeatherCode <= 1) ExpressiveShape.SCALLOP else ExpressiveShape.CLOVER
+                val shape = if ((lastWeatherCode ?: 0) <= 1) ExpressiveShape.SCALLOP else ExpressiveShape.CLOVER
                 val existing = shapeBadgeContainer?.background as? ExpressiveShapeDrawable
                 if (existing != null) {
                     existing.shape = shape
@@ -194,8 +232,8 @@ class WeatherDesktopWidget(
         }
     }
 
-    fun updateWeather(temperatureCelsius: Double?, weatherCode: Int, isDay: Boolean) {
-        lastTempCelsius = temperatureCelsius
+    fun updateWeather(temperature: Double?, weatherCode: Int?, isDay: Boolean) {
+        lastTemperature = temperature
         lastWeatherCode = weatherCode
         lastIsDay = isDay
 
@@ -203,26 +241,30 @@ class WeatherDesktopWidget(
         val iconView = weatherIconView ?: return
 
         val prefs = host.getPreferences()
-        val tempUnit = prefs.getString("temp_unit", "C") ?: "C"
+        val tempUnit = prefs.getString("temperature_unit", "celsius") ?: "celsius"
+        val unitSymbol = if (tempUnit == "fahrenheit") "F" else "C"
 
-        if (temperatureCelsius != null) {
-            val displayTemp = if (tempUnit == "F") {
-                celsiusToFahrenheit(temperatureCelsius)
-            } else {
-                temperatureCelsius
-            }
-            val rounded = displayTemp.roundToInt()
-            val fullText = "$rounded°$tempUnit"
+        if (temperature != null) {
+            val rounded = temperature.roundToInt()
+            val fullText = "$rounded°$unitSymbol"
             textView.text = fullText
             badgeTempView?.text = fullText
             heroTempView?.text = "$rounded°"
-            heroUnitView?.text = tempUnit
+            heroUnitView?.text = unitSymbol
             splitTempView?.text = fullText
         } else {
-            heroUnitView?.text = tempUnit
+            textView.text = "--"
+            badgeTempView?.text = "--"
+            heroTempView?.text = "--"
+            heroUnitView?.text = unitSymbol
+            splitTempView?.text = "--"
         }
 
-        val iconRes = getWeatherIconRes(weatherCode, isDay)
+        val iconRes = if (weatherCode != null) {
+            getWeatherIconRes(weatherCode, isDay)
+        } else {
+            R.drawable.ic_weather_unknown
+        }
         iconView.setImageResource(iconRes)
         badgeIconView?.setImageResource(iconRes)
         heroIconView?.setImageResource(iconRes)
@@ -234,6 +276,7 @@ class WeatherDesktopWidget(
     }
 
     override fun onDestroy() {
+        WeatherGetter.unregisterListener(weatherListener)
         if (host.fontManager?.onWeatherAppearanceChanged != null) {
             host.fontManager?.onWeatherAppearanceChanged = null
         }
