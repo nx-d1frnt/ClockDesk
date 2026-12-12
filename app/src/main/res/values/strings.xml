@@ -1261,4 +1261,37 @@
     <string name="attach_align_end">End</string>
     <string name="widget_attachment_gap">Gap</string>
     <string name="widget_attachment_gap_format">%1$d dp</string>
+
+    <!-- Media Desk -->
+    <string name="desk_type_media">Now Playing</string>
+    <string name="desk_type_media_desc">Full-screen media player with synced lyrics</string>
+    <string name="media_desk_empty_title">Nothing playing</string>
+    <string name="media_desk_empty_desc">Start music on this device or a connected PC</string>
+    <string name="media_desk_no_lyrics">No lyrics found for this track</string>
+    <string name="media_desk_loading_lyrics">Loading lyrics…</string>
+    <string name="media_desk_lyrics_title">Lyrics</string>
+    <string name="media_desk_prev">Previous track</string>
+    <string name="media_desk_play">Play</string>
+    <string name="media_desk_pause">Pause</string>
+    <string name="media_desk_next">Next track</string>
+
+    <!-- Soundscape Desk -->
+    <string name="desk_type_soundscape">Soundscape</string>
+    <string name="desk_type_soundscape_desc">Ambient sleep sounds with sleep timer and bedside dim</string>
+    <string name="soundscape_dim">Dim screen</string>
+    <string name="soundscape_play">Play</string>
+    <string name="soundscape_pause">Pause</string>
+    <string name="soundscape_volume">Volume</string>
+    <string name="soundscape_sleep_timer">Sleep timer</string>
+    <string name="soundscape_timer_off">Off</string>
+    <string name="soundscape_timer_15m">15m</string>
+    <string name="soundscape_timer_30m">30m</string>
+    <string name="soundscape_timer_60m">60m</string>
+    <string name="soundscape_preset_rain">Rain</string>
+    <string name="soundscape_preset_brown_noise">Brown noise</string>
+    <string name="soundscape_preset_ocean">Ocean</string>
+    <string name="soundscape_preset_fireplace">Fireplace</string>
+    <string name="soundscape_playing">Playing</string>
+    <string name="soundscape_paused">Paused</string>
+    <string name="soundscape_audio_error">Audio output unavailable</string>
 </resources>

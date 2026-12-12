@@ -1230,4 +1230,37 @@
     <string name="attach_align_end">Конец</string>
     <string name="widget_attachment_gap">Отступ</string>
     <string name="widget_attachment_gap_format">%1$d dp</string>
+
+    <!-- Media Desk -->
+    <string name="desk_type_media">Медиа</string>
+    <string name="desk_type_media_desc">Полноэкранный плеер и синхронизированный текст песни</string>
+    <string name="media_desk_empty_title">Ничего не играет</string>
+    <string name="media_desk_empty_desc">Включите музыку на устройстве или подключённом ПК</string>
+    <string name="media_desk_no_lyrics">Текст песни не найден</string>
+    <string name="media_desk_loading_lyrics">Загрузка текста…</string>
+    <string name="media_desk_lyrics_title">Текст песни</string>
+    <string name="media_desk_prev">Предыдущий трек</string>
+    <string name="media_desk_play">Воспроизвести</string>
+    <string name="media_desk_pause">Пауза</string>
+    <string name="media_desk_next">Следующий трек</string>
+
+    <!-- Soundscape Desk -->
+    <string name="desk_type_soundscape">Звуки для сна</string>
+    <string name="desk_type_soundscape_desc">Фоновые звуки с таймером сна и приглушением экрана</string>
+    <string name="soundscape_dim">Приглушить</string>
+    <string name="soundscape_play">Включить</string>
+    <string name="soundscape_pause">Пауза</string>
+    <string name="soundscape_volume">Громкость</string>
+    <string name="soundscape_sleep_timer">Таймер сна</string>
+    <string name="soundscape_timer_off">Выкл</string>
+    <string name="soundscape_timer_15m">15м</string>
+    <string name="soundscape_timer_30m">30м</string>
+    <string name="soundscape_timer_60m">60м</string>
+    <string name="soundscape_preset_rain">Дождь</string>
+    <string name="soundscape_preset_brown_noise">Коричневый шум</string>
+    <string name="soundscape_preset_ocean">Океан</string>
+    <string name="soundscape_preset_fireplace">Камин</string>
+    <string name="soundscape_playing">Воспроизводится</string>
+    <string name="soundscape_paused">На паузе</string>
+    <string name="soundscape_audio_error">Аудиовыход недоступен</string>
 </resources>

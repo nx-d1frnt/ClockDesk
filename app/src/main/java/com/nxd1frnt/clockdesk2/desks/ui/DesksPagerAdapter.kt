@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.nxd1frnt.clockdesk2.desks.DeskItem
 import com.nxd1frnt.clockdesk2.desks.DeskManager
 import com.nxd1frnt.clockdesk2.desks.DeskType
+import com.nxd1frnt.clockdesk2.music.PluginState
 import com.nxd1frnt.clockdesk2.utils.UiMonetPalette
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 
@@ -18,6 +19,9 @@ class DesksPagerAdapter(
     private val deskManager: DeskManager,
     private val widgetsView: View,
     private val requestCalendarPermission: () -> Unit,
+    private val mediaControls: MediaDeskControls = MediaDeskControls(),
+    private val onToggleNightDim: () -> Unit = {},
+    private val isNightDimActive: () -> Boolean = { false },
     private val onWidgetDeskSelected: (DeskItem) -> Unit
 ) : RecyclerView.Adapter<DesksPagerAdapter.DeskPageViewHolder>() {
     private val desks = deskManager.getDesks().toMutableList()
@@ -63,7 +67,12 @@ class DesksPagerAdapter(
         pageViews.forEach { (id, view) ->
             (view as? WebKioskDeskView)?.setPageActive(hostResumed && id == selectedDeskId)
             (view as? AgendaDeskView)?.setPageActive(hostResumed && id == selectedDeskId)
+            (view as? MediaDeskView)?.setPageActive(hostResumed && id == selectedDeskId)
         }
+    }
+
+    fun updateMusicState(state: PluginState) {
+        pageViews.values.filterIsInstance<MediaDeskView>().forEach { it.updateMusicState(state) }
     }
 
     fun refreshAgendaPermissions() {
@@ -139,6 +148,7 @@ class DesksPagerAdapter(
                 view.setPageActive(hostResumed && desk.id == selectedDeskId)
             }
             (view as? AgendaDeskView)?.setPageActive(hostResumed && desk.id == selectedDeskId)
+            (view as? MediaDeskView)?.setPageActive(hostResumed && desk.id == selectedDeskId)
             attach(holder, view)
         }
         trimDetachedPages()
@@ -154,6 +164,8 @@ class DesksPagerAdapter(
                 is AlarmsDeskView -> view.refreshMonetTheme(palette)
                 is NotificationsDeskView -> view.refreshMonetTheme(palette)
                 is AgendaDeskView -> view.refreshMonetTheme(palette)
+                is MediaDeskView -> view.refreshMonetTheme(palette)
+                is SoundscapeDeskView -> view.refreshMonetTheme(palette)
                 else -> {
                     UiMonetThemeManager.applyLiveToViewHierarchy(view, palette)
                     DeskForegroundStyle.apply(view)
@@ -173,6 +185,8 @@ class DesksPagerAdapter(
             DeskType.WEB_KIOSK -> WebKioskDeskView(context)
             DeskType.NOTIFICATIONS -> NotificationsDeskView(context)
             DeskType.AGENDA -> AgendaDeskView(context, requestCalendarPermission)
+            DeskType.MEDIA -> MediaDeskView(context, mediaControls)
+            DeskType.SOUNDSCAPE -> SoundscapeDeskView(context, onToggleNightDim, isNightDimActive)
             DeskType.WIDGETS -> error("Widgets use the activity host")
         }
         val palette = UiMonetThemeManager.getPalette(context)
@@ -184,6 +198,8 @@ class DesksPagerAdapter(
             is AlarmsDeskView -> page.refreshMonetTheme(palette)
             is NotificationsDeskView -> page.refreshMonetTheme(palette)
             is AgendaDeskView -> page.refreshMonetTheme(palette)
+            is MediaDeskView -> page.refreshMonetTheme(palette)
+            is SoundscapeDeskView -> page.refreshMonetTheme(palette)
             else -> {
                 UiMonetThemeManager.applyLiveToViewHierarchy(page, palette)
                 DeskForegroundStyle.apply(page)
@@ -235,6 +251,8 @@ class DesksPagerAdapter(
         (view as? TimerDeskView)?.dispose()
         (view as? AlarmsDeskView)?.dispose()
         (view as? AgendaDeskView)?.dispose()
+        (view as? MediaDeskView)?.dispose()
+        (view as? SoundscapeDeskView)?.dispose()
     }
 
     fun destroy() {

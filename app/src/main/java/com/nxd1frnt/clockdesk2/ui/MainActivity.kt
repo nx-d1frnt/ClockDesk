@@ -217,6 +217,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     // State Variables
     private var musicManager: MusicPluginManager? = null
     private var currentMusicState: PluginState = PluginState.Idle
+    private var soundscapeDimActive = false
     private val musicStateUpdates = ForegroundStateDispatcher<PluginState> { applyMusicStateUpdate(it) }
     private var lastTrackInfo: String? = null
     private var wasMusicBackgroundApplied = false
@@ -911,7 +912,20 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     }
 
     private fun setupDesksSystem() {
-        desksPagerAdapter = DesksPagerAdapter(deskManager, primaryWidgetsContainer, ::requestAgendaCalendarPermission) { desk ->
+        val mediaControls = com.nxd1frnt.clockdesk2.desks.ui.MediaDeskControls(
+            onPlayPause = { musicManager?.togglePlayPause() },
+            onNext = { musicManager?.next() },
+            onPrevious = { musicManager?.previous() },
+            currentState = { currentMusicState }
+        )
+        desksPagerAdapter = DesksPagerAdapter(
+            deskManager = deskManager,
+            widgetsView = primaryWidgetsContainer,
+            requestCalendarPermission = ::requestAgendaCalendarPermission,
+            mediaControls = mediaControls,
+            onToggleNightDim = ::toggleSoundscapeDim,
+            isNightDimActive = { soundscapeDimActive }
+        ) { desk ->
             if (desktopWidgetManager.layoutKey != desk.widgetLayoutKey) {
                 if (isEditMode) exitEditMode()
                 val positionsName = DesktopWidgetManager.positionPreferencesName(desk.widgetLayoutKey)
@@ -2078,6 +2092,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         if (::entranceAnimationManager.isInitialized) entranceAnimationManager.destroy()
         if (::mainLayout.isInitialized) mainLayout.removeCallbacks(playEntranceAnimationRunnable)
         if (::desksPagerAdapter.isInitialized) desksPagerAdapter.destroy()
+        if (isFinishing) com.nxd1frnt.clockdesk2.soundscape.SoundscapeEngine.stop()
         musicStateUpdates.pause()
         musicStateUpdates.clear()
         backgroundLoads.pause()
@@ -2338,6 +2353,9 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             lyricsLayout.clearAnimation()
             lyricsLayout.visibility = View.GONE
             lyricsLayout.alpha = 0f
+        }
+        if (::desksPagerAdapter.isInitialized) {
+            desksPagerAdapter.updateMusicState(state)
         }
 
         if (state is PluginState.Idle || state is PluginState.Disabled) {
@@ -4411,6 +4429,15 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             @Suppress("DEPRECATION")
             val flags = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             if (ringing) window.addFlags(flags) else window.clearFlags(flags)
+        }
+    }
+
+    private fun toggleSoundscapeDim() {
+        soundscapeDimActive = !soundscapeDimActive
+        if (soundscapeDimActive) {
+            applyBrightnessOverride(0.02f)
+        } else {
+            restoreNormalBrightness()
         }
     }
 

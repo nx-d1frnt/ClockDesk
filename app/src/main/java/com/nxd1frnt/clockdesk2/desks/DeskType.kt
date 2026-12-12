@@ -18,7 +18,9 @@ enum class DeskType(
     ALARMS("alarms", R.string.desk_type_alarms, R.string.desk_type_alarms_desc, R.drawable.ic_alarm),
     WEB_KIOSK("web_kiosk", R.string.desk_type_web_kiosk, R.string.desk_type_web_kiosk_desc, R.drawable.ic_web),
     NOTIFICATIONS("notifications", R.string.desk_type_notifications, R.string.desk_type_notifications_desc, R.drawable.ic_notifications),
-    AGENDA("agenda", R.string.desk_type_agenda, R.string.desk_type_agenda_desc, R.drawable.ic_calendar);
+    AGENDA("agenda", R.string.desk_type_agenda, R.string.desk_type_agenda_desc, R.drawable.ic_calendar),
+    MEDIA("media", R.string.desk_type_media, R.string.desk_type_media_desc, R.drawable.ic_music_icon),
+    SOUNDSCAPE("soundscape", R.string.desk_type_soundscape, R.string.desk_type_soundscape_desc, R.drawable.ic_bedtime);
 
     companion object {
         fun fromTypeId(typeId: String): DeskType =
