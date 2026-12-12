@@ -366,6 +366,15 @@
                             android:orientation="horizontal"
                             android:clipToPadding="false"
                             android:paddingHorizontal="16dp" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/lyrics_variable_font_animation_switch"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:paddingHorizontal="16dp"
+                            android:text="@string/lyrics_variable_font_animation"
+                            android:visibility="gone" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 

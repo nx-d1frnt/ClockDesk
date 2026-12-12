@@ -96,6 +96,16 @@ class LyricsDesktopWidget(
 
     private var syncTickerRunnable: Runnable? = null
     private var isFadingOut: Boolean = false
+    private var lastTransitionDirection: Int = 1
+    private var expressiveOnContainerColor: Int? = null
+    private val textColorAnimators = mutableMapOf<Int, ValueAnimator>()
+    private val variationAnimators = mutableMapOf<Int, ValueAnimator>()
+    private var variableFontConfig: VariableFontAnimationConfig? = null
+
+    private data class VariableFontAnimationConfig(
+        val baseAxes: Map<String, Float>,
+        val animatedRanges: Map<String, Pair<Float, Float>>
+    )
 
     private val attachListener = object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) { resumeSyncTicker() }
@@ -111,11 +121,30 @@ class LyricsDesktopWidget(
     }
 
     private fun resetTextViewAnimations() {
-        listOfNotNull(singleLineText, prevText, currentText, nextText).forEach { tv ->
-            tv.animate().setListener(null).cancel()
-            tv.translationY = 0f
-            tv.scaleX = 1f
-            tv.scaleY = 1f
+        textColorAnimators.values.forEach { it.cancel() }
+        textColorAnimators.clear()
+        variationAnimators.values.forEach { it.cancel() }
+        variationAnimators.clear()
+        listOfNotNull(singleLineText, prevText, currentText, nextText, singleInstrumental, focusInstrumental, cardInstrumental).forEach { v ->
+            v.animate().setListener(null).cancel()
+            v.translationY = 0f
+            v.scaleX = 1f
+            v.scaleY = 1f
+        }
+        expressiveOnContainerColor?.let { currentText?.setTextColor(it) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            variableFontConfig?.let { cfg ->
+                val targetVariation = formatVariationSettings(
+                    cfg.baseAxes,
+                    cfg.animatedRanges.mapValues { (_, range) -> range.second }
+                )
+                listOfNotNull(singleLineText, currentText).forEach { tv ->
+                    try {
+                        tv.fontVariationSettings = targetVariation
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
         }
     }
 
@@ -158,6 +187,8 @@ class LyricsDesktopWidget(
         host.fontManager?.onLyricsAppearanceChanged = { typeface, variationSettings, textColor, _, sizeSp, alpha, _ ->
             currentTextColor = textColor
             currentAlpha = alpha
+            variableFontConfig = buildVariableFontConfig()
+            lyricsAdapter.updateVariableFontConfig(variableFontConfig)
             lyricsAdapter.updateAppearance(typeface, variationSettings, textColor, sizeSp, alpha, recyclerView)
             applyExpressiveHighlightStyling(host.fontManager?.getLyricsStyle() == LyricsStyle.EXPRESSIVE_HIGHLIGHT)
             updateVisibleInstrumentalAppearance()
@@ -184,6 +215,8 @@ class LyricsDesktopWidget(
             layout.alpha = 1f
             layout.translationX = host.getRestTranslationX(layout)
             layout.translationY = host.getRestTranslationY(layout)
+            layout.scaleX = 1f
+            layout.scaleY = 1f
             lyricsRepo.updateLastPlayedLineIndex(lastPlayedLineIndex)
             val currentStyle = host.fontManager?.getLyricsStyle() ?: LyricsStyle.FOCUS_THREE_LINE
             applyStyleVisibility(currentStyle)
@@ -260,6 +293,7 @@ class LyricsDesktopWidget(
         if (enabled) {
             val palette = host.fontManager?.getExpressivePaletteForView(R.id.lyrics_layout)
                 ?: UiMonetThemeManager.getPalette(tv.context)
+            expressiveOnContainerColor = palette.onPrimaryContainer
             tv.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 20f * density
@@ -272,6 +306,7 @@ class LyricsDesktopWidget(
             prevText?.alpha = 0.40f
             nextText?.alpha = 0.40f
         } else {
+            expressiveOnContainerColor = null
             tv.background = null
             tv.setPadding(0, 0, 0, 0)
             currentTextColor?.let { tv.setTextColor(it) }
@@ -332,6 +367,7 @@ class LyricsDesktopWidget(
             currentLyrics = null
             activeLineIndex = -1
             activeInstrumental = null
+            lastTransitionDirection = 1
             isUserScrollingCard = false
             clearDisplayedLyrics()
             updateWidgetVisibility(animate = animate)
@@ -405,6 +441,11 @@ class LyricsDesktopWidget(
         val newInstrumental = LrcParser.findInstrumentalSegment(lyrics.syncedLines, posMs, currentTrack?.durationMs)
         if (forceRender || newIndex != activeLineIndex || newInstrumental != activeInstrumental) {
             val indexChanged = newIndex != activeLineIndex
+            if (newIndex >= 0 && activeLineIndex >= 0 && indexChanged) {
+                lastTransitionDirection = if (newIndex > activeLineIndex) 1 else -1
+            } else if (indexChanged) {
+                lastTransitionDirection = 1
+            }
             activeLineIndex = newIndex
             activeInstrumental = newInstrumental
             if (newIndex >= 0) {
@@ -421,22 +462,25 @@ class LyricsDesktopWidget(
 
     private fun clearDisplayedLyrics() {
         resetTextViewAnimations()
+        lastTransitionDirection = 1
         singleLineText?.text = ""
         prevText?.text = ""
         currentText?.text = ""
         nextText?.text = ""
         plainText?.text = ""
         singleLineText?.visibility = View.VISIBLE
+        singleLineText?.alpha = currentAlpha
         currentText?.visibility = View.VISIBLE
-        hideAllInstrumentalIndicators()
+        currentText?.alpha = currentAlpha
+        hideAllInstrumentalIndicators(animate = false)
         activeInstrumental = null
         lyricsAdapter.submitLines(emptyList())
     }
 
-    private fun hideAllInstrumentalIndicators() {
-        singleInstrumental?.visibility = View.GONE
-        focusInstrumental?.visibility = View.GONE
-        cardInstrumental?.visibility = View.GONE
+    private fun hideAllInstrumentalIndicators(animate: Boolean = false) {
+        setViewAnimatedVisibility(singleInstrumental, visible = false, animate = animate)
+        setViewAnimatedVisibility(focusInstrumental, visible = false, animate = animate)
+        setViewAnimatedVisibility(cardInstrumental, visible = false, animate = animate)
     }
 
     private fun updateVisibleInstrumentalAppearance() {
@@ -616,34 +660,49 @@ class LyricsDesktopWidget(
 
             when (style) {
                 LyricsStyle.SINGLE_LINE -> {
-                    singleLineText?.animate()?.setListener(null)?.cancel()
-                    singleLineText?.text = ""
-                    singleLineText?.visibility = View.GONE
-                    focusInstrumental?.visibility = View.GONE
-                    cardInstrumental?.visibility = View.GONE
-                    singleInstrumental?.let { indicator ->
-                        indicator.visibility = View.VISIBLE
-                        applyInstrumentalAppearance(indicator, playbackTracker.isPlaying)
-                        indicator.setProgressCompat(progress, animate && shouldAnimate())
+                    textColorAnimators.remove(singleLineText?.id)?.cancel()
+                    variationAnimators.remove(singleLineText?.id)?.cancel()
+                    setViewAnimatedVisibility(focusInstrumental, visible = false, animate = false)
+                    setViewAnimatedVisibility(cardInstrumental, visible = false, animate = false)
+                    swapSlotViews(
+                        outgoing = singleLineText,
+                        incoming = singleInstrumental,
+                        animate = animate,
+                        onOutgoingHidden = { singleLineText?.text = "" }
+                    ) {
+                        singleInstrumental?.let { indicator ->
+                            applyInstrumentalAppearance(indicator, playbackTracker.isPlaying)
+                            setViewAnimatedVisibility(indicator, visible = true, animate = animate, targetAlpha = currentAlpha)
+                            indicator.setProgressCompat(progress, animate && shouldAnimate())
+                        }
                     }
                 }
                 LyricsStyle.FOCUS_THREE_LINE, LyricsStyle.EXPRESSIVE_HIGHLIGHT -> {
-                    currentText?.animate()?.setListener(null)?.cancel()
-                    currentText?.text = ""
-                    currentText?.visibility = View.GONE
-                    singleInstrumental?.visibility = View.GONE
-                    cardInstrumental?.visibility = View.GONE
-                    focusInstrumental?.let { indicator ->
-                        indicator.visibility = View.VISIBLE
-                        applyInstrumentalAppearance(indicator, playbackTracker.isPlaying)
-                        indicator.setProgressCompat(progress, animate && shouldAnimate())
+                    textColorAnimators.remove(currentText?.id)?.cancel()
+                    variationAnimators.remove(currentText?.id)?.cancel()
+                    setViewAnimatedVisibility(singleInstrumental, visible = false, animate = false)
+                    setViewAnimatedVisibility(cardInstrumental, visible = false, animate = false)
+                    swapSlotViews(
+                        outgoing = currentText,
+                        incoming = focusInstrumental,
+                        animate = animate,
+                        onOutgoingHidden = { currentText?.text = "" }
+                    ) {
+                        focusInstrumental?.let { indicator ->
+                            applyInstrumentalAppearance(indicator, playbackTracker.isPlaying)
+                            setViewAnimatedVisibility(indicator, visible = true, animate = animate, targetAlpha = currentAlpha)
+                            indicator.setProgressCompat(progress, animate && shouldAnimate())
+                        }
                     }
-                    animateTextChange(prevText, prevLine, animate)
-                    animateTextChange(nextText, nextLine, animate)
+                    val forward = lastTransitionDirection >= 0
+                    val prevDelay = if (animate) (if (forward) 0L else 50L) else 0L
+                    val nextDelay = if (animate) (if (forward) 50L else 0L) else 0L
+                    animateTextChange(prevText, prevLine, animate, direction = lastTransitionDirection, startDelayMs = prevDelay)
+                    animateTextChange(nextText, nextLine, animate, direction = lastTransitionDirection, startDelayMs = nextDelay)
                 }
                 LyricsStyle.SCROLLING_CARD -> {
-                    singleInstrumental?.visibility = View.GONE
-                    focusInstrumental?.visibility = View.GONE
+                    setViewAnimatedVisibility(singleInstrumental, visible = false, animate = false)
+                    setViewAnimatedVisibility(focusInstrumental, visible = false, animate = false)
                     recyclerView?.visibility = View.VISIBLE
                     plainScroll?.visibility = View.GONE
                     if (!lyricsAdapter.hasLines(lines)) {
@@ -658,8 +717,8 @@ class LyricsDesktopWidget(
                         }
                     }
                     cardInstrumental?.let { indicator ->
-                        indicator.visibility = View.VISIBLE
                         applyInstrumentalAppearance(indicator, playbackTracker.isPlaying)
+                        setViewAnimatedVisibility(indicator, visible = true, animate = animate, targetAlpha = currentAlpha)
                         indicator.setProgressCompat(progress, animate && shouldAnimate())
                     }
                 }
@@ -667,23 +726,64 @@ class LyricsDesktopWidget(
             return
         }
 
-        hideAllInstrumentalIndicators()
         val currLine = if (idx in lines.indices) lines[idx].text.ifBlank { "♪" } else ""
         val prevLine = if (idx - 1 in lines.indices) lines[idx - 1].text else ""
         val nextLine = if (idx + 1 in lines.indices) lines[idx + 1].text else ""
 
         when (style) {
             LyricsStyle.SINGLE_LINE -> {
-                singleLineText?.visibility = View.VISIBLE
-                animateTextChange(singleLineText, currLine, animate)
+                setViewAnimatedVisibility(focusInstrumental, visible = false, animate = false)
+                setViewAnimatedVisibility(cardInstrumental, visible = false, animate = false)
+                swapSlotViews(
+                    outgoing = singleInstrumental,
+                    incoming = singleLineText,
+                    animate = animate
+                ) {
+                    singleLineText?.let { tv ->
+                        if (tv.visibility != View.VISIBLE) {
+                            tv.animate().setListener(null).cancel()
+                            tv.scaleX = 1f
+                            tv.scaleY = 1f
+                            tv.visibility = View.VISIBLE
+                        }
+                    }
+                    animateTextChange(singleLineText, currLine, animate, direction = lastTransitionDirection)
+                }
             }
             LyricsStyle.FOCUS_THREE_LINE, LyricsStyle.EXPRESSIVE_HIGHLIGHT -> {
-                currentText?.visibility = View.VISIBLE
-                animateTextChange(prevText, prevLine, animate)
-                animateTextChange(currentText, currLine, animate)
-                animateTextChange(nextText, nextLine, animate)
+                val focusWasVisible = focusInstrumental?.visibility == View.VISIBLE
+                setViewAnimatedVisibility(singleInstrumental, visible = false, animate = false)
+                setViewAnimatedVisibility(cardInstrumental, visible = false, animate = false)
+                val forward = lastTransitionDirection >= 0
+                val prevDelay = if (animate) (if (forward) 0L else 50L) else 0L
+                val currDelay = if (animate) 25L else 0L
+                val nextDelay = if (animate) (if (forward) 50L else 0L) else 0L
+                swapSlotViews(
+                    outgoing = focusInstrumental,
+                    incoming = currentText,
+                    animate = animate
+                ) {
+                    currentText?.let { tv ->
+                        if (tv.visibility != View.VISIBLE) {
+                            tv.animate().setListener(null).cancel()
+                            tv.scaleX = 1f
+                            tv.scaleY = 1f
+                            tv.visibility = View.VISIBLE
+                        }
+                    }
+                    animateTextChange(
+                        currentText,
+                        currLine,
+                        animate,
+                        direction = lastTransitionDirection,
+                        startDelayMs = if (focusWasVisible) 0L else currDelay
+                    )
+                }
+                animateTextChange(prevText, prevLine, animate, direction = lastTransitionDirection, startDelayMs = prevDelay)
+                animateTextChange(nextText, nextLine, animate, direction = lastTransitionDirection, startDelayMs = nextDelay)
             }
             LyricsStyle.SCROLLING_CARD -> {
+                hideAllInstrumentalIndicators(animate = animate)
                 recyclerView?.visibility = View.VISIBLE
                 plainScroll?.visibility = View.GONE
                 if (!lyricsAdapter.hasLines(lines)) {
@@ -752,8 +852,243 @@ class LyricsDesktopWidget(
         lm.startSmoothScroll(scroller)
     }
 
-    private fun animateTextChange(view: TextView?, newText: String, animate: Boolean) {
+    private fun applyTextPivot(tv: TextView) {
+        if (tv.width <= 0 || tv.height <= 0) return
+        val gravityMode = (recyclerView?.getTag(R.id.lyrics_recycler_view) as? Int) ?: GRAVITY_CENTER
+        tv.pivotX = when (gravityMode) {
+            GRAVITY_START -> 0f
+            GRAVITY_END -> tv.width.toFloat()
+            else -> tv.width / 2f
+        }
+        tv.pivotY = tv.height / 2f
+    }
+
+    private fun setViewAnimatedVisibility(
+        view: View?,
+        visible: Boolean,
+        animate: Boolean,
+        targetAlpha: Float = currentAlpha,
+        onHidden: (() -> Unit)? = null
+    ) {
+        val v = view ?: return
+        if (!animate || !shouldAnimate()) {
+            v.animate().setListener(null).cancel()
+            v.scaleX = 1f
+            v.scaleY = 1f
+            v.translationY = 0f
+            v.alpha = if (visible) targetAlpha else 0f
+            v.visibility = if (visible) View.VISIBLE else View.GONE
+            if (!visible) {
+                onHidden?.invoke()
+            }
+            return
+        }
+
+        if (visible) {
+            val wasHidden = v.visibility != View.VISIBLE
+            v.animate().setListener(null).cancel()
+            if (wasHidden) {
+                v.alpha = 0f
+                v.scaleX = 0.88f
+                v.scaleY = 0.88f
+                v.visibility = View.VISIBLE
+            }
+            v.animate()
+                .alpha(targetAlpha)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(240L)
+                .setInterpolator(MotionUtils.EMPHASIZED_DECELERATE)
+                .setListener(null)
+                .start()
+        } else {
+            if (v.visibility == View.GONE) {
+                onHidden?.invoke()
+                return
+            }
+            v.animate().setListener(null).cancel()
+            v.animate()
+                .alpha(0f)
+                .scaleX(0.88f)
+                .scaleY(0.88f)
+                .setDuration(150L)
+                .setInterpolator(MotionUtils.EMPHASIZED_ACCELERATE)
+                .setListener(object : AnimatorListenerAdapter() {
+                    private var canceled = false
+                    override fun onAnimationCancel(animation: Animator) {
+                        canceled = true
+                        v.animate().setListener(null)
+                    }
+
+                    override fun onAnimationEnd(animation: Animator) {
+                        v.animate().setListener(null)
+                        if (!canceled) {
+                            v.visibility = View.GONE
+                            v.scaleX = 1f
+                            v.scaleY = 1f
+                            onHidden?.invoke()
+                        }
+                    }
+                })
+                .start()
+        }
+    }
+
+    private fun swapSlotViews(
+        outgoing: View?,
+        incoming: View?,
+        animate: Boolean,
+        onOutgoingHidden: (() -> Unit)? = null,
+        onIncomingReady: () -> Unit
+    ) {
+        if (!animate || !shouldAnimate() || outgoing == null || outgoing.visibility != View.VISIBLE) {
+            if (outgoing != null) {
+                outgoing.animate().setListener(null).cancel()
+                outgoing.scaleX = 1f
+                outgoing.scaleY = 1f
+                outgoing.translationY = 0f
+                outgoing.alpha = 0f
+                outgoing.visibility = View.GONE
+                onOutgoingHidden?.invoke()
+            }
+            onIncomingReady()
+            return
+        }
+
+        outgoing.animate().setListener(null).cancel()
+        incoming?.animate()?.setListener(null)?.cancel()
+        if (incoming != null && incoming.visibility != View.GONE) {
+            incoming.visibility = View.GONE
+        }
+        outgoing.animate()
+            .alpha(0f)
+            .scaleX(0.88f)
+            .scaleY(0.88f)
+            .setDuration(110L)
+            .setInterpolator(MotionUtils.EMPHASIZED_ACCELERATE)
+            .setListener(object : AnimatorListenerAdapter() {
+                private var canceled = false
+                override fun onAnimationCancel(animation: Animator) {
+                    canceled = true
+                    outgoing.animate().setListener(null)
+                }
+
+                override fun onAnimationEnd(animation: Animator) {
+                    outgoing.animate().setListener(null)
+                    if (!canceled) {
+                        outgoing.visibility = View.GONE
+                        outgoing.scaleX = 1f
+                        outgoing.scaleY = 1f
+                        onOutgoingHidden?.invoke()
+                        onIncomingReady()
+                    }
+                }
+            })
+            .start()
+    }
+
+    private fun isVariableFontAnimationEnabled(): Boolean {
+        val prefs = host.fontManager?.appearancePreferences ?: host.getPreferences()
+        return prefs.getBoolean(PREF_VARIABLE_FONT_ANIMATION, false)
+    }
+
+    internal fun resolveVariableFontVariation(progress: Float): String? {
+        return variableFontConfig?.let { formatInterpolatedVariationSettings(it, progress) }
+    }
+
+    private fun buildVariableFontConfig(): VariableFontAnimationConfig? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !isVariableFontAnimationEnabled()) {
+            return null
+        }
+        val root = rootView ?: return null
+        val fm = host.fontManager ?: return null
+        val axesDetails = try { fm.getFontAxesDetails(root) } catch (_: Exception) { emptyList() }
+        if (axesDetails.isEmpty()) return null
+        val baseAxes = fm.getSettings(root)?.variationAxes?.toMap() ?: emptyMap()
+        val animatedRanges = mutableMapOf<String, Pair<Float, Float>>()
+
+        axesDetails.forEach { axis ->
+            when (axis.tag) {
+                "wght" -> {
+                    val delta = 220f
+                    val base = baseAxes["wght"] ?: axis.defaultValue
+                    val range = if (base - axis.minValue >= delta * 0.6f) {
+                        (base - delta).coerceAtLeast(axis.minValue) to base
+                    } else {
+                        base to (base + delta).coerceAtMost(axis.maxValue)
+                    }
+                    if (range.first != range.second) {
+                        animatedRanges["wght"] = range
+                    }
+                }
+                "wdth" -> {
+                    val delta = 10f
+                    val base = baseAxes["wdth"] ?: axis.defaultValue
+                    val range = if (base - axis.minValue >= delta * 0.6f) {
+                        (base - delta).coerceAtLeast(axis.minValue) to base
+                    } else {
+                        base to (base + delta).coerceAtMost(axis.maxValue)
+                    }
+                    if (range.first != range.second) {
+                        animatedRanges["wdth"] = range
+                    }
+                }
+            }
+        }
+        return if (animatedRanges.isEmpty()) null else VariableFontAnimationConfig(baseAxes, animatedRanges)
+    }
+
+    private fun startPrimaryVariableFontAnimation(tv: TextView, startDelayMs: Long) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val cfg = variableFontConfig ?: return
+        variationAnimators.remove(tv.id)?.cancel()
+
+        var lastApplied: String? = null
+        val anim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 320L
+            interpolator = MotionUtils.EXPRESSIVE_SPRING
+            if (startDelayMs > 0L) {
+                startDelay = startDelayMs
+            }
+            addUpdateListener { va ->
+                val t = va.animatedValue as Float
+                val formatted = formatInterpolatedVariationSettings(cfg, t)
+                if (formatted != lastApplied) {
+                    lastApplied = formatted
+                    try {
+                        tv.fontVariationSettings = formatted
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (variationAnimators[tv.id] === animation) {
+                        variationAnimators.remove(tv.id)
+                    }
+                }
+
+                override fun onAnimationCancel(animation: Animator) {
+                    if (variationAnimators[tv.id] === animation) {
+                        variationAnimators.remove(tv.id)
+                    }
+                }
+            })
+        }
+        variationAnimators[tv.id] = anim
+        anim.start()
+    }
+
+    private fun animateTextChange(
+        view: TextView?,
+        newText: String,
+        animate: Boolean,
+        direction: Int = 1,
+        startDelayMs: Long = 0L
+    ) {
         val tv = view ?: return
+        textColorAnimators.remove(tv.id)?.cancel()
+        variationAnimators.remove(tv.id)?.cancel()
         val baseAlpha = (rootView?.let { host.fontManager?.getSettings(it)?.alpha } ?: 1.0f).coerceIn(0f, 1f)
         val targetAlpha = if (tv === prevText || tv === nextText) baseAlpha * 0.45f else baseAlpha
         val isPrimary = tv === singleLineText || tv === currentText
@@ -764,6 +1099,20 @@ class LyricsDesktopWidget(
             tv.translationY = 0f
             tv.scaleX = 1f
             tv.scaleY = 1f
+            if (tv === currentText) {
+                expressiveOnContainerColor?.let { tv.setTextColor(it) }
+            }
+            if (isPrimary && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                variableFontConfig?.let { cfg ->
+                    try {
+                        tv.fontVariationSettings = formatVariationSettings(
+                            cfg.baseAxes,
+                            cfg.animatedRanges.mapValues { (_, range) -> range.second }
+                        )
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
             if (tv.text?.toString() != newText) {
                 tv.text = newText
             }
@@ -771,11 +1120,101 @@ class LyricsDesktopWidget(
         }
         if (tv.text?.toString() == newText) return
 
-        val outOffsetPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, -8f, tv.resources.displayMetrics)
-        val inOffsetPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 10f, tv.resources.displayMetrics)
+        val dir = if (direction >= 0) 1f else -1f
+        val outOffsetPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, -8f * dir, tv.resources.displayMetrics)
+        val inOffsetPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 10f * dir, tv.resources.displayMetrics)
         val inStartScale = if (isPrimary) 0.96f else 1f
+        applyTextPivot(tv)
 
-        tv.animate().cancel()
+        val expressiveColor = expressiveOnContainerColor
+        val isExpressivePill = tv === currentText &&
+            host.fontManager?.getLyricsStyle() == LyricsStyle.EXPRESSIVE_HIGHLIGHT &&
+            expressiveColor != null
+
+        tv.animate().setListener(null).cancel()
+        if (isExpressivePill) {
+            tv.alpha = targetAlpha
+            val startFadeIn = {
+                val delay = if (tv.text.isNullOrEmpty()) startDelayMs else 0L
+                tv.text = newText
+                tv.setTextColor(ColorUtils.setAlphaComponent(expressiveColor, 0))
+                tv.translationY = inOffsetPx * 0.4f
+                tv.scaleX = inStartScale
+                tv.scaleY = inStartScale
+                tv.animate()
+                    .translationY(0f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setStartDelay(delay)
+                    .setDuration(300L)
+                    .setInterpolator(MotionUtils.EXPRESSIVE_SPRING)
+                    .setListener(null)
+                    .start()
+                startPrimaryVariableFontAnimation(tv, delay)
+                val inAnim = ValueAnimator.ofInt(0, 255).apply {
+                    duration = 220L
+                    interpolator = MotionUtils.EMPHASIZED_DECELERATE
+                    if (delay > 0L) {
+                        startDelay = delay
+                    }
+                    addUpdateListener { anim ->
+                        tv.setTextColor(ColorUtils.setAlphaComponent(expressiveColor, anim.animatedValue as Int))
+                    }
+                    addListener(object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) {
+                            if (textColorAnimators[tv.id] === animation) {
+                                textColorAnimators.remove(tv.id)
+                            }
+                        }
+
+                        override fun onAnimationCancel(animation: Animator) {
+                            if (textColorAnimators[tv.id] === animation) {
+                                textColorAnimators.remove(tv.id)
+                            }
+                        }
+                    })
+                }
+                textColorAnimators[tv.id] = inAnim
+                inAnim.start()
+            }
+
+            if (tv.text.isNullOrEmpty()) {
+                startFadeIn()
+            } else {
+                val outAnim = ValueAnimator.ofInt(255, 0).apply {
+                    duration = 100L
+                    interpolator = MotionUtils.EMPHASIZED_ACCELERATE
+                    if (startDelayMs > 0L) {
+                        startDelay = startDelayMs
+                    }
+                    addUpdateListener { anim ->
+                        tv.setTextColor(ColorUtils.setAlphaComponent(expressiveColor, anim.animatedValue as Int))
+                    }
+                    addListener(object : AnimatorListenerAdapter() {
+                        private var canceled = false
+                        override fun onAnimationCancel(animation: Animator) {
+                            canceled = true
+                            if (textColorAnimators[tv.id] === animation) {
+                                textColorAnimators.remove(tv.id)
+                            }
+                        }
+
+                        override fun onAnimationEnd(animation: Animator) {
+                            if (textColorAnimators[tv.id] === animation) {
+                                textColorAnimators.remove(tv.id)
+                            }
+                            if (!canceled) {
+                                startFadeIn()
+                            }
+                        }
+                    })
+                }
+                textColorAnimators[tv.id] = outAnim
+                outAnim.start()
+            }
+            return
+        }
+
         if (tv.text.isNullOrEmpty()) {
             tv.alpha = 0f
             tv.translationY = inOffsetPx
@@ -787,14 +1226,19 @@ class LyricsDesktopWidget(
                 .translationY(0f)
                 .scaleX(1f)
                 .scaleY(1f)
+                .setStartDelay(startDelayMs)
                 .setDuration(260L)
                 .setInterpolator(MotionUtils.EMPHASIZED_DECELERATE)
                 .setListener(null)
                 .start()
+            if (isPrimary) {
+                startPrimaryVariableFontAnimation(tv, startDelayMs)
+            }
         } else {
             tv.animate()
                 .alpha(0f)
                 .translationY(outOffsetPx)
+                .setStartDelay(startDelayMs)
                 .setDuration(110L)
                 .setInterpolator(MotionUtils.EMPHASIZED_ACCELERATE)
                 .setListener(object : AnimatorListenerAdapter() {
@@ -815,10 +1259,14 @@ class LyricsDesktopWidget(
                             .translationY(0f)
                             .scaleX(1f)
                             .scaleY(1f)
+                            .setStartDelay(0L)
                             .setDuration(260L)
                             .setInterpolator(MotionUtils.EMPHASIZED_DECELERATE)
                             .setListener(null)
                             .start()
+                        if (isPrimary) {
+                            startPrimaryVariableFontAnimation(tv, 0L)
+                        }
                     }
                 })
                 .start()
@@ -848,6 +1296,9 @@ class LyricsDesktopWidget(
             }
         }
 
+        val restY = host.getRestTranslationY(root)
+        val slideOffsetPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 6f, root.resources.displayMetrics)
+
         if (shouldShow) {
             if (isFadingOut || root.visibility != View.VISIBLE || root.alpha < 1f) {
                 val wasHidden = root.visibility != View.VISIBLE
@@ -858,9 +1309,15 @@ class LyricsDesktopWidget(
                 if (animate && (wasHidden || (wasFadingOut && root.alpha < 1f)) && shouldAnimate()) {
                     if (wasHidden) {
                         root.alpha = 0f
+                        root.translationY = restY + slideOffsetPx
+                        root.scaleX = 0.97f
+                        root.scaleY = 0.97f
                     }
                     root.animate()
                         .alpha(1f)
+                        .translationY(restY)
+                        .scaleX(1f)
+                        .scaleY(1f)
                         .setDuration(260L)
                         .setInterpolator(MotionUtils.EMPHASIZED_DECELERATE)
                         .setListener(object : AnimatorListenerAdapter() {
@@ -868,6 +1325,9 @@ class LyricsDesktopWidget(
                                 root.animate().setListener(null)
                                 if (root.visibility == View.VISIBLE && !isFadingOut) {
                                     root.alpha = 1f
+                                    root.translationY = restY
+                                    root.scaleX = 1f
+                                    root.scaleY = 1f
                                 }
                             }
 
@@ -878,6 +1338,9 @@ class LyricsDesktopWidget(
                         .start()
                 } else {
                     root.alpha = 1f
+                    root.translationY = restY
+                    root.scaleX = 1f
+                    root.scaleY = 1f
                 }
             }
         } else if (root.visibility == View.VISIBLE) {
@@ -887,6 +1350,9 @@ class LyricsDesktopWidget(
                     isFadingOut = true
                     root.animate()
                         .alpha(0f)
+                        .translationY(restY + slideOffsetPx)
+                        .scaleX(0.97f)
+                        .scaleY(0.97f)
                         .setDuration(200L)
                         .setInterpolator(MotionUtils.EMPHASIZED_ACCELERATE)
                         .setListener(object : AnimatorListenerAdapter() {
@@ -903,6 +1369,9 @@ class LyricsDesktopWidget(
                                 root.animate().setListener(null)
                                 if (shouldHide) {
                                     root.visibility = View.GONE
+                                    root.translationY = restY
+                                    root.scaleX = 1f
+                                    root.scaleY = 1f
                                 }
                             }
                         })
@@ -912,6 +1381,9 @@ class LyricsDesktopWidget(
                 isFadingOut = false
                 root.animate().setListener(null).cancel()
                 root.alpha = 0f
+                root.translationY = restY
+                root.scaleX = 1f
+                root.scaleY = 1f
                 root.visibility = View.GONE
             }
         }
@@ -951,6 +1423,29 @@ class LyricsDesktopWidget(
         private const val GRAVITY_CENTER = 1
         private const val GRAVITY_END = 2
         private const val PAYLOAD_ACTIVE_STATE = "active_state"
+        private const val PREF_VARIABLE_FONT_ANIMATION = "lyrics_variable_font_animation"
+
+        private fun formatVariationSettings(baseAxes: Map<String, Float>, overrides: Map<String, Float>): String {
+            val merged = LinkedHashMap<String, Float>(baseAxes)
+            merged.putAll(overrides)
+            return merged.entries.joinToString(", ") { "'${it.key}' ${it.value}" }
+        }
+
+        private fun formatInterpolatedVariationSettings(cfg: VariableFontAnimationConfig, t: Float): String {
+            val overrides = LinkedHashMap<String, Float>(cfg.animatedRanges.size)
+            cfg.animatedRanges.forEach { (tag, range) ->
+                val raw = range.first + (range.second - range.first) * t
+                val value = when {
+                    t <= 0.01f -> range.first
+                    t >= 0.99f -> range.second
+                    tag == "wght" -> (kotlin.math.round(raw / 10f) * 10f)
+                    tag == "wdth" -> kotlin.math.round(raw)
+                    else -> raw
+                }
+                overrides[tag] = value
+            }
+            return formatVariationSettings(cfg.baseAxes, overrides)
+        }
     }
 
     private class LyricsLineAdapter(
@@ -961,8 +1456,13 @@ class LyricsDesktopWidget(
         private var activeIndex: Int = -1
         private var customTypeface: Typeface? = null
         private var fontVariationSettings: String? = null
+        private var variableFontConfig: VariableFontAnimationConfig? = null
         private var textColor: Int? = null
         private var baseSizeSp: Float = 18f
+
+        fun updateVariableFontConfig(config: VariableFontAnimationConfig?) {
+            variableFontConfig = config
+        }
 
         fun hasLines(target: List<LyricLine>): Boolean = lines === target
 
@@ -1002,7 +1502,19 @@ class LyricsDesktopWidget(
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): LineViewHolder {
             val tv = LayoutInflater.from(parent.context)
                 .inflate(R.layout.item_lyric_line, parent, false) as TextView
-            return LineViewHolder(tv)
+            val radiusPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 12f, parent.resources.displayMetrics)
+            val pill = GradientDrawable().apply {
+                cornerRadius = radiusPx
+                setColor(0)
+            }
+            tv.background = pill
+            return LineViewHolder(tv, pill)
+        }
+
+        override fun onViewRecycled(holder: LineViewHolder) {
+            holder.activeAnimator?.cancel()
+            holder.activeAnimator = null
+            super.onViewRecycled(holder)
         }
 
         override fun onBindViewHolder(holder: LineViewHolder, position: Int, payloads: MutableList<Any>) {
@@ -1092,9 +1604,6 @@ class LyricsDesktopWidget(
             val resolvedColor = textColor ?: resolveAttrColor(tv.context, com.google.android.material.R.attr.colorOnSurface)
             applyTypography(holder, isActive)
 
-            val targetAlpha = if (isActive) 1.0f else 0.50f
-            val targetScale = if (isActive) 1.05f else 1.0f
-
             val gravityMode = gravityModeProvider()
             if (tv.width > 0 && tv.height > 0) {
                 tv.pivotX = when (gravityMode) {
@@ -1103,32 +1612,56 @@ class LyricsDesktopWidget(
                     else -> tv.width / 2f
                 }
                 tv.pivotY = tv.height / 2f
-            }
-
-            tv.animate().cancel()
-            if (animate) {
-                tv.animate()
-                    .alpha(targetAlpha)
-                    .scaleX(targetScale)
-                    .scaleY(targetScale)
-                    .setDuration(280L)
-                    .setInterpolator(MotionUtils.EMPHASIZED)
-                    .setListener(null)
-                    .start()
             } else {
-                tv.alpha = targetAlpha
-                tv.scaleX = targetScale
-                tv.scaleY = targetScale
+                tv.post {
+                    tv.pivotX = when (gravityModeProvider()) {
+                        GRAVITY_START -> 0f
+                        GRAVITY_END -> tv.width.toFloat()
+                        else -> tv.width / 2f
+                    }
+                    tv.pivotY = tv.height / 2f
+                }
             }
 
-            if (isActive) {
-                val radiusPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 12f, tv.resources.displayMetrics)
-                tv.background = GradientDrawable().apply {
-                    cornerRadius = radiusPx
-                    setColor(ColorUtils.setAlphaComponent(resolvedColor, 26))
+            val target = if (isActive) 1f else 0f
+            holder.activeAnimator?.cancel()
+            holder.activeAnimator = null
+
+            if (animate && holder.activeProgress != target) {
+                holder.activeAnimator = ValueAnimator.ofFloat(holder.activeProgress, target).apply {
+                    duration = 280L
+                    interpolator = MotionUtils.EMPHASIZED
+                    addUpdateListener { anim ->
+                        val t = anim.animatedValue as Float
+                        holder.activeProgress = t
+                        applyActiveVisuals(holder, resolvedColor, t)
+                    }
+                    start()
                 }
             } else {
-                tv.background = null
+                holder.activeProgress = target
+                applyActiveVisuals(holder, resolvedColor, target)
+            }
+        }
+
+        private fun applyActiveVisuals(holder: LineViewHolder, resolvedColor: Int, t: Float) {
+            val tv = holder.textView
+            tv.alpha = 0.50f + 0.50f * t
+            val scale = 0.95f + 0.05f * t
+            tv.scaleX = scale
+            tv.scaleY = scale
+            holder.pillBackground.setColor(ColorUtils.setAlphaComponent(resolvedColor, (26f * t).toInt()))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                variableFontConfig?.let { cfg ->
+                    val formatted = formatInterpolatedVariationSettings(cfg, t)
+                    if (formatted != holder.lastAppliedVariation) {
+                        holder.lastAppliedVariation = formatted
+                        try {
+                            tv.fontVariationSettings = formatted
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }
             }
         }
 
@@ -1143,10 +1676,16 @@ class LyricsDesktopWidget(
             }
         }
 
-        class LineViewHolder(val textView: TextView) : RecyclerView.ViewHolder(textView) {
+        class LineViewHolder(
+            val textView: TextView,
+            val pillBackground: GradientDrawable
+        ) : RecyclerView.ViewHolder(textView) {
             var appliedBaseTypeface: Typeface? = null
             var appliedVariationSettings: String? = null
             var appliedBold: Boolean? = null
+            var activeAnimator: ValueAnimator? = null
+            var activeProgress: Float = 0f
+            var lastAppliedVariation: String? = null
         }
     }
 }

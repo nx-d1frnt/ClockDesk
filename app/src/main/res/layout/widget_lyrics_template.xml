@@ -132,8 +132,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
+                android:fadingEdgeLength="24dp"
                 android:overScrollMode="never"
                 android:paddingVertical="40dp"
+                android:requiresFadingEdge="vertical"
                 android:scrollbars="none" />
 
             <ScrollView

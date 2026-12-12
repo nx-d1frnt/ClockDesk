@@ -28,7 +28,10 @@ import com.nxd1frnt.clockdesk2.widgets.base.DesktopWidgetHost
 import com.nxd1frnt.clockdesk2.widgets.impl.LyricsDesktopWidget
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -765,5 +768,347 @@ class LyricsDesktopWidgetTest {
         assertEquals(View.GONE, rv.visibility)
         assertEquals(View.VISIBLE, plainScroll.visibility)
         assertEquals("Plain Line 1\nPlain Line 2", plainText.text.toString())
+    }
+
+    @Test
+    fun scrollingCardUsesPersistentPillDrawableWithSmoothActiveAndInactiveStates() {
+        val parent = FrameLayout(activity)
+        activity.setContentView(parent)
+        val lyricsRoot = LyricsWidgetDefinition.createView(activity, parent) as ViewGroup
+        parent.addView(lyricsRoot, FrameLayout.LayoutParams(600, 400))
+
+        val track = MusicTrack("Card Pill Song", "Artist", durationMs = 120_000L, positionMs = 1_500L)
+        val cache = LyricsCache(activity)
+        cache.put(
+            cache.buildKey(track),
+            LyricsData(
+                syncedLines = listOf(
+                    LyricLine(0L, "Line One"),
+                    LyricLine(1_000L, "Line Two"),
+                    LyricLine(3_000L, "Line Three")
+                ),
+                plainLyrics = null,
+                providerId = "test"
+            )
+        )
+        LyricsRepository.getInstance(activity)
+
+        val prefs = activity.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
+        val fontManager = FontManager(
+            activity,
+            TextView(activity),
+            TextView(activity),
+            FrameLayout(activity),
+            TextView(activity),
+            ImageView(activity),
+            TextView(activity),
+            ImageView(activity),
+            ConstraintLayout(activity),
+            false
+        ).apply {
+            appearancePreferences = prefs
+            lyricsLayout = lyricsRoot
+        }
+        fontManager.setLyricsStyle(LyricsStyle.SCROLLING_CARD)
+
+        val host = object : DesktopWidgetHost {
+            override val hostContext = activity
+            override val isEditMode = false
+            override val fontManager = fontManager
+            override fun getPreferences() = prefs
+            override fun getRestTranslationX(view: View) = 0f
+            override fun onMusicArtworkChanged(artworkSource: Any?) {}
+            override fun onWidgetClicked(widget: DesktopWidgetController) {}
+        }
+
+        widget = LyricsDesktopWidget(WidgetInstance("lyrics_pill_test", DesktopWidgetType.LYRICS), LyricsWidgetDefinition, host)
+        widget.bindView(lyricsRoot)
+        widget.updateLyricsStyle(LyricsStyle.SCROLLING_CARD)
+        widget.handleMusicStateUpdate(PluginState.Playing(track))
+
+        parent.measure(
+            View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY)
+        )
+        parent.layout(0, 0, 1000, 1000)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val rv = lyricsRoot.findViewById<RecyclerView>(R.id.lyrics_recycler_view)
+        val inactiveView = rv.getChildAt(0) as TextView
+        val activeView = rv.getChildAt(1) as TextView
+
+        val inactiveBg = inactiveView.background as android.graphics.drawable.GradientDrawable
+        val activeBg = activeView.background as android.graphics.drawable.GradientDrawable
+
+        assertEquals(0, android.graphics.Color.alpha(inactiveBg.color!!.defaultColor))
+        assertEquals(26, android.graphics.Color.alpha(activeBg.color!!.defaultColor))
+        assertEquals(0.95f, inactiveView.scaleX, 0.01f)
+        assertEquals(1.0f, activeView.scaleX, 0.01f)
+    }
+
+    @Test
+    fun expressiveHighlightKeepsCurrentTextContainerAlphaDuringLineTransition() {
+        val parent = FrameLayout(activity)
+        activity.setContentView(parent)
+        val lyricsRoot = LyricsWidgetDefinition.createView(activity, parent) as ViewGroup
+        parent.addView(lyricsRoot, FrameLayout.LayoutParams(600, 400))
+
+        val track = MusicTrack("Expressive Song", "Artist", durationMs = 120_000L, positionMs = 500L)
+        val cache = LyricsCache(activity)
+        cache.put(
+            cache.buildKey(track),
+            LyricsData(
+                syncedLines = listOf(
+                    LyricLine(0L, "First Expressive Line"),
+                    LyricLine(1_000L, "Second Expressive Line")
+                ),
+                plainLyrics = null,
+                providerId = "test"
+            )
+        )
+        LyricsRepository.getInstance(activity)
+
+        val prefs = activity.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
+        val fontManager = FontManager(
+            activity,
+            TextView(activity),
+            TextView(activity),
+            FrameLayout(activity),
+            TextView(activity),
+            ImageView(activity),
+            TextView(activity),
+            ImageView(activity),
+            ConstraintLayout(activity),
+            false
+        ).apply {
+            appearancePreferences = prefs
+            lyricsLayout = lyricsRoot
+        }
+        fontManager.setLyricsStyle(LyricsStyle.EXPRESSIVE_HIGHLIGHT)
+
+        val host = object : DesktopWidgetHost {
+            override val hostContext = activity
+            override val isEditMode = false
+            override val fontManager = fontManager
+            override fun getPreferences() = prefs
+            override fun getRestTranslationX(view: View) = 0f
+            override fun onMusicArtworkChanged(artworkSource: Any?) {}
+            override fun onWidgetClicked(widget: DesktopWidgetController) {}
+        }
+
+        widget = LyricsDesktopWidget(WidgetInstance("lyrics_expressive_anim", DesktopWidgetType.LYRICS), LyricsWidgetDefinition, host)
+        widget.bindView(lyricsRoot)
+        widget.updateLyricsStyle(LyricsStyle.EXPRESSIVE_HIGHLIGHT)
+        widget.handleMusicStateUpdate(PluginState.Playing(track))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val currentText = lyricsRoot.findViewById<TextView>(R.id.lyrics_current_text)
+        assertEquals("First Expressive Line", currentText.text.toString())
+        assertEquals(1.0f, currentText.alpha, 0.01f)
+
+        // Advance so sync ticker animates transition to the second line.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(700L))
+        assertEquals(1.0f, currentText.alpha, 0.01f)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400L))
+        assertEquals("Second Expressive Line", currentText.text.toString())
+        assertEquals(1.0f, currentText.alpha, 0.01f)
+    }
+
+    @Test
+    fun animatedWidgetHideAndShowRestoresScaleAndRestTranslationY() {
+        val parent = FrameLayout(activity)
+        activity.setContentView(parent)
+        val lyricsRoot = LyricsWidgetDefinition.createView(activity, parent) as ViewGroup
+        parent.addView(lyricsRoot, FrameLayout.LayoutParams(600, 400))
+
+        val track = MusicTrack("Show Hide Song", "Artist", durationMs = 120_000L, positionMs = 500L)
+        val cache = LyricsCache(activity)
+        cache.put(
+            cache.buildKey(track),
+            LyricsData(
+                syncedLines = listOf(LyricLine(0L, "Visible Line")),
+                plainLyrics = null,
+                providerId = "test"
+            )
+        )
+        LyricsRepository.getInstance(activity)
+
+        val prefs = activity.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
+        val restY = 42f
+        val host = object : DesktopWidgetHost {
+            override val hostContext = activity
+            override val isEditMode = false
+            override val fontManager: FontManager? = null
+            override fun getPreferences() = prefs
+            override fun getRestTranslationX(view: View) = 0f
+            override fun getRestTranslationY(view: View) = restY
+            override fun onMusicArtworkChanged(artworkSource: Any?) {}
+            override fun onWidgetClicked(widget: DesktopWidgetController) {}
+        }
+
+        widget = LyricsDesktopWidget(WidgetInstance("lyrics_show_hide", DesktopWidgetType.LYRICS), LyricsWidgetDefinition, host)
+        widget.bindView(lyricsRoot)
+        widget.handleMusicStateUpdate(PluginState.Playing(track), animate = true)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400L))
+
+        assertEquals(View.VISIBLE, lyricsRoot.visibility)
+        assertEquals(1f, lyricsRoot.alpha, 0.01f)
+        assertEquals(1f, lyricsRoot.scaleX, 0.01f)
+        assertEquals(1f, lyricsRoot.scaleY, 0.01f)
+        assertEquals(restY, lyricsRoot.translationY, 0.01f)
+
+        widget.handleMusicStateUpdate(PluginState.Idle, animate = true)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300L))
+
+        assertEquals(View.GONE, lyricsRoot.visibility)
+        assertEquals(1f, lyricsRoot.scaleX, 0.01f)
+        assertEquals(1f, lyricsRoot.scaleY, 0.01f)
+        assertEquals(restY, lyricsRoot.translationY, 0.01f)
+    }
+
+    @Test
+    fun animatedInstrumentalToTextSwapNeverShowsBothSimultaneously() {
+        val parent = FrameLayout(activity)
+        activity.setContentView(parent)
+        val lyricsRoot = LyricsWidgetDefinition.createView(activity, parent) as ViewGroup
+        parent.addView(lyricsRoot, FrameLayout.LayoutParams(600, 400))
+
+        val track = MusicTrack("Intro Swap Song", "Artist", durationMs = 120_000L, positionMs = 500L)
+        val cache = LyricsCache(activity)
+        cache.put(
+            cache.buildKey(track),
+            LyricsData(
+                syncedLines = listOf(
+                    LyricLine(1_000L, "First Sung Line")
+                ),
+                plainLyrics = null,
+                providerId = "test"
+            )
+        )
+        LyricsRepository.getInstance(activity)
+
+        val prefs = activity.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
+        val host = object : DesktopWidgetHost {
+            override val hostContext = activity
+            override val isEditMode = false
+            override val fontManager: FontManager? = null
+            override fun getPreferences() = prefs
+            override fun getRestTranslationX(view: View) = 0f
+            override fun onMusicArtworkChanged(artworkSource: Any?) {}
+            override fun onWidgetClicked(widget: DesktopWidgetController) {}
+        }
+
+        widget = LyricsDesktopWidget(WidgetInstance("lyrics_swap_test", DesktopWidgetType.LYRICS), LyricsWidgetDefinition, host)
+        widget.bindView(lyricsRoot)
+        widget.handleMusicStateUpdate(PluginState.Playing(track))
+
+        val focusIndicator = lyricsRoot.findViewById<CircularProgressIndicator>(R.id.lyrics_focus_instrumental)
+        val currentText = lyricsRoot.findViewById<TextView>(R.id.lyrics_current_text)
+
+        assertEquals(View.VISIBLE, focusIndicator.visibility)
+        assertEquals(View.GONE, currentText.visibility)
+
+        // Advance past 1_000ms so sync ticker animates the transition from instrumental -> text.
+        // At 600ms into the song (after 1_000ms mark? No, track starts at 500ms, so +550ms -> 1050ms).
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600L))
+        // During outgoing fade of focusIndicator, currentText must still be GONE (never both VISIBLE).
+        assertFalse(focusIndicator.visibility == View.VISIBLE && currentText.visibility == View.VISIBLE)
+
+        // Finish both outgoing (110ms) and incoming (260ms) animations.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500L))
+        assertEquals(View.GONE, focusIndicator.visibility)
+        assertEquals(View.VISIBLE, currentText.visibility)
+        assertEquals("First Sung Line", currentText.text.toString())
+    }
+
+    @Test
+    fun variableFontAnimationUpdatesVariationSettingsOnlyWhenEnabled() {
+        val parent = FrameLayout(activity)
+        activity.setContentView(parent)
+        val lyricsRoot = LyricsWidgetDefinition.createView(activity, parent) as ViewGroup
+        parent.addView(lyricsRoot, FrameLayout.LayoutParams(600, 400))
+
+        val track = MusicTrack("VF Song", "Artist", durationMs = 120_000L, positionMs = 500L)
+        val cache = LyricsCache(activity)
+        cache.put(
+            cache.buildKey(track),
+            LyricsData(
+                syncedLines = listOf(
+                    LyricLine(0L, "Line Alpha"),
+                    LyricLine(1_000L, "Line Beta")
+                ),
+                plainLyrics = null,
+                providerId = "test"
+            )
+        )
+        LyricsRepository.getInstance(activity)
+
+        val prefs = activity.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("lyrics_variable_font_animation", false).apply()
+
+        val fontManager = FontManager(
+            activity,
+            TextView(activity),
+            TextView(activity),
+            FrameLayout(activity),
+            TextView(activity),
+            ImageView(activity),
+            TextView(activity),
+            ImageView(activity),
+            ConstraintLayout(activity),
+            false
+        ).apply {
+            appearancePreferences = prefs
+            lyricsLayout = lyricsRoot
+        }
+        fontManager.setLyricsStyle(LyricsStyle.SCROLLING_CARD)
+
+        // Find a bundled variable font index with wght/wdth axes if available.
+        val availableFonts = fontManager.getFonts()
+        val vfIndex = availableFonts.indices.firstOrNull { idx ->
+            FontManager.getFontAxesDetailsForItem(activity, availableFonts[idx]).any { it.tag == "wght" }
+        }
+        if (vfIndex != null) {
+            fontManager.setFontIndex(lyricsRoot, vfIndex)
+        }
+
+        val host = object : DesktopWidgetHost {
+            override val hostContext = activity
+            override val isEditMode = false
+            override val fontManager = fontManager
+            override fun getPreferences() = prefs
+            override fun getRestTranslationX(view: View) = 0f
+            override fun onMusicArtworkChanged(artworkSource: Any?) {}
+            override fun onWidgetClicked(widget: DesktopWidgetController) {}
+        }
+
+        widget = LyricsDesktopWidget(WidgetInstance("lyrics_vf_test", DesktopWidgetType.LYRICS), LyricsWidgetDefinition, host)
+        widget.bindView(lyricsRoot)
+        widget.updateLyricsStyle(LyricsStyle.SCROLLING_CARD)
+        widget.handleMusicStateUpdate(PluginState.Playing(track))
+
+        parent.measure(
+            View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY)
+        )
+        parent.layout(0, 0, 1000, 1000)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertNull(widget.resolveVariableFontVariation(0f))
+        assertNull(widget.resolveVariableFontVariation(1f))
+
+        if (vfIndex != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            prefs.edit().putBoolean("lyrics_variable_font_animation", true).apply()
+            fontManager.refreshLyricsLayout()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val inactiveVar = widget.resolveVariableFontVariation(0f)
+            val activeVar = widget.resolveVariableFontVariation(1f)
+            assertNotNull(inactiveVar)
+            assertNotNull(activeVar)
+            assertTrue(inactiveVar!!.contains("'wght'"))
+            assertTrue(activeVar!!.contains("'wght'"))
+            assertNotEquals(inactiveVar, activeVar)
+        }
     }
 }

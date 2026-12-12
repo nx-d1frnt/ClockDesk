@@ -161,6 +161,7 @@ class CustomizationSheetManager(
     private var mediaStyleAdapter: MediaStyleAdapter? = null
     private val bsLyricsStyleRecyclerView by lazy { sideSheetView.findViewById<RecyclerView>(R.id.lyrics_style_recycler_view) }
     private val bsLyricsStyleCard by lazy { sideSheetView.findViewById<View>(R.id.card_lyrics_style) }
+    private val bsLyricsVariableFontAnimSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.lyrics_variable_font_animation_switch) }
     private var lyricsStyleAdapter: LyricsStyleAdapter? = null
     private val bsWeatherStyleRecyclerView by lazy { sideSheetView.findViewById<RecyclerView>(R.id.weather_style_recycler_view) }
     private val bsWeatherStyleCard by lazy { sideSheetView.findViewById<View>(R.id.card_weather_style) }
@@ -677,6 +678,11 @@ class CustomizationSheetManager(
         } else {
             bsVarCard.visibility = View.GONE
         }
+        if (view.id == R.id.lyrics_layout) {
+            val hasAnimatableAxes = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                axes.any { it.tag == "wght" || it.tag == "wdth" }
+            bsLyricsVariableFontAnimSwitch.visibility = if (hasAnimatableAxes) View.VISIBLE else View.GONE
+        }
         applyGroupedCardShapes(appearanceGroupCards)
     }
 
@@ -1140,6 +1146,8 @@ class CustomizationSheetManager(
             }
             if (view.id == R.id.lyrics_layout) {
                 lyricsStyleAdapter?.setSelectedStyle(fontManager.getLyricsStyle())
+                bsLyricsVariableFontAnimSwitch.isChecked =
+                    fontManager.appearancePreferences.getBoolean("lyrics_variable_font_animation", false)
             }
             if (view.id == R.id.weather_layout) {
                 weatherStyleAdapter?.setSelectedStyle(fontManager.getWeatherStyle())
@@ -1378,6 +1386,12 @@ class CustomizationSheetManager(
             fontManager.appearancePreferences.edit().putBoolean("clock_digit_animations", checked).apply()
             updateClockAnimationsVisibility(fontManager.getClockStyle())
             (focusedView as? ClockTextView)?.digitAnimationsEnabled = checked
+        }
+
+        bsLyricsVariableFontAnimSwitch.setOnCheckedChangeListener { _, checked ->
+            if (isUpdatingUIFromSettings) return@setOnCheckedChangeListener
+            fontManager.appearancePreferences.edit().putBoolean("lyrics_variable_font_animation", checked).apply()
+            fontManager.refreshLyricsLayout()
         }
 
         bsClockAnimationStyleGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
