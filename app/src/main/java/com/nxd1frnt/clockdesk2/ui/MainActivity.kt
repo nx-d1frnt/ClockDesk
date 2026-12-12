@@ -851,6 +851,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         widgetMover = WidgetMover(this, movableViews, primaryWidgetsContainer,
             positionPreferencesName = DesktopWidgetManager.positionPreferencesName(initialWidgetLayoutKey))
         widgetMover.burnInProtectionManager = burnInProtectionManager
+        burnInProtectionManager.basePositionProvider = { view -> widgetMover.getBaseRestPosition(view) }
 
         desktopWidgetManager.onWidgetsChanged = {
             desktopWidgetManager.bindExistingViews(
@@ -1471,7 +1472,22 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         widgetMover.onDragGuideChanged = { state ->
             widgetResizeOverlay.setDragGuideState(state)
         }
+        widgetMover.onAttachmentChanged = { view, _ ->
+            widgetResizeOverlay.invalidate()
+            if (::customizationSheetManager.isInitialized && customizationSheetManager.isShowing) {
+                customizationSheetManager.refreshAttachmentUi(view)
+            }
+        }
         widgetResizeOverlay.apply {
+            attachmentAnchorProvider = { view ->
+                val attachment = widgetMover.getAttachment(view)
+                val anchor = widgetMover.getAnchorView(view)
+                if (attachment != null && anchor != null && anchor.visibility == View.VISIBLE) {
+                    anchor to attachment.side
+                } else {
+                    null
+                }
+            }
             sizeProvider = { view -> fontManager.getSettings(view)?.size ?: 24f }
             maxWidthProvider = { view -> fontManager.getSettings(view)?.maxWidthPercent ?: 100 }
             defaultSizeProvider = { view -> fontManager.getDefaultSizeFor(view.id) }

@@ -1243,4 +1243,22 @@
     <string name="cd_color_custom">Custom color %1$s</string>
     <string name="cd_color_solid">Color %1$s</string>
     <string name="use_artwork_colors">Match album art</string>
+
+    <!-- Free mode widget attachment -->
+    <string name="auto_attach_widgets">Auto-attach while dragging</string>
+    <string name="auto_attach_widgets_description">Snap and anchor to nearby widget edges when dragging</string>
+    <string name="widget_attachment_title">Attach to widget</string>
+    <string name="widget_attachment_none">None</string>
+    <string name="widget_attachment_detach">Detach</string>
+    <string name="widget_attachment_side">Side</string>
+    <string name="attach_side_top">Top</string>
+    <string name="attach_side_bottom">Bottom</string>
+    <string name="attach_side_left">Left</string>
+    <string name="attach_side_right">Right</string>
+    <string name="widget_attachment_align">Edge alignment</string>
+    <string name="attach_align_start">Start</string>
+    <string name="attach_align_center">Center</string>
+    <string name="attach_align_end">End</string>
+    <string name="widget_attachment_gap">Gap</string>
+    <string name="widget_attachment_gap_format">%1$d dp</string>
 </resources>

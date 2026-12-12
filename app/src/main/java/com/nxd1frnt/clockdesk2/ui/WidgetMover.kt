@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Build
 import android.os.SystemClock
 import android.view.Gravity
@@ -48,8 +49,10 @@ class WidgetMover(
     private val views = initialViews.toMutableList()
 
     fun setViews(newViews: List<View>) {
+        views.forEach { it.removeOnLayoutChangeListener(viewLayoutChangeListener) }
         views.clear()
         views.addAll(newViews)
+        views.forEach { it.addOnLayoutChangeListener(viewLayoutChangeListener) }
         checkAndInitializeDefaults()
         loadInitialState()
         applyAllInternalGravities()
@@ -65,6 +68,7 @@ class WidgetMover(
     fun addView(view: View) {
         if (!views.contains(view)) {
             views.add(view)
+            view.addOnLayoutChangeListener(viewLayoutChangeListener)
             val idName = getResourceName(view.id)
             val internalGravity = prefs.getInt("${idName}_internal_gravity", GRAVITY_CENTER)
             applyInternalGravity(view, internalGravity)
@@ -77,7 +81,16 @@ class WidgetMover(
     }
 
     fun removeView(view: View) {
+        val children = views.filter { getAnchorView(it) === view }
+        children.forEach { child ->
+            val (rx, ry) = getBaseRestPosition(child)
+            savePositionRaw(child, rx, ry)
+            clearAttachmentKeys(child)
+            onAttachmentChanged?.invoke(child, null)
+        }
         if (views.remove(view)) {
+            view.removeOnLayoutChangeListener(viewLayoutChangeListener)
+            resolvedRestPositions.remove(view)
             view.setOnTouchListener(null)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
                 view.background = null
@@ -118,10 +131,33 @@ class WidgetMover(
     private var isEditMode = false
     private var isGridSnapEnabled = true
     private var isCollisionCheckEnabled = true
+    private var isAutoAttachEnabled = true
 
     private var isFirstRestore = true
     var onInitialLayoutComplete: (() -> Unit)? = null
     var burnInProtectionManager: BurnInProtectionManager? = null
+    var onAttachmentChanged: ((View, WidgetAttachment?) -> Unit)? = null
+
+    // Attachment & Resolution State
+    private val resolvedRestPositions = mutableMapOf<View, Pair<Float, Float>>()
+    private var pendingDockCandidate: WidgetAttachment? = null
+    private var hadAttachmentBeforeDrag = false
+    private var lastDockKey: String? = null
+    private val dockThresholdPx: Float = 20f * context.resources.displayMetrics.density
+    private val viewLayoutChangeListener = View.OnLayoutChangeListener { v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+        if (isDragging || isStackReordering) return@OnLayoutChangeListener
+        if (left == oldLeft && top == oldTop && right == oldRight && bottom == oldBottom) return@OnLayoutChangeListener
+        if (views.any { getAnchorView(it) === v }) {
+            parentView.post {
+                if (!isDragging && !isStackReordering) {
+                    val freeViews = views.filter { isFreeMovementEnabled(it) }
+                    if (freeViews.isNotEmpty()) {
+                        resolveFreeViewsTopologically(freeViews, persistFallback = true)
+                    }
+                }
+            }
+        }
+    }
 
     // Touch Handling
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -165,6 +201,31 @@ class WidgetMover(
     val GRAVITY_END = 2
 
 
+    // Attachment Constants
+    val ATTACH_TOP = 0
+    val ATTACH_BOTTOM = 1
+    val ATTACH_LEFT = 2
+    val ATTACH_RIGHT = 3
+    val ATTACH_ALIGN_START = 0
+    val ATTACH_ALIGN_CENTER = 1
+    val ATTACH_ALIGN_END = 2
+    val DEFAULT_ATTACH_GAP_DP = 12f
+    val MIN_ATTACH_GAP_DP = 0f
+    val MAX_ATTACH_GAP_DP = 48f
+
+    data class WidgetAttachment(
+        val targetIdName: String,
+        val side: Int,
+        val align: Int,
+        val gapDp: Float
+    )
+
+    data class DockPreview(
+        val anchorRect: RectF,
+        val side: Int,
+        val childRect: RectF
+    )
+
     private var onInteractionListener: ((Boolean) -> Unit)? = null
     var onDragGuideChanged: ((DragGuideState) -> Unit)? = null
 
@@ -173,7 +234,8 @@ class WidgetMover(
         val showGridDots: Boolean = false,
         val gridSpacingPx: Float = 0f,
         val verticalGuideX: Float? = null,
-        val horizontalGuideY: Float? = null
+        val horizontalGuideY: Float? = null,
+        val dockPreview: DockPreview? = null
     )
 
     // ============================================================================
@@ -182,6 +244,7 @@ class WidgetMover(
 
     init {
         Logger.d("WidgetMover"){"WidgetMover initialized with ${views.size} views"}
+        views.forEach { it.addOnLayoutChangeListener(viewLayoutChangeListener) }
         loadInitialState()
 
         if (autoInitialize) parentView.post {
@@ -242,6 +305,7 @@ class WidgetMover(
         }
         isGridSnapEnabled = prefs.getBoolean("grid_snap_enabled", true)
         isCollisionCheckEnabled = prefs.getBoolean("collision_check_enabled", true)
+        isAutoAttachEnabled = prefs.getBoolean("auto_attach_enabled", true)
         Logger.d("WidgetMover"){"Initial mode: $currentMode"}
     }
 
@@ -286,6 +350,9 @@ class WidgetMover(
             if (!hasUserSavedPos) {
                 savePositionRaw(view, view.x, view.y)
             }
+        } else if (getAttachment(view) != null) {
+            clearAttachmentKeys(view)
+            onAttachmentChanged?.invoke(view, null)
         }
         restoreOrderAndPositions()
     }
@@ -295,24 +362,116 @@ class WidgetMover(
         return prefs.getBoolean("${idName}_individual_free_mode", false)
     }
 
+    fun isAutoAttachEnabled(): Boolean = isAutoAttachEnabled
+
+    fun setAutoAttachEnabled(enabled: Boolean) {
+        isAutoAttachEnabled = enabled
+        prefs.edit().putBoolean("auto_attach_enabled", enabled).apply()
+        Logger.d("WidgetMover"){"Auto-attach: $enabled"}
+    }
+
+    fun getAttachment(view: View): WidgetAttachment? {
+        if (!isFreeMovementEnabled(view)) return null
+        val idName = getResourceName(view.id)
+        val target = prefs.getString("${idName}_attach_target", null)?.takeIf { it.isNotEmpty() } ?: return null
+        val side = prefs.getInt("${idName}_attach_side", ATTACH_BOTTOM).coerceIn(ATTACH_TOP, ATTACH_RIGHT)
+        val align = prefs.getInt("${idName}_attach_align", ATTACH_ALIGN_CENTER).coerceIn(ATTACH_ALIGN_START, ATTACH_ALIGN_END)
+        val gapDp = prefs.getFloat("${idName}_attach_gap_dp", DEFAULT_ATTACH_GAP_DP).coerceIn(MIN_ATTACH_GAP_DP, MAX_ATTACH_GAP_DP)
+        return WidgetAttachment(target, side, align, gapDp)
+    }
+
+    fun getAnchorView(view: View): View? {
+        val attachment = getAttachment(view) ?: return null
+        return views.firstOrNull { getResourceName(it.id) == attachment.targetIdName }
+    }
+
+    fun wouldCreateCycle(child: View, candidateAnchor: View): Boolean {
+        if (candidateAnchor === child) return true
+        val visited = HashSet<View>()
+        var current: View? = candidateAnchor
+        while (current != null) {
+            if (current === child) return true
+            if (!visited.add(current)) return true
+            current = getAnchorView(current)
+        }
+        return false
+    }
+
+    fun getValidAttachmentTargets(view: View): List<View> {
+        return views.filter { candidate ->
+            candidate !== view && !wouldCreateCycle(view, candidate)
+        }
+    }
+
+    fun setAttachment(
+        view: View,
+        anchor: View?,
+        side: Int = ATTACH_BOTTOM,
+        align: Int = ATTACH_ALIGN_CENTER,
+        gapDp: Float = DEFAULT_ATTACH_GAP_DP
+    ): Boolean {
+        if (anchor == null) {
+            val hadAttachment = getAttachment(view) != null
+            if (hadAttachment) {
+                val (rx, ry) = getBaseRestPosition(view)
+                savePositionRaw(view, rx, ry)
+                clearAttachmentKeys(view)
+                onAttachmentChanged?.invoke(view, null)
+                restoreOrderAndPositions()
+            }
+            return true
+        }
+        if (wouldCreateCycle(view, anchor)) {
+            Logger.w(TAG) { "Rejected cyclic attachment: ${getResourceName(view.id)} -> ${getResourceName(anchor.id)}" }
+            return false
+        }
+        val clampedSide = side.coerceIn(ATTACH_TOP, ATTACH_RIGHT)
+        val clampedAlign = align.coerceIn(ATTACH_ALIGN_START, ATTACH_ALIGN_END)
+        val clampedGap = gapDp.coerceIn(MIN_ATTACH_GAP_DP, MAX_ATTACH_GAP_DP)
+        val idName = getResourceName(view.id)
+        val anchorIdName = getResourceName(anchor.id)
+        prefs.edit()
+            .putBoolean("${idName}_individual_free_mode", true)
+            .putString("${idName}_attach_target", anchorIdName)
+            .putInt("${idName}_attach_side", clampedSide)
+            .putInt("${idName}_attach_align", clampedAlign)
+            .putFloat("${idName}_attach_gap_dp", clampedGap)
+            .apply()
+        val updated = WidgetAttachment(anchorIdName, clampedSide, clampedAlign, clampedGap)
+        onAttachmentChanged?.invoke(view, updated)
+        restoreOrderAndPositions()
+        return true
+    }
+
+    fun clearAttachment(view: View) {
+        setAttachment(view, null)
+    }
+
+    private fun clearAttachmentKeys(view: View) {
+        val idName = getResourceName(view.id)
+        prefs.edit()
+            .remove("${idName}_attach_target")
+            .remove("${idName}_attach_side")
+            .remove("${idName}_attach_align")
+            .remove("${idName}_attach_gap_dp")
+            .apply()
+    }
+
+    fun getBaseRestPosition(view: View): Pair<Float, Float> {
+        if (!isFreeMovementEnabled(view)) return 0f to 0f
+        resolvedRestPositions[view]?.let { return it }
+        val idName = getResourceName(view.id)
+        return prefs.getFloat("${idName}_x", 0f) to prefs.getFloat("${idName}_y", 0f)
+    }
+
     fun getRestTranslationX(view: View): Float {
         val shiftX = burnInProtectionManager?.currentShiftX ?: 0f
-        return if (isFreeMovementEnabled(view)) {
-            val idName = getResourceName(view.id)
-            prefs.getFloat("${idName}_x", 0f) + shiftX
-        } else {
-            shiftX
-        }
+        return getBaseRestPosition(view).first + shiftX
     }
 
     fun getRestTranslationY(view: View): Float {
         val shiftY = burnInProtectionManager?.currentShiftY ?: 0f
-        return if (isFreeMovementEnabled(view)) {
-            val idName = getResourceName(view.id)
-            prefs.getFloat("${idName}_y", 0f) + shiftY
-        } else {
-            shiftY
-        }
+        return getBaseRestPosition(view).second + shiftY
     }
 
     private fun checkSavedPositions(): Boolean {
@@ -545,20 +704,16 @@ class WidgetMover(
             val shiftX = burnInProtectionManager?.currentShiftX ?: 0f
             val shiftY = burnInProtectionManager?.currentShiftY ?: 0f
             stackedViews.forEach { view ->
+                resolvedRestPositions[view] = 0f to 0f
                 view.translationX = shiftX
                 view.translationY = shiftY
             }
-            freeViews.forEach { view ->
-                val idName = getResourceName(view.id)
-                val savedX = prefs.getFloat("${idName}_x", 0f)
-                val savedY = prefs.getFloat("${idName}_y", 0f)
-                view.translationX = savedX + shiftX
-                view.translationY = savedY + shiftY
-            }
+            resolveFreeViewsTopologically(freeViews, persistFallback = false)
         }
 
         val postRunnable = Runnable {
             stackedViews.forEach { view ->
+                resolvedRestPositions[view] = 0f to 0f
                 if (isEditMode) {
                     view.visibility = View.VISIBLE
                 } else {
@@ -604,17 +759,12 @@ class WidgetMover(
                     view.scaleX = 1f
                     view.scaleY = 1f
                 }
-                val idName = getResourceName(view.id)
-                val savedX = prefs.getFloat("${idName}_x", 0f)
-                val savedY = prefs.getFloat("${idName}_y", 0f)
-                if (isInitialRestore && pendingLayoutSanitizeListener != null && (parentView.isLayoutRequested || view.isLayoutRequested)) {
-                    val shiftX = burnInProtectionManager?.currentShiftX ?: 0f
-                    val shiftY = burnInProtectionManager?.currentShiftY ?: 0f
-                    view.translationX = savedX + shiftX
-                    view.translationY = savedY + shiftY
-                } else {
-                    sanitizeAndApplyPosition(view, savedX, savedY)
-                }
+            }
+
+            if (isInitialRestore && pendingLayoutSanitizeListener != null && (parentView.isLayoutRequested || viewAnyLayoutRequested(freeViews))) {
+                resolveFreeViewsTopologically(freeViews, persistFallback = false, allowUnmeasured = true)
+            } else {
+                resolveFreeViewsTopologically(freeViews, persistFallback = true)
             }
 
             if (isInitialRestore) {
@@ -642,16 +792,185 @@ class WidgetMover(
                     if (pendingLayoutSanitizeListener === this) {
                         pendingLayoutSanitizeListener = null
                     }
-                    freeViews.forEach { view ->
-                        val idName = getResourceName(view.id)
-                        val savedX = prefs.getFloat("${idName}_x", 0f)
-                        val savedY = prefs.getFloat("${idName}_y", 0f)
-                        sanitizeAndApplyPosition(view, savedX, savedY)
-                    }
+                    resolveFreeViewsTopologically(freeViews, persistFallback = true)
                 }
             }
             pendingLayoutSanitizeListener = listener
             parentView.addOnLayoutChangeListener(listener)
+        }
+    }
+
+    private fun viewAnyLayoutRequested(targetViews: List<View>): Boolean {
+        return targetViews.any { it.isLayoutRequested }
+    }
+
+    private fun topologicallyOrderFreeViews(freeViews: List<View>): List<View> {
+        val freeSet = freeViews.toHashSet()
+        val ordered = ArrayList<View>(freeViews.size)
+        val visiting = HashSet<View>()
+        val visited = HashSet<View>()
+
+        fun visit(v: View) {
+            if (visited.contains(v)) return
+            if (!visiting.add(v)) {
+                // Break unexpected cycle safely
+                return
+            }
+            val anchor = getAnchorView(v)
+            if (anchor != null && anchor !== v && freeSet.contains(anchor) && !visited.contains(anchor)) {
+                visit(anchor)
+            }
+            visiting.remove(v)
+            visited.add(v)
+            ordered.add(v)
+        }
+
+        for (v in freeViews) {
+            visit(v)
+        }
+        return ordered
+    }
+
+    private fun getAttachedDescendants(root: View): List<View> {
+        val freeViews = views.filter { isFreeMovementEnabled(it) }
+        val orderedFree = topologicallyOrderFreeViews(freeViews)
+        val group = HashSet<View>()
+        group.add(root)
+        val result = mutableListOf<View>()
+        for (v in orderedFree) {
+            if (v === root) continue
+            val anchor = getAnchorView(v)
+            if (anchor != null && group.contains(anchor)) {
+                group.add(v)
+                result.add(v)
+            }
+        }
+        return result
+    }
+
+    private fun computeAttachedTranslation(
+        child: View,
+        anchor: View,
+        attachment: WidgetAttachment,
+        anchorVisualLeft: Float,
+        anchorVisualTop: Float
+    ): Pair<Float, Float> {
+        val density = context.resources.displayMetrics.density
+        val gapPx = attachment.gapDp * density
+        val aW = anchor.width.toFloat()
+        val aH = anchor.height.toFloat()
+        val vW = child.width.toFloat()
+        val vH = child.height.toFloat()
+        val aRight = anchorVisualLeft + aW
+        val aBottom = anchorVisualTop + aH
+
+        val targetVisualX: Float
+        val targetVisualY: Float
+
+        when (attachment.side) {
+            ATTACH_TOP -> {
+                targetVisualY = anchorVisualTop - gapPx - vH
+                targetVisualX = when (attachment.align) {
+                    ATTACH_ALIGN_START -> anchorVisualLeft
+                    ATTACH_ALIGN_END -> aRight - vW
+                    else -> anchorVisualLeft + (aW - vW) / 2f
+                }
+            }
+            ATTACH_LEFT -> {
+                targetVisualX = anchorVisualLeft - gapPx - vW
+                targetVisualY = when (attachment.align) {
+                    ATTACH_ALIGN_START -> anchorVisualTop
+                    ATTACH_ALIGN_END -> aBottom - vH
+                    else -> anchorVisualTop + (aH - vH) / 2f
+                }
+            }
+            ATTACH_RIGHT -> {
+                targetVisualX = aRight + gapPx
+                targetVisualY = when (attachment.align) {
+                    ATTACH_ALIGN_START -> anchorVisualTop
+                    ATTACH_ALIGN_END -> aBottom - vH
+                    else -> anchorVisualTop + (aH - vH) / 2f
+                }
+            }
+            else -> { // ATTACH_BOTTOM
+                targetVisualY = aBottom + gapPx
+                targetVisualX = when (attachment.align) {
+                    ATTACH_ALIGN_START -> anchorVisualLeft
+                    ATTACH_ALIGN_END -> aRight - vW
+                    else -> anchorVisualLeft + (aW - vW) / 2f
+                }
+            }
+        }
+
+        val rawTransX = targetVisualX - child.left
+        val rawTransY = targetVisualY - child.top
+        val minTransX = -child.left.toFloat()
+        val minTransY = -child.top.toFloat()
+        val maxTransX = (parentView.width - child.left - child.width).toFloat().coerceAtLeast(minTransX)
+        val maxTransY = (parentView.height - child.top - child.height).toFloat().coerceAtLeast(minTransY)
+        return rawTransX.coerceIn(minTransX, maxTransX) to rawTransY.coerceIn(minTransY, maxTransY)
+    }
+
+    private fun resolveFreeViewsTopologically(
+        freeViews: List<View>,
+        persistFallback: Boolean,
+        allowUnmeasured: Boolean = false
+    ) {
+        val shiftX = burnInProtectionManager?.currentShiftX ?: 0f
+        val shiftY = burnInProtectionManager?.currentShiftY ?: 0f
+        val ordered = topologicallyOrderFreeViews(freeViews)
+
+        for (view in ordered) {
+            val idName = getResourceName(view.id)
+            val attachment = getAttachment(view)
+            val anchor = attachment?.let { getAnchorView(view) }
+            val canResolveAttached = attachment != null &&
+                anchor != null &&
+                anchor !== view &&
+                anchor.visibility == View.VISIBLE &&
+                view.visibility != View.GONE &&
+                parentView.width > 0 && parentView.height > 0 &&
+                anchor.width > 0 && anchor.height > 0 &&
+                view.width > 0 && view.height > 0
+
+            if (canResolveAttached && attachment != null && anchor != null) {
+                val (anchorRestX, anchorRestY) = if (isFreeMovementEnabled(anchor)) {
+                    resolvedRestPositions[anchor] ?: (
+                        prefs.getFloat("${getResourceName(anchor.id)}_x", 0f) to
+                            prefs.getFloat("${getResourceName(anchor.id)}_y", 0f)
+                        )
+                } else {
+                    0f to 0f
+                }
+                val (finalX, finalY) = computeAttachedTranslation(
+                    child = view,
+                    anchor = anchor,
+                    attachment = attachment,
+                    anchorVisualLeft = anchor.left + anchorRestX,
+                    anchorVisualTop = anchor.top + anchorRestY
+                )
+                resolvedRestPositions[view] = finalX to finalY
+                view.translationX = finalX + shiftX
+                view.translationY = finalY + shiftY
+
+                if (persistFallback) {
+                    val prevX = prefs.getFloat("${idName}_x", Float.NaN)
+                    val prevY = prefs.getFloat("${idName}_y", Float.NaN)
+                    if (prevX.isNaN() || prevY.isNaN() || abs(prevX - finalX) > 0.5f || abs(prevY - finalY) > 0.5f) {
+                        savePositionRaw(view, finalX, finalY)
+                    }
+                }
+            } else {
+                val savedX = prefs.getFloat("${idName}_x", 0f)
+                val savedY = prefs.getFloat("${idName}_y", 0f)
+                if (allowUnmeasured) {
+                    resolvedRestPositions[view] = savedX to savedY
+                    view.translationX = savedX + shiftX
+                    view.translationY = savedY + shiftY
+                } else {
+                    sanitizeAndApplyPosition(view, savedX, savedY)
+                }
+            }
         }
     }
 
@@ -681,9 +1000,11 @@ class WidgetMover(
 
         if (view.visibility == View.GONE) {
             if (isFreeMovementEnabled(view)) {
+                resolvedRestPositions[view] = desiredX to desiredY
                 view.translationX = desiredX + shiftX
                 view.translationY = desiredY + shiftY
             } else {
+                resolvedRestPositions[view] = 0f to 0f
                 view.translationX = shiftX
                 view.translationY = shiftY
             }
@@ -694,9 +1015,11 @@ class WidgetMover(
         if (parentView.width == 0 || parentView.height == 0 || view.width == 0 || view.height == 0) {
             // Apply desired position directly so translations aren't left at 0f before layout measurement
             if (isFreeMovementEnabled(view)) {
+                resolvedRestPositions[view] = desiredX to desiredY
                 view.translationX = desiredX + shiftX
                 view.translationY = desiredY + shiftY
             } else {
+                resolvedRestPositions[view] = 0f to 0f
                 view.translationX = shiftX
                 view.translationY = shiftY
             }
@@ -722,6 +1045,7 @@ class WidgetMover(
             finalY = 0f
         }
 
+        resolvedRestPositions[view] = finalX to finalY
         view.translationX = finalX + shiftX
         view.translationY = finalY + shiftY
 
@@ -873,6 +1197,9 @@ class WidgetMover(
         isDragging = true
         lastGuideX = null
         lastGuideY = null
+        pendingDockCandidate = null
+        lastDockKey = null
+        hadAttachmentBeforeDrag = getAttachment(view) != null
         onInteractionListener?.invoke(true)
 
         Logger.d("WidgetMover"){"Started dragging ${getResourceName(view.id)}"}
@@ -897,78 +1224,239 @@ class WidgetMover(
         var guideY: Float? = null
         var bestDistX = snapThresholdPx
         var bestDistY = snapThresholdPx
+        var dockPreview: DockPreview? = null
+        pendingDockCandidate = null
 
         val parentW = parentView.width.toFloat()
         val parentH = parentView.height.toFloat()
         val viewW = view.width.toFloat()
         val viewH = view.height.toFloat()
+        val descendants = getAttachedDescendants(view)
+        val descendantSet = descendants.toHashSet()
 
-        // Screen center alignment
-        if (parentW > 0f) {
-            val screenCenterX = parentW / 2f
-            val dist = abs((rawTargetX + viewW / 2f) - screenCenterX)
-            if (dist < bestDistX) {
-                bestDistX = dist
-                targetX = screenCenterX - viewW / 2f
-                guideX = screenCenterX
+        if (isAutoAttachEnabled && viewW > 0f && viewH > 0f) {
+            val density = context.resources.displayMetrics.density
+            val existingAttachment = if (hadAttachmentBeforeDrag) getAttachment(view) else null
+            val rawLeft = view.left + rawTargetX
+            val rawTop = view.top + rawTargetY
+            val rawRight = rawLeft + viewW
+            val rawBottom = rawTop + viewH
+
+            var bestDockDist = dockThresholdPx
+            var bestTarget: View? = null
+            var bestSide = ATTACH_BOTTOM
+            var bestGapDp = DEFAULT_ATTACH_GAP_DP
+            var bestAnchorRect: RectF? = null
+
+            for (other in views) {
+                if (other === view || descendantSet.contains(other) || other.visibility != View.VISIBLE) continue
+                if (other.width <= 0 || other.height <= 0) continue
+
+                val oLeft = other.left + other.translationX
+                val oTop = other.top + other.translationY
+                val oRight = oLeft + other.width
+                val oBottom = oTop + other.height
+
+                val hasHOverlap = minOf(rawRight, oRight) - maxOf(rawLeft, oLeft) > 0f
+                val hasVOverlap = minOf(rawBottom, oBottom) - maxOf(rawTop, oTop) > 0f
+                val otherIdName = getResourceName(other.id)
+
+                if (hasHOverlap) {
+                    val bottomGapDp = if (existingAttachment?.targetIdName == otherIdName && existingAttachment.side == ATTACH_BOTTOM) {
+                        existingAttachment.gapDp
+                    } else {
+                        DEFAULT_ATTACH_GAP_DP
+                    }
+                    val bottomIdealY = oBottom + bottomGapDp * density
+                    val distBottom = abs(rawTop - bottomIdealY)
+                    if (distBottom <= bestDockDist) {
+                        bestDockDist = distBottom
+                        bestTarget = other
+                        bestSide = ATTACH_BOTTOM
+                        bestGapDp = bottomGapDp
+                        bestAnchorRect = RectF(oLeft, oTop, oRight, oBottom)
+                    }
+
+                    val topGapDp = if (existingAttachment?.targetIdName == otherIdName && existingAttachment.side == ATTACH_TOP) {
+                        existingAttachment.gapDp
+                    } else {
+                        DEFAULT_ATTACH_GAP_DP
+                    }
+                    val topIdealY = oTop - topGapDp * density - viewH
+                    val distTop = abs(rawTop - topIdealY)
+                    if (distTop <= bestDockDist) {
+                        bestDockDist = distTop
+                        bestTarget = other
+                        bestSide = ATTACH_TOP
+                        bestGapDp = topGapDp
+                        bestAnchorRect = RectF(oLeft, oTop, oRight, oBottom)
+                    }
+                }
+
+                if (hasVOverlap) {
+                    val rightGapDp = if (existingAttachment?.targetIdName == otherIdName && existingAttachment.side == ATTACH_RIGHT) {
+                        existingAttachment.gapDp
+                    } else {
+                        DEFAULT_ATTACH_GAP_DP
+                    }
+                    val rightIdealX = oRight + rightGapDp * density
+                    val distRight = abs(rawLeft - rightIdealX)
+                    if (distRight <= bestDockDist) {
+                        bestDockDist = distRight
+                        bestTarget = other
+                        bestSide = ATTACH_RIGHT
+                        bestGapDp = rightGapDp
+                        bestAnchorRect = RectF(oLeft, oTop, oRight, oBottom)
+                    }
+
+                    val leftGapDp = if (existingAttachment?.targetIdName == otherIdName && existingAttachment.side == ATTACH_LEFT) {
+                        existingAttachment.gapDp
+                    } else {
+                        DEFAULT_ATTACH_GAP_DP
+                    }
+                    val leftIdealX = oLeft - leftGapDp * density - viewW
+                    val distLeft = abs(rawLeft - leftIdealX)
+                    if (distLeft <= bestDockDist) {
+                        bestDockDist = distLeft
+                        bestTarget = other
+                        bestSide = ATTACH_LEFT
+                        bestGapDp = leftGapDp
+                        bestAnchorRect = RectF(oLeft, oTop, oRight, oBottom)
+                    }
+                }
             }
-        }
-        if (parentH > 0f) {
-            val screenCenterY = parentH / 2f
-            val dist = abs((rawTargetY + viewH / 2f) - screenCenterY)
-            if (dist < bestDistY) {
-                bestDistY = dist
-                targetY = screenCenterY - viewH / 2f
-                guideY = screenCenterY
+
+            if (bestTarget != null && bestAnchorRect != null) {
+                val aLeft = bestAnchorRect.left
+                val aTop = bestAnchorRect.top
+                val aW = bestAnchorRect.width()
+                val aH = bestAnchorRect.height()
+
+                val bestAlign = if (bestSide == ATTACH_TOP || bestSide == ATTACH_BOTTOM) {
+                    val startX = aLeft
+                    val centerX = aLeft + (aW - viewW) / 2f
+                    val endX = aLeft + aW - viewW
+                    val dStart = abs(rawLeft - startX)
+                    val dCenter = abs(rawLeft - centerX)
+                    val dEnd = abs(rawLeft - endX)
+                    when {
+                        dStart <= dCenter && dStart <= dEnd -> ATTACH_ALIGN_START
+                        dEnd <= dCenter && dEnd < dStart -> ATTACH_ALIGN_END
+                        else -> ATTACH_ALIGN_CENTER
+                    }
+                } else {
+                    val startY = aTop
+                    val centerY = aTop + (aH - viewH) / 2f
+                    val endY = aTop + aH - viewH
+                    val dStart = abs(rawTop - startY)
+                    val dCenter = abs(rawTop - centerY)
+                    val dEnd = abs(rawTop - endY)
+                    when {
+                        dStart <= dCenter && dStart <= dEnd -> ATTACH_ALIGN_START
+                        dEnd <= dCenter && dEnd < dStart -> ATTACH_ALIGN_END
+                        else -> ATTACH_ALIGN_CENTER
+                    }
+                }
+
+                val candidate = WidgetAttachment(
+                    targetIdName = getResourceName(bestTarget.id),
+                    side = bestSide,
+                    align = bestAlign,
+                    gapDp = bestGapDp
+                )
+                val (snappedX, snappedY) = computeAttachedTranslation(view, bestTarget, candidate, aLeft, aTop)
+                targetX = snappedX
+                targetY = snappedY
+                pendingDockCandidate = candidate
+
+                val childLeft = view.left + targetX
+                val childTop = view.top + targetY
+                dockPreview = DockPreview(
+                    anchorRect = bestAnchorRect,
+                    side = bestSide,
+                    childRect = RectF(childLeft, childTop, childLeft + viewW, childTop + viewH)
+                )
+
+                val dockKey = "${candidate.targetIdName}_${candidate.side}_${candidate.align}"
+                if (dockKey != lastDockKey) {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    lastDockKey = dockKey
+                }
+            } else {
+                lastDockKey = null
             }
+        } else {
+            lastDockKey = null
         }
 
-        // Sibling edge & center alignment
-        for (other in views) {
-            if (other === view || other.visibility != View.VISIBLE) continue
-            val oLeft = other.left + other.translationX
-            val oTop = other.top + other.translationY
-            val oRight = oLeft + other.width
-            val oBottom = oTop + other.height
-            val oCenterX = oLeft + other.width / 2f
-            val oCenterY = oTop + other.height / 2f
-
-            val xCandidates = listOf(
-                oLeft to 0f,
-                oRight to viewW,
-                oCenterX to viewW / 2f
-            )
-            for ((lineX, offset) in xCandidates) {
-                val dist = abs((rawTargetX + offset) - lineX)
+        if (pendingDockCandidate == null) {
+            // Screen center alignment
+            if (parentW > 0f) {
+                val screenCenterX = parentW / 2f
+                val dist = abs((rawTargetX + viewW / 2f) - screenCenterX)
                 if (dist < bestDistX) {
                     bestDistX = dist
-                    targetX = lineX - offset
-                    guideX = lineX
+                    targetX = screenCenterX - viewW / 2f
+                    guideX = screenCenterX
                 }
             }
-
-            val yCandidates = listOf(
-                oTop to 0f,
-                oBottom to viewH,
-                oCenterY to viewH / 2f
-            )
-            for ((lineY, offset) in yCandidates) {
-                val dist = abs((rawTargetY + offset) - lineY)
+            if (parentH > 0f) {
+                val screenCenterY = parentH / 2f
+                val dist = abs((rawTargetY + viewH / 2f) - screenCenterY)
                 if (dist < bestDistY) {
                     bestDistY = dist
-                    targetY = lineY - offset
-                    guideY = lineY
+                    targetY = screenCenterY - viewH / 2f
+                    guideY = screenCenterY
                 }
             }
-        }
 
-        // Apply grid snap only on axes not magnetically snapped
-        if (isGridSnapEnabled) {
-            if (guideX == null) {
-                targetX = (targetX / gridSize).roundToInt() * gridSize
+            // Sibling edge & center alignment
+            for (other in views) {
+                if (other === view || descendantSet.contains(other) || other.visibility != View.VISIBLE) continue
+                val oLeft = other.left + other.translationX
+                val oTop = other.top + other.translationY
+                val oRight = oLeft + other.width
+                val oBottom = oTop + other.height
+                val oCenterX = oLeft + other.width / 2f
+                val oCenterY = oTop + other.height / 2f
+
+                val xCandidates = listOf(
+                    oLeft to 0f,
+                    oRight to viewW,
+                    oCenterX to viewW / 2f
+                )
+                for ((lineX, offset) in xCandidates) {
+                    val dist = abs((rawTargetX + offset) - lineX)
+                    if (dist < bestDistX) {
+                        bestDistX = dist
+                        targetX = lineX - offset
+                        guideX = lineX
+                    }
+                }
+
+                val yCandidates = listOf(
+                    oTop to 0f,
+                    oBottom to viewH,
+                    oCenterY to viewH / 2f
+                )
+                for ((lineY, offset) in yCandidates) {
+                    val dist = abs((rawTargetY + offset) - lineY)
+                    if (dist < bestDistY) {
+                        bestDistY = dist
+                        targetY = lineY - offset
+                        guideY = lineY
+                    }
+                }
             }
-            if (guideY == null) {
-                targetY = (targetY / gridSize).roundToInt() * gridSize
+
+            // Apply grid snap only on axes not magnetically snapped
+            if (isGridSnapEnabled) {
+                if (guideX == null) {
+                    targetX = (targetX / gridSize).roundToInt() * gridSize
+                }
+                if (guideY == null) {
+                    targetY = (targetY / gridSize).roundToInt() * gridSize
+                }
             }
         }
 
@@ -980,6 +1468,24 @@ class WidgetMover(
 
         view.translationX = targetX
         view.translationY = targetY
+        resolvedRestPositions[view] = targetX to targetY
+
+        // Live-follow attached descendants
+        for (desc in descendants) {
+            val descAtt = getAttachment(desc) ?: continue
+            val descAnchor = getAnchorView(desc) ?: continue
+            if (descAnchor.visibility != View.VISIBLE || descAnchor.width <= 0 || descAnchor.height <= 0) continue
+            val (dx, dy) = computeAttachedTranslation(
+                child = desc,
+                anchor = descAnchor,
+                attachment = descAtt,
+                anchorVisualLeft = descAnchor.left + descAnchor.translationX,
+                anchorVisualTop = descAnchor.top + descAnchor.translationY
+            )
+            desc.translationX = dx
+            desc.translationY = dy
+            resolvedRestPositions[desc] = dx to dy
+        }
 
         if ((guideX != null && guideX != lastGuideX) || (guideY != null && guideY != lastGuideY)) {
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -993,7 +1499,8 @@ class WidgetMover(
                 showGridDots = isGridSnapEnabled,
                 gridSpacingPx = gridSize,
                 verticalGuideX = guideX,
-                horizontalGuideY = guideY
+                horizontalGuideY = guideY,
+                dockPreview = dockPreview
             )
         )
 
@@ -1016,6 +1523,7 @@ class WidgetMover(
     private fun clearDragGuides() {
         lastGuideX = null
         lastGuideY = null
+        lastDockKey = null
         onDragGuideChanged?.invoke(DragGuideState())
     }
 
@@ -1067,6 +1575,8 @@ class WidgetMover(
             restoreOrderAndPositions()
             onInteractionListener?.invoke(false)
         } else if (wasDragging) {
+            pendingDockCandidate = null
+            hadAttachmentBeforeDrag = false
             clearDragGuides()
             // Return to the last committed layout without saving or treating cancellation as a tap.
             restoreOrderAndPositions()
@@ -1076,14 +1586,33 @@ class WidgetMover(
     }
 
     private fun handleDragEnd(view: View) {
-        if (isCollisionCheckEnabled && checkCollision(view)) {
+        val candidate = pendingDockCandidate
+        pendingDockCandidate = null
+        if (isCollisionCheckEnabled && checkCollision(view, candidate)) {
             Logger.d("WidgetMover"){"Collision detected, reverting position"}
             Toast.makeText(context, R.string.toast_widget_overlap, Toast.LENGTH_SHORT).show()
             restoreOrderAndPositions()
         } else {
             Logger.d("WidgetMover"){"Drag ended, saving position"}
+            if (candidate != null) {
+                val idName = getResourceName(view.id)
+                prefs.edit()
+                    .putString("${idName}_attach_target", candidate.targetIdName)
+                    .putInt("${idName}_attach_side", candidate.side)
+                    .putInt("${idName}_attach_align", candidate.align)
+                    .putFloat("${idName}_attach_gap_dp", candidate.gapDp)
+                    .apply()
+                onAttachmentChanged?.invoke(view, candidate)
+            } else if (hadAttachmentBeforeDrag) {
+                clearAttachmentKeys(view)
+                onAttachmentChanged?.invoke(view, null)
+            }
             savePosition(view)
+            getAttachedDescendants(view).forEach { desc ->
+                savePosition(desc)
+            }
         }
+        hadAttachmentBeforeDrag = false
     }
 
     private fun showFreeModeHint() {
@@ -1130,6 +1659,7 @@ class WidgetMover(
 
         val set = ConstraintSet()
         set.clone(parentView)
+        val freeToRestore = mutableListOf<View>()
 
         views.forEach { view ->
             if (view === draggingView) return@forEach
@@ -1139,27 +1669,30 @@ class WidgetMover(
                 return@forEach
             }
 
-            val idName = getResourceName(view.id)
-
-            // Load saved positions
-            val savedX = prefs.getFloat("${idName}_x", view.translationX)
-            val savedY = prefs.getFloat("${idName}_y", view.translationY)
-
             // Clear and reanchor
             clearAllConstraints(set, view)
             set.connect(view.id, ConstraintSet.TOP, ConstraintLayout.LayoutParams.PARENT_ID, ConstraintSet.TOP)
             set.connect(view.id, ConstraintSet.START, ConstraintLayout.LayoutParams.PARENT_ID, ConstraintSet.START)
             set.setVerticalBias(view.id, 0f)
             set.setHorizontalBias(view.id, 0f)
-
-            // Apply saved positions
-            parentView.post {
-                sanitizeAndApplyPosition(view, savedX, savedY)
-            }
+            freeToRestore.add(view)
         }
 
         beginLayoutTransition()
         set.applyTo(parentView)
+
+        if (freeToRestore.isNotEmpty()) {
+            parentView.post {
+                if (!isDragging) return@post
+                freeToRestore.forEach { view ->
+                    val (rx, ry) = resolvedRestPositions[view] ?: run {
+                        val idName = getResourceName(view.id)
+                        prefs.getFloat("${idName}_x", view.translationX) to prefs.getFloat("${idName}_y", view.translationY)
+                    }
+                    sanitizeAndApplyPosition(view, rx, ry)
+                }
+            }
+        }
     }
 
     private fun prepareViewForDrag(view: View) {
@@ -1192,21 +1725,36 @@ class WidgetMover(
     // COLLISION DETECTION
     // ============================================================================
 
-    private fun checkCollision(activeView: View): Boolean {
-        val activeRect = getViewRect(activeView)
+    private fun checkCollision(activeView: View, pendingDock: WidgetAttachment? = pendingDockCandidate): Boolean {
+        val descendants = getAttachedDescendants(activeView)
+        val movingGroup = ArrayList<View>(1 + descendants.size)
+        movingGroup.add(activeView)
+        movingGroup.addAll(descendants)
+        val movingSet = movingGroup.toHashSet()
 
-        // Dynamic inset based on view size
-        val inset = minOf(activeView.width, activeView.height) / 10
-        activeRect.inset(inset, inset)
+        val pendingDockAnchor = pendingDock?.let { att ->
+            views.firstOrNull { getResourceName(it.id) == att.targetIdName }
+        }
 
-        for (other in views) {
-            if (other === activeView) continue
-            if (other.visibility != View.VISIBLE) continue
+        for (movingView in movingGroup) {
+            val activeRect = getViewRect(movingView)
+            val inset = minOf(movingView.width, movingView.height) / 10
+            activeRect.inset(inset, inset)
 
-            val otherRect = getViewRect(other)
-            if (Rect.intersects(activeRect, otherRect)) {
-                Logger.d("WidgetMover"){"Collision: ${getResourceName(activeView.id)} <-> ${getResourceName(other.id)}"}
-                return true
+            for (other in views) {
+                if (movingSet.contains(other)) continue
+                if (other.visibility != View.VISIBLE) continue
+
+                val isAttachedPair = (movingView === activeView && other === pendingDockAnchor) ||
+                    (getAnchorView(movingView) === other && !(movingView === activeView && pendingDock == null && hadAttachmentBeforeDrag)) ||
+                    getAnchorView(other) === movingView
+                if (isAttachedPair) continue
+
+                val otherRect = getViewRect(other)
+                if (Rect.intersects(activeRect, otherRect)) {
+                    Logger.d("WidgetMover"){"Collision: ${getResourceName(movingView.id)} <-> ${getResourceName(other.id)}"}
+                    return true
+                }
             }
         }
 

@@ -11,6 +11,9 @@ import android.widget.FrameLayout
 import androidx.constraintlayout.widget.ConstraintLayout
 import com.nxd1frnt.clockdesk2.R
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -474,6 +477,258 @@ class WidgetMoverTest {
             shadowOf(Looper.getMainLooper()).idle()
 
             assertEquals(850f, lyricsView.translationY, 0.5f)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun attachmentSidesAndAlignmentsPositionCorrectly() {
+        withMultiWidgetFixture { activity, desktop, timeView, dateView, _, mover ->
+            // timeView is 200x100 at (300, 300), dateView is 100x50
+            assertTrue(mover.setAttachment(dateView, timeView, mover.ATTACH_BOTTOM, mover.ATTACH_ALIGN_CENTER, 12f))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(350f, dateView.x, 0.5f) // 300 + (200 - 100)/2
+            assertEquals(412f, dateView.y, 0.5f) // 300 + 100 + 12
+
+            assertTrue(mover.setAttachment(dateView, timeView, mover.ATTACH_TOP, mover.ATTACH_ALIGN_START, 10f))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(300f, dateView.x, 0.5f)
+            assertEquals(240f, dateView.y, 0.5f) // 300 - 10 - 50
+
+            assertTrue(mover.setAttachment(dateView, timeView, mover.ATTACH_LEFT, mover.ATTACH_ALIGN_END, 8f))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(192f, dateView.x, 0.5f) // 300 - 8 - 100
+            assertEquals(350f, dateView.y, 0.5f) // 300 + 100 - 50
+
+            assertTrue(mover.setAttachment(dateView, timeView, mover.ATTACH_RIGHT, mover.ATTACH_ALIGN_START, 16f))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(516f, dateView.x, 0.5f) // 300 + 200 + 16
+            assertEquals(300f, dateView.y, 0.5f)
+        }
+    }
+
+    @Test fun chainedAttachmentAndCyclePrevention() {
+        withMultiWidgetFixture { _, _, timeView, dateView, weatherView, mover ->
+            assertTrue(mover.setAttachment(dateView, timeView, mover.ATTACH_BOTTOM, mover.ATTACH_ALIGN_START, 10f))
+            assertTrue(mover.setAttachment(weatherView, dateView, mover.ATTACH_RIGHT, mover.ATTACH_ALIGN_CENTER, 10f))
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(300f, dateView.x, 0.5f)
+            assertEquals(410f, dateView.y, 0.5f)
+            assertEquals(410f, weatherView.x, 0.5f) // dateView(300 + 100) + 10
+            assertEquals(410f, weatherView.y, 0.5f) // dateView(410) + (50 - 50)/2
+
+            // Cycle C -> B -> A -> C must be rejected
+            assertTrue(mover.wouldCreateCycle(timeView, weatherView))
+            assertFalse(mover.setAttachment(timeView, weatherView, mover.ATTACH_BOTTOM, mover.ATTACH_ALIGN_CENTER, 10f))
+            assertNull(mover.getAttachment(timeView))
+        }
+    }
+
+    @Test fun anchorResizeRepositionsAttachedChild() {
+        withMultiWidgetFixture { _, _, timeView, dateView, _, mover ->
+            assertTrue(mover.setAttachment(dateView, timeView, mover.ATTACH_BOTTOM, mover.ATTACH_ALIGN_CENTER, 12f))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(412f, dateView.y, 0.5f)
+
+            timeView.layoutParams = ConstraintLayout.LayoutParams(240, 160).apply {
+                topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+                startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+            }
+            timeView.requestLayout()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(370f, dateView.x, 0.5f) // 300 + (240 - 100)/2
+            assertEquals(472f, dateView.y, 0.5f) // 300 + 160 + 12
+        }
+    }
+
+    @Test fun anchorGoneFallsBackAndResnapsWhenVisible() {
+        withMultiWidgetFixture { _, _, timeView, dateView, _, mover ->
+            assertTrue(mover.setAttachment(dateView, timeView, mover.ATTACH_BOTTOM, mover.ATTACH_ALIGN_START, 12f))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(300f, dateView.x, 0.5f)
+            assertEquals(412f, dateView.y, 0.5f)
+
+            // Anchor becomes GONE -> child stays at last known fallback position
+            timeView.visibility = View.GONE
+            mover.restoreOrderAndPositions()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(300f, dateView.x, 0.5f)
+            assertEquals(412f, dateView.y, 0.5f)
+
+            // Move anchor while GONE, then restore VISIBLE -> child re-snaps
+            mover.setAttachment(dateView, timeView, mover.ATTACH_BOTTOM, mover.ATTACH_ALIGN_START, 20f)
+            timeView.visibility = View.VISIBLE
+            mover.restoreOrderAndPositions()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(420f, dateView.y, 0.5f)
+        }
+    }
+
+    @Test fun removeAnchorDetachesChildrenAtCurrentPosition() {
+        withMultiWidgetFixture { _, _, timeView, dateView, _, mover ->
+            assertTrue(mover.setAttachment(dateView, timeView, mover.ATTACH_BOTTOM, mover.ATTACH_ALIGN_START, 12f))
+            shadowOf(Looper.getMainLooper()).idle()
+
+            mover.removeView(timeView)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertNull(mover.getAttachment(dateView))
+            assertEquals(300f, dateView.x, 0.5f)
+            assertEquals(412f, dateView.y, 0.5f)
+        }
+    }
+
+    @Test fun dragToDockRespectsAutoAttachToggle() {
+        withMultiWidgetFixture { _, desktop, timeView, dateView, _, mover ->
+            mover.setEditMode(true)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            // dateView starts at (100, 100), size 100x50. timeView is 200x100 at (300, 300).
+            // Drag dateView close to bottom edge of timeView (around x=350, y=412)
+            val downTime = SystemClock.uptimeMillis()
+            fun dispatch(action: Int, x: Float, y: Float, offset: Long) {
+                val ev = MotionEvent.obtain(downTime, downTime + offset, action, x, y, 0)
+                desktop.dispatchTouchEvent(ev)
+                ev.recycle()
+            }
+
+            mover.setAutoAttachEnabled(false)
+            dispatch(MotionEvent.ACTION_DOWN, 150f, 125f, 0)
+            dispatch(MotionEvent.ACTION_MOVE, 350f, 435f, 16)
+            dispatch(MotionEvent.ACTION_UP, 350f, 435f, 32)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertNull("Must not auto-attach when disabled", mover.getAttachment(dateView))
+
+            // Now enable auto-attach, move away, and drag near bottom of timeView
+            mover.setAutoAttachEnabled(true)
+            val startX = dateView.x + 50f
+            val startY = dateView.y + 25f
+            dispatch(MotionEvent.ACTION_DOWN, startX, startY, 48)
+            dispatch(MotionEvent.ACTION_MOVE, startX, startY + 60f, 64)
+            dispatch(MotionEvent.ACTION_MOVE, 350f, 437f, 80)
+            dispatch(MotionEvent.ACTION_UP, 350f, 437f, 96)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val attachment = mover.getAttachment(dateView)
+            assertNotNull("Must auto-attach when enabled", attachment)
+            assertEquals("time_text", attachment?.targetIdName)
+            assertEquals(mover.ATTACH_BOTTOM, attachment?.side)
+        }
+    }
+
+    @Test fun draggingAnchorMovesChildrenLiveAndDraggingChildDetaches() {
+        withMultiWidgetFixture { _, desktop, timeView, dateView, _, mover ->
+            assertTrue(mover.setAttachment(dateView, timeView, mover.ATTACH_BOTTOM, mover.ATTACH_ALIGN_START, 10f))
+            mover.setEditMode(true)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val downTime = SystemClock.uptimeMillis()
+            fun dispatch(action: Int, x: Float, y: Float, offset: Long) {
+                val ev = MotionEvent.obtain(downTime, downTime + offset, action, x, y, 0)
+                desktop.dispatchTouchEvent(ev)
+                ev.recycle()
+            }
+
+            // Drag anchor timeView by (+50, +50)
+            dispatch(MotionEvent.ACTION_DOWN, 350f, 350f, 0)
+            dispatch(MotionEvent.ACTION_MOVE, 400f, 400f, 16)
+            assertEquals(350f, timeView.x, 0.5f)
+            assertEquals(350f, dateView.x, 0.5f)
+            assertEquals(460f, dateView.y, 0.5f)
+            dispatch(MotionEvent.ACTION_UP, 400f, 400f, 32)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertNotNull(mover.getAttachment(dateView))
+
+            // Drag attached child dateView far away -> detaches on drop
+            dispatch(MotionEvent.ACTION_DOWN, 380f, 480f, 48)
+            dispatch(MotionEvent.ACTION_MOVE, 100f, 100f, 64)
+            dispatch(MotionEvent.ACTION_UP, 100f, 100f, 80)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertNull(mover.getAttachment(dateView))
+        }
+    }
+
+    @Test fun collisionCheckSkipsAttachedPairAtZeroGapAndClampsToScreen() {
+        withMultiWidgetFixture { _, _, timeView, dateView, _, mover ->
+            mover.setCollisionCheckEnabled(true)
+            assertTrue(mover.setAttachment(dateView, timeView, mover.ATTACH_BOTTOM, mover.ATTACH_ALIGN_START, 0f))
+            shadowOf(Looper.getMainLooper()).idle()
+
+            // Verify 0dp gap does not falsely collide when anchor is moved slightly
+            mover.setEditMode(true)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(400f, dateView.y, 0.5f)
+
+            // Attach to right of timeView at 900x1000 -> clamped to desktop width (1000 - 100 = 900)
+            val prefs = timeView.context.getSharedPreferences("WidgetPositions_attach", Context.MODE_PRIVATE)
+            prefs.edit().putFloat("time_text_x", 800f).putFloat("time_text_y", 300f).apply()
+            assertTrue(mover.setAttachment(dateView, timeView, mover.ATTACH_RIGHT, mover.ATTACH_ALIGN_START, 20f))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(900f, dateView.x, 0.5f)
+        }
+    }
+
+    private fun withMultiWidgetFixture(
+        block: (Activity, ConstraintLayout, View, View, View, WidgetMover) -> Unit
+    ) {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val prefs = activity.getSharedPreferences("WidgetPositions_attach", Context.MODE_PRIVATE)
+            prefs.edit().clear()
+                .putBoolean("is_layout_initialized", true)
+                .putInt("widget_mover_layout_version", 2)
+                .putBoolean("time_text_individual_free_mode", true)
+                .putBoolean("time_text_has_user_saved_pos", true)
+                .putFloat("time_text_x", 300f)
+                .putFloat("time_text_y", 300f)
+                .putBoolean("date_text_individual_free_mode", true)
+                .putBoolean("date_text_has_user_saved_pos", true)
+                .putFloat("date_text_x", 100f)
+                .putFloat("date_text_y", 100f)
+                .putBoolean("weather_layout_individual_free_mode", true)
+                .putBoolean("weather_layout_has_user_saved_pos", true)
+                .putFloat("weather_layout_x", 100f)
+                .putFloat("weather_layout_y", 600f)
+                .apply()
+
+            val root = FrameLayout(activity)
+            val desktop = ConstraintLayout(activity)
+            root.addView(desktop, FrameLayout.LayoutParams(-1, -1))
+
+            val timeView = View(activity).apply { id = R.id.time_text }
+            val dateView = View(activity).apply { id = R.id.date_text }
+            val weatherView = View(activity).apply { id = R.id.weather_layout }
+
+            desktop.addView(timeView, ConstraintLayout.LayoutParams(200, 100).apply {
+                topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+                startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+            })
+            desktop.addView(dateView, ConstraintLayout.LayoutParams(100, 50).apply {
+                topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+                startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+            })
+            desktop.addView(weatherView, ConstraintLayout.LayoutParams(100, 50).apply {
+                topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+                startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+            })
+
+            activity.setContentView(root)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val mover = WidgetMover(
+                activity,
+                listOf(timeView, dateView, weatherView),
+                desktop,
+                positionPreferencesName = "WidgetPositions_attach"
+            )
+            mover.setGridSnapEnabled(false)
+            mover.setCollisionCheckEnabled(false)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            block(activity, desktop, timeView, dateView, weatherView, mover)
         } finally {
             controller.pause().stop().destroy()
         }

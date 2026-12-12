@@ -12,6 +12,7 @@ class BurnInProtectionManager(
     private val intervalMs: Long = 60000L //1 minute
 ) {
     var positionPreferencesName: String = "WidgetPositions"
+    var basePositionProvider: ((View) -> Pair<Float, Float>)? = null
     private val views = mutableListOf<View>()
 
     init {
@@ -88,6 +89,7 @@ class BurnInProtectionManager(
 
     fun getBasePosition(view: View): Pair<Float, Float> {
         val targetView = resolveTargetView(view)
+        basePositionProvider?.let { return it(targetView) }
         val context = targetView.context ?: return Pair(0f, 0f)
         val prefs = context.getSharedPreferences(positionPreferencesName, Context.MODE_PRIVATE)
         val idName = try {

@@ -50,6 +50,7 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
     var sizeLabelFormatter: ((View, Float) -> String)? = null
     var defaultSizeProvider: ((View) -> Float)? = null
     var onActionToolbarAnchorChanged: ((anchorRect: RectF?, visible: Boolean) -> Unit)? = null
+    var attachmentAnchorProvider: ((View) -> Pair<View, Int>?)? = null
 
     private var dragGuideState = WidgetMover.DragGuideState()
 
@@ -60,6 +61,7 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
     private var maxSize = 200f
 
     private val targetRect = RectF()
+    private val anchorRect = RectF()
     private val tempRect = RectF()
     private val pillRect = RectF()
     private val badgeRect = RectF()
@@ -129,6 +131,19 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
         strokeWidth = 1.5f * density
         pathEffect = DashPathEffect(floatArrayOf(6f * density, 4f * density), 0f)
     }
+    private val dockHighlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3f * density
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val linkLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.75f * density
+        pathEffect = DashPathEffect(floatArrayOf(5f * density, 4f * density), 0f)
+    }
+    private val linkDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
 
     private var preDrawListenerAttached = false
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
@@ -174,6 +189,9 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
         handleFillPaint.color = accentColor
         handleStrokePaint.color = contrastStrokeColor
         guideLinePaint.color = ColorUtils.setAlphaComponent(accentColor, 210)
+        dockHighlightPaint.color = accentColor
+        linkLinePaint.color = ColorUtils.setAlphaComponent(accentColor, 200)
+        linkDotPaint.color = accentColor
         badgeBgPaint.color = palette?.surfaceContainer ?: ColorUtils.setAlphaComponent(Color.BLACK, 210)
         badgeStrokePaint.color = palette?.outlineVariant ?: Color.argb(70, 255, 255, 255)
         badgeTextPaint.color = palette?.onSurface ?: Color.WHITE
@@ -191,6 +209,9 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
             val palette = runCatching { UiMonetThemeManager.getPalette(context) }.getOrNull()
             val guideAccent = palette?.primary ?: accentColor
             guideLinePaint.color = ColorUtils.setAlphaComponent(guideAccent, 210)
+            dockHighlightPaint.color = guideAccent
+            linkLinePaint.color = ColorUtils.setAlphaComponent(guideAccent, 200)
+            linkDotPaint.color = guideAccent
         }
         visibility = if (targetView != null || state.isDragging) VISIBLE else GONE
         invalidate()
@@ -489,11 +510,21 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
             dragGuideState.horizontalGuideY?.let { gy ->
                 canvas.drawLine(0f, gy, width.toFloat(), gy, guideLinePaint)
             }
+            dragGuideState.dockPreview?.let { preview ->
+                drawDockPreview(canvas, preview)
+            }
         }
 
-        if (targetView == null) return
+        val currentTarget = targetView ?: return
         updateTargetRect()
         if (targetRect.isEmpty) return
+
+        if (!dragGuideState.isDragging) {
+            val attachmentInfo = attachmentAnchorProvider?.invoke(currentTarget)
+            if (attachmentInfo != null && computeTargetRect(attachmentInfo.first, anchorRect)) {
+                drawAttachmentLink(canvas, anchorRect, targetRect, attachmentInfo.second)
+            }
+        }
 
         canvas.drawRoundRect(targetRect, frameRadiusPx, frameRadiusPx, framePaint)
 
@@ -541,6 +572,55 @@ class WidgetResizeOverlayView @JvmOverloads constructor(
             val baseline = badgeRect.centerY() - (fm.ascent + fm.descent) / 2f
             canvas.drawText(label, badgeRect.centerX(), baseline, badgeTextPaint)
         }
+    }
+
+    private fun drawDockPreview(canvas: Canvas, preview: WidgetMover.DockPreview) {
+        val a = preview.anchorRect
+        val c = preview.childRect
+        when (preview.side) {
+            0 -> canvas.drawLine(a.left, a.top, a.right, a.top, dockHighlightPaint) // ATTACH_TOP
+            1 -> canvas.drawLine(a.left, a.bottom, a.right, a.bottom, dockHighlightPaint) // ATTACH_BOTTOM
+            2 -> canvas.drawLine(a.left, a.top, a.left, a.bottom, dockHighlightPaint) // ATTACH_LEFT
+            3 -> canvas.drawLine(a.right, a.top, a.right, a.bottom, dockHighlightPaint) // ATTACH_RIGHT
+        }
+        drawAttachmentLink(canvas, a, c, preview.side)
+    }
+
+    private fun drawAttachmentLink(canvas: Canvas, anchor: RectF, child: RectF, side: Int) {
+        val ax: Float
+        val ay: Float
+        val cx: Float
+        val cy: Float
+        when (side) {
+            0 -> { // ATTACH_TOP: child above anchor
+                ax = anchor.centerX()
+                ay = anchor.top
+                cx = child.centerX()
+                cy = child.bottom
+            }
+            2 -> { // ATTACH_LEFT: child left of anchor
+                ax = anchor.left
+                ay = anchor.centerY()
+                cx = child.right
+                cy = child.centerY()
+            }
+            3 -> { // ATTACH_RIGHT: child right of anchor
+                ax = anchor.right
+                ay = anchor.centerY()
+                cx = child.left
+                cy = child.centerY()
+            }
+            else -> { // ATTACH_BOTTOM: child below anchor
+                ax = anchor.centerX()
+                ay = anchor.bottom
+                cx = child.centerX()
+                cy = child.top
+            }
+        }
+        canvas.drawLine(ax, ay, cx, cy, linkLinePaint)
+        val dotRadius = 3.5f * density
+        canvas.drawCircle(ax, ay, dotRadius, linkDotPaint)
+        canvas.drawCircle(cx, cy, dotRadius, linkDotPaint)
     }
 
     companion object {

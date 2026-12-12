@@ -74,7 +74,8 @@ data class CustomizationEditSnapshot(
     val clockDigitAnimations: Boolean,
     val clockDigitAnimationStyle: String?,
     val gridSnapEnabled: Boolean,
-    val collisionCheckEnabled: Boolean
+    val collisionCheckEnabled: Boolean,
+    val autoAttachEnabled: Boolean = true
 )
 
 /**

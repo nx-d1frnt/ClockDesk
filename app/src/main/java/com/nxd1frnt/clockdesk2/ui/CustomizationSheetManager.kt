@@ -25,6 +25,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.transition.AutoTransition
 import androidx.transition.TransitionManager
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -62,6 +63,7 @@ import com.nxd1frnt.clockdesk2.utils.SmartChipStyle
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 import com.nxd1frnt.clockdesk2.utils.WeatherStyle
 import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetManager
+import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetRegistry
 import com.nxd1frnt.clockdesk2.widgets.DesktopWidgetType
 import com.nxd1frnt.clockdesk2.widgets.WidgetFeature
 import com.nxd1frnt.clockdesk2.widgets.impl.DateDesktopWidget
@@ -172,8 +174,17 @@ class CustomizationSheetManager(
     private val bsUseArtworkColorsSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.use_artwork_colors_switch) }
     private val bsColorModeGroup by lazy { sideSheetView.findViewById<MaterialButtonToggleGroup>(R.id.color_mode_toggle_group) }
     private val bsFreeModeSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.free_mode_switch) }
+    private val bsAutoAttachSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.auto_attach_switch) }
     private val bsGridSnapSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.grid_snap_switch) }
     private val bsIgnoreCollisionSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.ignore_collision_switch) }
+    private val bsAttachmentStatusText by lazy { sideSheetView.findViewById<TextView>(R.id.attachment_status_text) }
+    private val bsAttachmentTargetBtn by lazy { sideSheetView.findViewById<MaterialButton>(R.id.btn_attachment_target) }
+    private val bsAttachmentDetachBtn by lazy { sideSheetView.findViewById<MaterialButton>(R.id.btn_attachment_detach) }
+    private val bsAttachmentDetailsContainer by lazy { sideSheetView.findViewById<View>(R.id.attachment_details_container) }
+    private val bsAttachSideGroup by lazy { sideSheetView.findViewById<MaterialButtonToggleGroup>(R.id.attach_side_group) }
+    private val bsAttachAlignGroup by lazy { sideSheetView.findViewById<MaterialButtonToggleGroup>(R.id.attach_align_group) }
+    private val bsAttachGapValue by lazy { sideSheetView.findViewById<TextView>(R.id.attach_gap_value) }
+    private val bsAttachGapSlider by lazy { sideSheetView.findViewById<Slider>(R.id.attach_gap_slider) }
     private val bsShowMediaIconSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.show_media_icon) }
     private val bsChipStackOverflowCard by lazy { sideSheetView.findViewById<View>(R.id.card_chip_stack_overflow) }
     private val bsChipStackOverflowSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.chip_stack_overflow_switch) }
@@ -232,6 +243,8 @@ class CustomizationSheetManager(
             sideSheetView.findViewById<MaterialCardView>(R.id.card_gravity),
             sideSheetView.findViewById<MaterialCardView>(R.id.card_widget_order),
             sideSheetView.findViewById<MaterialCardView>(R.id.card_free_mode),
+            sideSheetView.findViewById<MaterialCardView>(R.id.card_widget_attachment),
+            sideSheetView.findViewById<MaterialCardView>(R.id.card_auto_attach),
             sideSheetView.findViewById<MaterialCardView>(R.id.card_grid_snap),
             sideSheetView.findViewById<MaterialCardView>(R.id.card_ignore_collision)
         )
@@ -882,6 +895,8 @@ class CustomizationSheetManager(
             }
         }
         if (!showLayoutControls) {
+            sideSheetView.findViewById<View>(R.id.card_widget_attachment)?.visibility = View.GONE
+            sideSheetView.findViewById<View>(R.id.card_auto_attach)?.visibility = View.GONE
             sideSheetView.findViewById<View>(R.id.card_grid_snap)?.visibility = View.GONE
             sideSheetView.findViewById<View>(R.id.card_ignore_collision)?.visibility = View.GONE
         }
@@ -969,7 +984,8 @@ class CustomizationSheetManager(
             clockDigitAnimations = prefs.getBoolean("clock_digit_animations", false),
             clockDigitAnimationStyle = prefs.getString("clock_digit_animation_style", null),
             gridSnapEnabled = widgetMover.isGridSnapEnabled(),
-            collisionCheckEnabled = widgetMover.isCollisionCheckEnabled()
+            collisionCheckEnabled = widgetMover.isCollisionCheckEnabled(),
+            autoAttachEnabled = widgetMover.isAutoAttachEnabled()
         )
     }
 
@@ -1001,12 +1017,15 @@ class CustomizationSheetManager(
 
         widgetMover.setGridSnapEnabled(snapshot.gridSnapEnabled)
         widgetMover.setCollisionCheckEnabled(snapshot.collisionCheckEnabled)
+        widgetMover.setAutoAttachEnabled(snapshot.autoAttachEnabled)
         widgetMover.restoreOrderAndPositions()
         editSnapshot = null
     }
 
     private fun updateFreeModeCardsVisibility(view: View, isEnabled: Boolean) {
         if (!supportsLayoutControls(view)) return
+        sideSheetView.findViewById<View>(R.id.card_widget_attachment)?.visibility = if (isEnabled) View.VISIBLE else View.GONE
+        sideSheetView.findViewById<View>(R.id.card_auto_attach)?.visibility = if (isEnabled) View.VISIBLE else View.GONE
         sideSheetView.findViewById<View>(R.id.card_grid_snap)?.visibility = if (isEnabled) View.VISIBLE else View.GONE
         sideSheetView.findViewById<View>(R.id.card_ignore_collision)?.visibility = if (isEnabled) View.VISIBLE else View.GONE
 
@@ -1015,6 +1034,9 @@ class CustomizationSheetManager(
         setCardEnabled(sideSheetView.findViewById(R.id.card_alignment), !isEnabled)
         setCardEnabled(sideSheetView.findViewById(R.id.card_vertical_alignment), !isEnabled)
         setCardEnabled(sideSheetView.findViewById(R.id.card_widget_order), !isEnabled)
+        if (isEnabled) {
+            populateAttachmentControls(view)
+        }
     }
 
     private fun loadSettingsForView(view: View) {
@@ -1130,6 +1152,7 @@ class CustomizationSheetManager(
 
             val isFreeMode = widgetMover.isFreeMovementEnabled(view)
             bsFreeModeSwitch.isChecked = isFreeMode
+            bsAutoAttachSwitch.isChecked = widgetMover.isAutoAttachEnabled()
             updateFreeModeCardsVisibility(view, isFreeMode)
 
             bsGridSnapSwitch.isChecked = widgetMover.isGridSnapEnabled()
@@ -1258,6 +1281,85 @@ class CustomizationSheetManager(
             val view = focusedView ?: return@setOnCheckedChangeListener
             widgetMover.setFreeMovementEnabled(view, isChecked)
             updateFreeModeCardsVisibility(view, isChecked)
+        }
+
+        bsAutoAttachSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (isUpdatingUIFromSettings) return@setOnCheckedChangeListener
+            widgetMover.setAutoAttachEnabled(isChecked)
+        }
+
+        bsAttachmentTargetBtn?.setOnClickListener { btn ->
+            val view = focusedView ?: return@setOnClickListener
+            val targets = widgetMover.getValidAttachmentTargets(view)
+            val popup = android.widget.PopupMenu(sideSheetView.context, btn)
+            popup.menu.add(0, 0, 0, R.string.widget_attachment_none)
+            targets.forEachIndexed { index, target ->
+                popup.menu.add(0, index + 1, index + 1, getWidgetDisplayName(target))
+            }
+            popup.setOnMenuItemClickListener { item ->
+                if (item.itemId == 0) {
+                    widgetMover.clearAttachment(view)
+                } else {
+                    val chosen = targets.getOrNull(item.itemId - 1) ?: return@setOnMenuItemClickListener false
+                    val current = widgetMover.getAttachment(view)
+                    widgetMover.setAttachment(
+                        view = view,
+                        anchor = chosen,
+                        side = current?.side ?: widgetMover.ATTACH_BOTTOM,
+                        align = current?.align ?: widgetMover.ATTACH_ALIGN_CENTER,
+                        gapDp = current?.gapDp ?: widgetMover.DEFAULT_ATTACH_GAP_DP
+                    )
+                }
+                populateAttachmentControls(view)
+                true
+            }
+            popup.show()
+        }
+
+        bsAttachmentDetachBtn?.setOnClickListener {
+            val view = focusedView ?: return@setOnClickListener
+            widgetMover.clearAttachment(view)
+            populateAttachmentControls(view)
+        }
+
+        bsAttachSideGroup?.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isUpdatingUIFromSettings || !isChecked) return@addOnButtonCheckedListener
+            val view = focusedView ?: return@addOnButtonCheckedListener
+            val anchor = widgetMover.getAnchorView(view) ?: return@addOnButtonCheckedListener
+            val current = widgetMover.getAttachment(view) ?: return@addOnButtonCheckedListener
+            val side = when (checkedId) {
+                R.id.attach_side_top -> widgetMover.ATTACH_TOP
+                R.id.attach_side_left -> widgetMover.ATTACH_LEFT
+                R.id.attach_side_right -> widgetMover.ATTACH_RIGHT
+                else -> widgetMover.ATTACH_BOTTOM
+            }
+            widgetMover.setAttachment(view, anchor, side, current.align, current.gapDp)
+        }
+
+        bsAttachAlignGroup?.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isUpdatingUIFromSettings || !isChecked) return@addOnButtonCheckedListener
+            val view = focusedView ?: return@addOnButtonCheckedListener
+            val anchor = widgetMover.getAnchorView(view) ?: return@addOnButtonCheckedListener
+            val current = widgetMover.getAttachment(view) ?: return@addOnButtonCheckedListener
+            val align = when (checkedId) {
+                R.id.attach_align_start -> widgetMover.ATTACH_ALIGN_START
+                R.id.attach_align_end -> widgetMover.ATTACH_ALIGN_END
+                else -> widgetMover.ATTACH_ALIGN_CENTER
+            }
+            widgetMover.setAttachment(view, anchor, current.side, align, current.gapDp)
+        }
+
+        bsAttachGapSlider?.let { slider ->
+            preventSheetDragForSlider(slider)
+            slider.addOnChangeListener { _, value, fromUser ->
+                if (isUpdatingUIFromSettings || !fromUser) return@addOnChangeListener
+                val view = focusedView ?: return@addOnChangeListener
+                val anchor = widgetMover.getAnchorView(view) ?: return@addOnChangeListener
+                val current = widgetMover.getAttachment(view) ?: return@addOnChangeListener
+                val gapDp = value.coerceIn(widgetMover.MIN_ATTACH_GAP_DP, widgetMover.MAX_ATTACH_GAP_DP)
+                bsAttachGapValue?.text = sideSheetView.context.getString(R.string.widget_attachment_gap_format, gapDp.toInt())
+                widgetMover.setAttachment(view, anchor, current.side, current.align, gapDp)
+            }
         }
 
         bsGridSnapSwitch.setOnCheckedChangeListener { _, isChecked ->
@@ -1669,6 +1771,66 @@ class CustomizationSheetManager(
                 else -> ClockStyleCategory.DIGITAL
             }
             clockStyleAdapter?.updateStyles(ClockStyle.byCategory(category), fontManager.getClockStyle())
+        }
+    }
+
+    internal fun refreshAttachmentUi(view: View) {
+        if (!isShowing || focusedView !== view) return
+        populateAttachmentControls(view)
+    }
+
+    private fun getWidgetDisplayName(view: View): String {
+        val type = resolveWidgetTypeForView(view)
+        val titleRes = type?.let { DesktopWidgetRegistry.get(it)?.titleRes }
+        if (titleRes != null) {
+            return sideSheetView.context.getString(titleRes)
+        }
+        return try {
+            sideSheetView.resources.getResourceEntryName(view.id)
+        } catch (_: Exception) {
+            "Widget"
+        }
+    }
+
+    private fun populateAttachmentControls(view: View) {
+        val prevUpdating = isUpdatingUIFromSettings
+        isUpdatingUIFromSettings = true
+        try {
+            val attachment = widgetMover.getAttachment(view)
+            val anchor = widgetMover.getAnchorView(view)
+            val isAttached = attachment != null && anchor != null
+            val anchorName = if (isAttached && anchor != null) {
+                getWidgetDisplayName(anchor)
+            } else {
+                sideSheetView.context.getString(R.string.widget_attachment_none)
+            }
+            bsAttachmentStatusText?.text = anchorName
+            bsAttachmentTargetBtn?.text = anchorName
+            bsAttachmentDetachBtn?.visibility = if (isAttached) View.VISIBLE else View.GONE
+            bsAttachmentDetailsContainer?.visibility = if (isAttached) View.VISIBLE else View.GONE
+
+            if (isAttached && attachment != null) {
+                bsAttachSideGroup?.check(
+                    when (attachment.side) {
+                        widgetMover.ATTACH_TOP -> R.id.attach_side_top
+                        widgetMover.ATTACH_LEFT -> R.id.attach_side_left
+                        widgetMover.ATTACH_RIGHT -> R.id.attach_side_right
+                        else -> R.id.attach_side_bottom
+                    }
+                )
+                bsAttachAlignGroup?.check(
+                    when (attachment.align) {
+                        widgetMover.ATTACH_ALIGN_START -> R.id.attach_align_start
+                        widgetMover.ATTACH_ALIGN_END -> R.id.attach_align_end
+                        else -> R.id.attach_align_center
+                    }
+                )
+                val gapDp = attachment.gapDp.coerceIn(widgetMover.MIN_ATTACH_GAP_DP, widgetMover.MAX_ATTACH_GAP_DP)
+                bsAttachGapSlider?.value = gapDp
+                bsAttachGapValue?.text = sideSheetView.context.getString(R.string.widget_attachment_gap_format, gapDp.toInt())
+            }
+        } finally {
+            isUpdatingUIFromSettings = prevUpdating
         }
     }
 

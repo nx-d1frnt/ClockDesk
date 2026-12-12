@@ -1212,4 +1212,22 @@
     <string name="cd_color_custom">Свой цвет %1$s</string>
     <string name="cd_color_solid">Цвет %1$s</string>
     <string name="use_artwork_colors">Цвета обложки альбома</string>
+
+    <!-- Free mode widget attachment -->
+    <string name="auto_attach_widgets">Автопривязка при перетаскивании</string>
+    <string name="auto_attach_widgets_description">Примагничивать и привязывать к краям соседних виджетов</string>
+    <string name="widget_attachment_title">Привязка к виджету</string>
+    <string name="widget_attachment_none">Нет</string>
+    <string name="widget_attachment_detach">Отвязать</string>
+    <string name="widget_attachment_side">Сторона</string>
+    <string name="attach_side_top">Сверху</string>
+    <string name="attach_side_bottom">Снизу</string>
+    <string name="attach_side_left">Слева</string>
+    <string name="attach_side_right">Справа</string>
+    <string name="widget_attachment_align">Выравнивание по краю</string>
+    <string name="attach_align_start">Начало</string>
+    <string name="attach_align_center">Центр</string>
+    <string name="attach_align_end">Конец</string>
+    <string name="widget_attachment_gap">Отступ</string>
+    <string name="widget_attachment_gap_format">%1$d dp</string>
 </resources>
