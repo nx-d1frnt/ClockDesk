@@ -350,11 +350,12 @@ class FontManager(
                 }
 
                 val destFile = File(fontDir, normalizedName)
-                context.contentResolver.openInputStream(uri)?.use { input ->
+                val inputStream = context.contentResolver.openInputStream(uri) ?: return null
+                inputStream.use { input ->
                     FileOutputStream(destFile).use { output ->
                         input.copyTo(output)
                     }
-                } ?: return null
+                }
 
                 val prefs = context.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
                 val parsed = FontNameUtils.getFontName(destFile) ?: destFile.nameWithoutExtension
