@@ -498,4 +498,46 @@ class MediaDesktopWidgetTest {
         assertEquals(200, bar.progress)
     }
 
+    @Test fun onDestroyAndArtworkLoadDoNotCrashAfterActivityDestroyed() {
+        val controller = Robolectric.buildActivity(Activity::class.java)
+        val destroyedActivity = controller.get()
+        destroyedActivity.setTheme(R.style.Theme_ClockDesk)
+        controller.setup().visible()
+        val parent = FrameLayout(destroyedActivity)
+        destroyedActivity.setContentView(parent)
+        val prefs = destroyedActivity.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
+        val host = object : DesktopWidgetHost {
+            override val hostContext = destroyedActivity
+            override val isEditMode = false
+            override val fontManager: FontManager? = null
+            override fun getPreferences() = prefs
+            override fun getRestTranslationX(view: View) = 0f
+            override fun onMusicArtworkChanged(artworkSource: Any?) {}
+            override fun onWidgetClicked(widget: DesktopWidgetController) {}
+        }
+        val destroyedWidget = MediaDesktopWidget(
+            WidgetInstance("media-destroyed", DesktopWidgetType.MEDIA),
+            MediaWidgetDefinition,
+            host
+        )
+        val view = MediaWidgetDefinition.createView(destroyedActivity, parent)
+        destroyedWidget.bindView(view)
+        parent.addView(view)
+        destroyedWidget.updateMediaStyle(MediaStyle.ARTWORK_PLAYER)
+        idle(0)
+
+        controller.destroy()
+        assertTrue(destroyedActivity.isDestroyed)
+
+        destroyedWidget.handleMusicStateUpdate(
+            PluginState.Playing(
+                MusicTrack("Track", "Artist", artworkUrl = "https://example.com/cover.jpg")
+            )
+        )
+        destroyedWidget.onDestroy()
+
+        assertNull(destroyedWidget.rootView)
+        assertNull(destroyedWidget.mediaExpandedCard)
+    }
+
 }

@@ -2098,10 +2098,10 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         backgroundLoads.pause()
         backgroundLoads.clear()
         cancelBackgroundLoads()
-        super.onDestroy()
         if (::desktopWidgetManager.isInitialized) {
             desktopWidgetManager.getControllers().forEach { it.onDestroy() }
         }
+        super.onDestroy()
         weatherGetter.stopUpdates()
         musicManager?.destroy()
         if (::deskNotificationManager.isInitialized) deskNotificationManager.destroy()

@@ -4,6 +4,9 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -588,9 +591,25 @@ class MediaDesktopWidget(
         updateProgressBarUI()
     }
 
+    private fun isHostActivityDestroyed(context: Context): Boolean {
+        var ctx: Context? = context
+        while (ctx is ContextWrapper) {
+            if (ctx is Activity) return ctx.isDestroyed
+            ctx = ctx.baseContext
+        }
+        return false
+    }
+
+    private fun clearGlideTarget(view: ImageView?) {
+        if (view != null && !isHostActivityDestroyed(host.hostContext)) {
+            Glide.with(host.hostContext).clear(view)
+        }
+    }
+
     private fun loadArtwork(track: MusicTrack, targetView: ImageView?) {
         val view = targetView ?: return
         val context = host.hostContext
+        if (isHostActivityDestroyed(context)) return
 
         val currentSource: Any? = when {
             track.artworkBitmap != null && !track.artworkBitmap.isRecycled -> track.artworkBitmap
@@ -1120,7 +1139,7 @@ class MediaDesktopWidget(
         btnPrev = null
         btnPlayPause = null
         btnNext = null
-        artworkCover?.let { Glide.with(host.hostContext).clear(it) }
+        clearGlideTarget(artworkCover)
         artworkCard = null
         artworkCover = null
         artworkSourceIcon = null
@@ -1131,8 +1150,8 @@ class MediaDesktopWidget(
         artworkPlayPause = null
         shapeAnimators.values.forEach { it.cancel() }
         shapeAnimators.clear()
-        pillCoverArt?.let { Glide.with(host.hostContext).clear(it) }
-        expressiveCoverArt?.let { Glide.with(host.hostContext).clear(it) }
+        clearGlideTarget(pillCoverArt)
+        clearGlideTarget(expressiveCoverArt)
         mediaFloatingPillCard = null
         pillCoverArt = null
         pillTitleText = null
