@@ -135,6 +135,7 @@ class SettingsActivity : AppCompatActivity() {
             is GeneralSettingsFragment -> getString(R.string.sun_sunrise_api_settings)
             is MusicSettingsFragment -> getString(R.string.music_settings_title)
             is DisplaySettingsFragment -> getString(R.string.display_settings_title)
+            is ScreensaverSettingsFragment -> getString(R.string.screensaver_settings_title)
             is BatterySettingsFragment -> getString(R.string.battery_saver_settings_title)
             is PerformanceSettingsFragment -> getString(R.string.performance_settings)
             is BackupSettingsFragment -> getString(R.string.backup_restore_title)

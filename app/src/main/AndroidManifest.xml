@@ -84,6 +84,11 @@
             android:screenOrientation="sensorLandscape"
             android:exported="true" />
         <activity
+            android:name=".ui.settings.ScreensaverSettingsActivity"
+            android:label="@string/screensaver_settings_title"
+            android:theme="@style/Theme.ClockDesk.Settings"
+            android:exported="true" />
+        <activity
             android:name=".smartchips.ui.WeatherAlertSettingsActivity"
             android:label="@string/weather_alert_settings_title"
             android:theme="@style/Theme.ClockDesk.Settings"

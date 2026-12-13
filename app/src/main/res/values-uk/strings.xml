@@ -1264,4 +1264,56 @@
     <string name="soundscape_playing">Відтворюється</string>
     <string name="soundscape_paused">На паузі</string>
     <string name="soundscape_audio_error">Аудіовихід недоступний</string>
+
+    <!-- Screensaver Settings -->
+    <string name="screensaver_settings_subtitle">Екран очікування, нічний OLED-режим і захист від вигорання</string>
+    <string name="screensaver_category_system">Система</string>
+    <string name="screensaver_open_system_picker_title">Системний вибір заставки</string>
+    <string name="screensaver_open_system_picker_summary">Оберіть ClockDesk системною заставкою та налаштуйте час запуску</string>
+    <string name="screensaver_category_appearance">Вигляд і фон</string>
+    <string name="screensaver_dynamic_bg_title">Динамічний фон</string>
+    <string name="screensaver_dynamic_bg_summary">Показувати фоновий градієнт або власне фото на заставці</string>
+    <string name="screensaver_weather_effects_title">Погодні ефекти</string>
+    <string name="screensaver_weather_effects_summary">Відображати легкі погодні шейдери поверх фону</string>
+    <string name="screensaver_show_weather_title">Показувати погоду</string>
+    <string name="screensaver_show_weather_summary">Відображати поточну температуру та умови</string>
+    <string name="screensaver_show_alarm_title">Показувати будильник</string>
+    <string name="screensaver_show_alarm_summary">Відображати час наступного запланованого будильника</string>
+    <string name="screensaver_show_media_title">Показувати медіа</string>
+    <string name="screensaver_show_media_summary">Відображати поточний трек і виконавця</string>
+    <string name="screensaver_show_smart_chips_title">Показувати смарт-чіпи</string>
+    <string name="screensaver_show_smart_chips_summary">Відображати активні смарт-чіпи на заставці</string>
+    <string name="screensaver_auto_hide_title">Автоприховування деталей</string>
+    <string name="screensaver_auto_hide_summary">Приховувати погоду й медіа після простою, залишаючи час і будильник</string>
+    <string name="screensaver_auto_hide_never">Ніколи</string>
+    <string name="screensaver_auto_hide_5m">Через 5 хвилин</string>
+    <string name="screensaver_auto_hide_15m">Через 15 хвилин</string>
+    <string name="screensaver_auto_hide_30m">Через 30 хвилин</string>
+
+    <string name="screensaver_category_night">Нічний OLED-режим</string>
+    <string name="screensaver_night_mode_title">Активація нічного режиму</string>
+    <string name="screensaver_night_mode_off">Вимкнено</string>
+    <string name="screensaver_night_mode_scheduled">За розкладом</string>
+    <string name="screensaver_night_mode_smart">За датчиком освітлення</string>
+    <string name="screensaver_night_start_title">Початок ночі</string>
+    <string name="screensaver_night_end_title">Кінець ночі</string>
+    <string name="screensaver_night_oled_black_title">Чистий чорний OLED-фон</string>
+    <string name="screensaver_night_oled_black_summary">Вимикати фонові шейдери й використовувати чистий чорний уночі</string>
+    <string name="screensaver_night_brightness_title">Нічна яскравість</string>
+    <string name="screensaver_night_brightness_summary">Яскравість вікна під час роботи нічного режиму</string>
+
+    <string name="screensaver_category_burn_in">Захист від вигорання</string>
+    <string name="screensaver_burn_in_title">Захист від вигорання</string>
+    <string name="screensaver_burn_in_summary">Зміщувати вміст щохвилини та періодично міняти компонування</string>
+    <string name="screensaver_burn_in_strength_title">Діапазон зміщення</string>
+    <string name="screensaver_burn_in_low">Легкий (4 dp)</string>
+    <string name="screensaver_burn_in_medium">Збалансований (8 dp)</string>
+    <string name="screensaver_burn_in_high">Широкий (16 dp)</string>
+    <string name="screensaver_burn_in_swap_title">Інтервал зміни компонування</string>
+    <string name="screensaver_burn_in_swap_never">Ніколи</string>
+    <string name="screensaver_burn_in_swap_15m">Кожні 15 хвилин</string>
+    <string name="screensaver_burn_in_swap_30m">Кожні 30 хвилин</string>
+    <string name="screensaver_burn_in_swap_60m">Щогодини</string>
+
+    <string name="screensaver_alarm_format">Будильник %1$s</string>
 </resources>

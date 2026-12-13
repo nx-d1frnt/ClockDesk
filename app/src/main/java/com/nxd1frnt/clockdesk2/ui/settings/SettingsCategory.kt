@@ -35,6 +35,14 @@ object SettingsCategoryProvider {
                 groupId = 0
             ),
             SettingsCategory(
+                id = "screensaver",
+                title = context.getString(R.string.screensaver_settings_title),
+                subtitle = context.getString(R.string.screensaver_settings_subtitle),
+                iconResId = R.drawable.ic_desktop,
+                fragmentClass = ScreensaverSettingsFragment::class.java,
+                groupId = 0
+            ),
+            SettingsCategory(
                 id = "background_plugins",
                 title = context.getString(R.string.background_plugins_title),
                 subtitle = context.getString(R.string.manage_background_plugins_summary),

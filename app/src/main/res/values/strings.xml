@@ -1295,4 +1295,56 @@
     <string name="soundscape_playing">Playing</string>
     <string name="soundscape_paused">Paused</string>
     <string name="soundscape_audio_error">Audio output unavailable</string>
+
+    <!-- Screensaver Settings -->
+    <string name="screensaver_settings_subtitle">Ambient clock, OLED night mode, and burn-in protection</string>
+    <string name="screensaver_category_system">System</string>
+    <string name="screensaver_open_system_picker_title">Android Screensaver Picker</string>
+    <string name="screensaver_open_system_picker_summary">Choose ClockDesk as your system screensaver and set when it starts</string>
+    <string name="screensaver_category_appearance">Appearance &amp; Background</string>
+    <string name="screensaver_dynamic_bg_title">Dynamic Background</string>
+    <string name="screensaver_dynamic_bg_summary">Show ambient gradient or custom photo behind the screensaver</string>
+    <string name="screensaver_weather_effects_title">Weather Effects</string>
+    <string name="screensaver_weather_effects_summary">Render subtle ambient weather shaders over the background</string>
+    <string name="screensaver_show_weather_title">Show Weather</string>
+    <string name="screensaver_show_weather_summary">Display current temperature and condition</string>
+    <string name="screensaver_show_alarm_title">Show Next Alarm</string>
+    <string name="screensaver_show_alarm_summary">Display the next scheduled alarm time</string>
+    <string name="screensaver_show_media_title">Show Now Playing</string>
+    <string name="screensaver_show_media_summary">Display active media track and artist</string>
+    <string name="screensaver_show_smart_chips_title">Show Smart Chips</string>
+    <string name="screensaver_show_smart_chips_summary">Display active smart chips on the screensaver</string>
+    <string name="screensaver_auto_hide_title">Auto-hide Secondary Info</string>
+    <string name="screensaver_auto_hide_summary">Hide weather and media after idle period, keeping time and alarm</string>
+    <string name="screensaver_auto_hide_never">Never</string>
+    <string name="screensaver_auto_hide_5m">After 5 minutes</string>
+    <string name="screensaver_auto_hide_15m">After 15 minutes</string>
+    <string name="screensaver_auto_hide_30m">After 30 minutes</string>
+
+    <string name="screensaver_category_night">Night &amp; OLED Mode</string>
+    <string name="screensaver_night_mode_title">Night Mode Trigger</string>
+    <string name="screensaver_night_mode_off">Off</string>
+    <string name="screensaver_night_mode_scheduled">Scheduled hours</string>
+    <string name="screensaver_night_mode_smart">Ambient light sensor</string>
+    <string name="screensaver_night_start_title">Night Start Hour</string>
+    <string name="screensaver_night_end_title">Night End Hour</string>
+    <string name="screensaver_night_oled_black_title">True Black OLED Background</string>
+    <string name="screensaver_night_oled_black_summary">Turn off background shaders and use pure black at night</string>
+    <string name="screensaver_night_brightness_title">Night Brightness</string>
+    <string name="screensaver_night_brightness_summary">Window brightness level while night mode is active</string>
+
+    <string name="screensaver_category_burn_in">Burn-in Protection</string>
+    <string name="screensaver_burn_in_title">Burn-in Protection</string>
+    <string name="screensaver_burn_in_summary">Shift content every minute and swap layout periodically</string>
+    <string name="screensaver_burn_in_strength_title">Shift Range</string>
+    <string name="screensaver_burn_in_low">Subtle (4 dp)</string>
+    <string name="screensaver_burn_in_medium">Balanced (8 dp)</string>
+    <string name="screensaver_burn_in_high">Wide (16 dp)</string>
+    <string name="screensaver_burn_in_swap_title">Layout Swap Interval</string>
+    <string name="screensaver_burn_in_swap_never">Never</string>
+    <string name="screensaver_burn_in_swap_15m">Every 15 minutes</string>
+    <string name="screensaver_burn_in_swap_30m">Every 30 minutes</string>
+    <string name="screensaver_burn_in_swap_60m">Every hour</string>
+
+    <string name="screensaver_alarm_format">Alarm %1$s</string>
 </resources>

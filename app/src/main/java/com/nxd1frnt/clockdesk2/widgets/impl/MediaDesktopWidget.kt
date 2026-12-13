@@ -132,6 +132,7 @@ class MediaDesktopWidget(
 
     private var currentTrack: MusicTrack? = null
     private var canControlPlayback = false
+    var isPassiveMode: Boolean = false
 
     // Transport control callbacks
     var onPlayPauseAction: (() -> Unit)? = null
@@ -415,7 +416,7 @@ class MediaDesktopWidget(
 
     fun handleMusicStateUpdate(state: PluginState) {
         val layout = rootView ?: return
-        updateTransportControls(state.canControl)
+        updateTransportControls(!isPassiveMode && state.canControl)
         if (!instance.isVisible) {
             layout.visibility = View.GONE
             layout.alpha = 0f

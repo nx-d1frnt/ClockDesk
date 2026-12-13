@@ -101,6 +101,31 @@ class SmartChipManager(
     private var collapsedViewportHeight = 0
     private var collapsedLayoutHeight: Int? = null
 
+    var horizontalFlowMode: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value) {
+                chipContainer.addOnLayoutChangeListener(horizontalLayoutChangeListener)
+            } else {
+                chipContainer.removeOnLayoutChangeListener(horizontalLayoutChangeListener)
+            }
+        }
+    var horizontalFlowBias: Float = 0.5f
+    private var lastHorizontalContainerWidth: Int = 0
+    private val horizontalLayoutChangeListener = View.OnLayoutChangeListener { v, left, _, right, _, _, _, _, _ ->
+        if (!horizontalFlowMode) return@OnLayoutChangeListener
+        val w = right - left
+        if (w > 0 && w != lastHorizontalContainerWidth) {
+            lastHorizontalContainerWidth = w
+            v.post { if (horizontalFlowMode) refreshLayout() }
+        }
+    }
+
+    fun refreshLayout() {
+        executeSortAndRedrawChipsImpl(contentChanged = false, forceRelayout = true)
+    }
+
     var isStackExpanded: Boolean = false
         private set(value) {
             field = value
@@ -493,6 +518,7 @@ class SmartChipManager(
 
     fun destroy() {
         isExpandedTouchActive = false
+        chipContainer.removeOnLayoutChangeListener(horizontalLayoutChangeListener)
         unregisterReceiver() // На всякий случай
     }
 
@@ -1138,7 +1164,113 @@ class SmartChipManager(
         return anchorIndex.coerceAtMost(visibleChips.size - 2)
     }
 
+    private fun applyHorizontalFlowLayout(container: ConstraintLayout, visibleChips: List<ChipInfo>) {
+        if (isStackExpanded) {
+            isStackExpanded = false
+        }
+        autoCollapseHandler.removeCallbacks(autoCollapseRunnable)
+
+        val spacingPx = getChipSpacingPx(fontManager.getSmartChipStyle())
+        visibleChips.forEach { chipInfo ->
+            val v = chipInfo.view
+            v.animate().apply {
+                withEndAction(null)
+                cancel()
+                setStartDelay(0L)
+            }
+            v.translationY = 0f
+            v.scaleX = 1.0f
+            v.scaleY = 1.0f
+            v.findViewById<TextView>(R.id.chip_stack_badge)?.visibility = View.GONE
+            ViewCompat.setTranslationZ(v, 0f)
+        }
+
+        if (visibleChips.isEmpty()) return
+
+        val density = context.resources.displayMetrics.density
+        val padH = container.paddingLeft + container.paddingRight
+        val rawWidth = when {
+            container.width > 0 -> container.width
+            (chipScrollView?.width ?: 0) > 0 -> chipScrollView!!.width
+            else -> context.resources.displayMetrics.widthPixels - (48 * density).toInt()
+        }
+        val availableWidth = (rawWidth - padH).coerceAtLeast(1)
+        lastHorizontalContainerWidth = rawWidth
+
+        val widthSpec = View.MeasureSpec.makeMeasureSpec(availableWidth, View.MeasureSpec.AT_MOST)
+        val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+
+        val fittingChips = mutableListOf<ChipInfo>()
+        var usedWidth = 0
+        for (chipInfo in visibleChips) {
+            val v = chipInfo.view
+            v.measure(widthSpec, heightSpec)
+            val chipW = v.measuredWidth.coerceAtMost(availableWidth)
+            val needed = if (fittingChips.isEmpty()) chipW else usedWidth + spacingPx + chipW
+            if (fittingChips.isEmpty() || needed <= availableWidth) {
+                fittingChips.add(chipInfo)
+                usedWidth = needed
+            } else {
+                break
+            }
+        }
+
+        val fittingSet = fittingChips.toSet()
+        visibleChips.forEach { chipInfo ->
+            val v = chipInfo.view
+            if (chipInfo in fittingSet) {
+                val targetAlpha = (v.getTag(R.id.tag_target_alpha) as? Float) ?: 1.0f
+                v.visibility = View.VISIBLE
+                v.alpha = targetAlpha
+            } else {
+                v.visibility = View.GONE
+            }
+        }
+
+        val constraintSet = ConstraintSet().apply {
+            clone(container)
+            fittingChips.forEach { chipInfo ->
+                val id = chipInfo.view.id
+                clear(id, ConstraintSet.TOP)
+                clear(id, ConstraintSet.BOTTOM)
+                clear(id, ConstraintSet.START)
+                clear(id, ConstraintSet.END)
+                constrainWidth(id, ConstraintSet.WRAP_CONTENT)
+                constrainHeight(id, ConstraintSet.WRAP_CONTENT)
+                constrainedWidth(id, true)
+                connect(id, ConstraintSet.TOP, ConstraintSet.PARENT_ID, ConstraintSet.TOP)
+                connect(id, ConstraintSet.BOTTOM, ConstraintSet.PARENT_ID, ConstraintSet.BOTTOM)
+            }
+
+            if (fittingChips.size == 1) {
+                val id = fittingChips.first().view.id
+                connect(id, ConstraintSet.START, ConstraintSet.PARENT_ID, ConstraintSet.START)
+                connect(id, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END)
+                setHorizontalBias(id, horizontalFlowBias)
+            } else {
+                val firstId = fittingChips.first().view.id
+                val lastId = fittingChips.last().view.id
+                connect(firstId, ConstraintSet.START, ConstraintSet.PARENT_ID, ConstraintSet.START)
+                connect(lastId, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END)
+                for (i in 0 until fittingChips.size - 1) {
+                    val currId = fittingChips[i].view.id
+                    val nextId = fittingChips[i + 1].view.id
+                    connect(currId, ConstraintSet.END, nextId, ConstraintSet.START, spacingPx)
+                    connect(nextId, ConstraintSet.START, currId, ConstraintSet.END, 0)
+                }
+                setHorizontalChainStyle(firstId, ConstraintSet.CHAIN_PACKED)
+                setHorizontalBias(firstId, horizontalFlowBias)
+            }
+        }
+        constraintSet.applyTo(container)
+    }
+
     private fun applyLayoutAndTransforms(container: ConstraintLayout, visibleChips: List<ChipInfo>) {
+        if (horizontalFlowMode) {
+            applyHorizontalFlowLayout(container, visibleChips)
+            return
+        }
+
         val isStackOverflowEnabled = sharedPreferences.getBoolean("smart_chips_stack_overflow", false)
         val usableHeight = getUsableHeight()
         val anchorIndex = if (isStackOverflowEnabled) calculateStackAnchor(visibleChips, usableHeight) else -1
@@ -1374,6 +1506,10 @@ class SmartChipManager(
     }
 
     private fun executeSortAndRedrawChips(contentChanged: Boolean = false) {
+        executeSortAndRedrawChipsImpl(contentChanged = contentChanged, forceRelayout = false)
+    }
+
+    private fun executeSortAndRedrawChipsImpl(contentChanged: Boolean = false, forceRelayout: Boolean = false) {
         val visibleChips = getOrderedVisibleChips()
 
         val container = chipContainer as? ConstraintLayout
@@ -1388,9 +1524,11 @@ class SmartChipManager(
                 if (textView != null && !textView.isSelected) textView.isSelected = true
             }
 
-            if (contentChanged) {
-                TransitionManager.endTransitions(container)
-                TransitionManager.beginDelayedTransition(container, createChipTransition())
+            if (contentChanged || forceRelayout) {
+                if (contentChanged) {
+                    TransitionManager.endTransitions(container)
+                    TransitionManager.beginDelayedTransition(container, createChipTransition())
+                }
                 applyLayoutAndTransforms(container, visibleChips)
             }
             return

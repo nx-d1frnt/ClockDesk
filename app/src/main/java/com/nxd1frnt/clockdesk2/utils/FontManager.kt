@@ -81,6 +81,7 @@ class FontManager(
 ) {
 
     var appearancePreferences: SharedPreferences = context.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
+    var ignoreMediaMaxWidthLimit: Boolean = false
     var lyricsLayout: ViewGroup? = null
     var onLyricsAppearanceChanged: ((typeface: Typeface?, variationSettings: String?, textColor: Int, cardBgColor: Int, sizeSp: Float, alpha: Float, maxWidthDp: Int) -> Unit)? = null
     var onWeatherAppearanceChanged: ((typeface: Typeface?, textSizeSp: Float, textColor: Int, alpha: Float) -> Unit)? = null
@@ -1273,9 +1274,11 @@ class FontManager(
         val density = metrics.density
         val scale = (settings.size / BASE_MEDIA_FONT_SIZE_SP).coerceAtLeast(0.25f)
         fun px(dp: Float) = (dp * density * scale).roundToInt().coerceAtLeast(1)
-        val hasMaxWidthLimit = settings.maxWidthPercent < 100
+        val hasMaxWidthLimit = !ignoreMediaMaxWidthLimit && settings.maxWidthPercent < 100
         val maxCardWidthPx = if (hasMaxWidthLimit) {
             (metrics.widthPixels * settings.maxWidthPercent / 100f).roundToInt().coerceAtLeast(1)
+        } else if (ignoreMediaMaxWidthLimit) {
+            (metrics.widthPixels - (48f * density).roundToInt()).coerceAtLeast(1)
         } else {
             metrics.widthPixels
         }
