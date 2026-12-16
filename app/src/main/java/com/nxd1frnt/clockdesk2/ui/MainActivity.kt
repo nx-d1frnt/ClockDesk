@@ -807,6 +807,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                         }
                         updateSensorRegistration()
                         if (!isNight) {
+                            currentNightDimState = NightDimState.NORMAL
                             applyNightDimMode(NightDimState.NORMAL)
                         }
                     }
@@ -3794,6 +3795,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 if (dynamicBackgroundView.visibility == View.VISIBLE) updateBackgroundFilters()
                 updateSensorRegistration()
                 if (dayTimeGetter.isDay()) {
+                    currentNightDimState = NightDimState.NORMAL
                     applyNightDimMode(NightDimState.NORMAL)
                 } else {
                     reEvaluateSmartNightDimming()

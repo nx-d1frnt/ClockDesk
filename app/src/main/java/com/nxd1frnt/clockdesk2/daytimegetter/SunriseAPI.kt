@@ -13,6 +13,7 @@ import java.util.Locale
 
 class SunriseAPI(private val context: Context, private val locationManager: LocationManager): DayTimeGetter(context, locationManager) {
     private val cache = SunTimesCache(context)
+    private var isFetchInFlight = false
 
     override fun fetch(latitude: Double, longitude: Double, callback: () -> Unit) {
         val today = Calendar.getInstance().apply {
@@ -30,40 +31,71 @@ class SunriseAPI(private val context: Context, private val locationManager: Loca
             dawnTime = Date(cached[2])
             duskTime = Date(cached[3])
             solarNoonTime = Date(cached[4])
+            isUsingFallback = false
             Logger.d("SunTimes"){"Loaded cached sun times: sunrise=$sunriseTime, sunset=$sunsetTime"}
             callback()
             return
         }
+
+        if (isFetchInFlight) {
+            callback()
+            return
+        }
+        isFetchInFlight = true
 
         val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(today))
         val url = "https://api.sunrise-sunset.org/json?lat=$latitude&lng=$longitude&date=$date&formatted=0"
         val request = JsonObjectRequest(
             Request.Method.GET, url, null,
             { response ->
+                isFetchInFlight = false
                 try {
                     if (response.optString("status") == "OK" && parseSunTimes(response)) {
                         cache.write(cacheKey, listOf(
                             sunriseTime!!.time, sunsetTime!!.time, dawnTime!!.time,
                             duskTime!!.time, solarNoonTime!!.time
                         ))
+                        isUsingFallback = false
                         Logger.d("SunTimes"){"Fetched and cached: sunrise=$sunriseTime, sunset=$sunsetTime"}
                     } else {
-                        setDefault()
+                        applyFallback()
                     }
                 } catch (e: Exception) {
                     Logger.e("SunTimes"){"Failed to parse sun times: ${e.message}"}
-                    setDefault()
+                    applyFallback()
                 }
                 callback()
             },
             {
-                setDefault()
-                Logger.d("SunTimes"){"Used fallback times"}
+                isFetchInFlight = false
+                applyFallback()
                 callback()
             }
         )
         request.setShouldCache(false)
         requestQueue.add(request)
+    }
+
+    internal fun applyFallback(now: Date = Date()) {
+        if (shiftExistingTimesToToday(now)) {
+            isUsingFallback = true
+            Logger.d("SunTimes") { "Shifted previous in-memory sun times to today: sunrise=$sunriseTime, sunset=$sunsetTime" }
+            return
+        }
+        val lastKnown = cache.readLastKnown()
+        if (lastKnown != null) {
+            sunriseTime = Date(lastKnown[0])
+            sunsetTime = Date(lastKnown[1])
+            dawnTime = Date(lastKnown[2])
+            duskTime = Date(lastKnown[3])
+            solarNoonTime = Date(lastKnown[4])
+            shiftExistingTimesToToday(now)
+            isUsingFallback = true
+            Logger.d("SunTimes") { "Shifted last-known cached sun times to today: sunrise=$sunriseTime, sunset=$sunsetTime" }
+            return
+        }
+        setDefault()
+        Logger.d("SunTimes") { "Used default fallback times" }
     }
 
     internal fun parseSunTimes(response: JSONObject): Boolean {
@@ -93,20 +125,25 @@ class SunriseAPI(private val context: Context, private val locationManager: Loca
             }
         }
 
-        sunriseTime = normalizeTime(results.getString("sunrise"))
-        sunsetTime = normalizeTime(results.getString("sunset"))
-        solarNoonTime = normalizeTime(results.getString("solar_noon"))
-        dawnTime = normalizeTime(results.getString("civil_twilight_begin"))
-        duskTime = normalizeTime(results.getString("civil_twilight_end"))
+        val parsedSunrise = normalizeTime(results.getString("sunrise"))
+        val parsedSunset = normalizeTime(results.getString("sunset"))
+        val parsedSolarNoon = normalizeTime(results.getString("solar_noon"))
+        val parsedDawn = normalizeTime(results.getString("civil_twilight_begin"))
+        val parsedDusk = normalizeTime(results.getString("civil_twilight_end"))
 
-        // Validate times
-        if (sunriseTime == null || sunsetTime == null || dawnTime == null || duskTime == null || solarNoonTime == null) {
-            Logger.w("SunTimes"){"One or more sun times are null, using fallbacks"}
+        // Validate times before mutating fields so invalid responses never clobber valid times
+        if (parsedSunrise == null || parsedSunset == null || parsedDawn == null || parsedDusk == null || parsedSolarNoon == null) {
+            Logger.w("SunTimes"){"One or more sun times are null, keeping existing times"}
             return false
-        } else if (sunriseTime!!.after(sunsetTime) || dawnTime!!.after(sunriseTime) || duskTime!!.before(sunsetTime)) {
-            Logger.w("SunTimes"){"Invalid sun times detected: sunrise=$sunriseTime, sunset=$sunsetTime, dawn=$dawnTime, dusk=$duskTime"}
+        } else if (parsedSunrise.after(parsedSunset) || parsedDawn.after(parsedSunrise) || parsedDusk.before(parsedSunset)) {
+            Logger.w("SunTimes"){"Invalid sun times detected: sunrise=$parsedSunrise, sunset=$parsedSunset, dawn=$parsedDawn, dusk=$parsedDusk"}
             return false
         } else {
+            sunriseTime = parsedSunrise
+            sunsetTime = parsedSunset
+            solarNoonTime = parsedSolarNoon
+            dawnTime = parsedDawn
+            duskTime = parsedDusk
             Logger.d("SunTimes"){"Parsed: sunrise=$sunriseTime, sunset=$sunsetTime, dawn=$dawnTime, dusk=$duskTime"}
             return true
         }

@@ -21,6 +21,10 @@ internal class SunTimesCache(context: Context) {
 
     fun read(key: String): List<Long>? {
         if (prefs.getString("key", null) != key) return null
+        return readLastKnown()
+    }
+
+    fun readLastKnown(): List<Long>? {
         return fields.map { prefs.getLong(it, 0L) }.takeIf { times -> times.all { it > 0L } }
     }
 

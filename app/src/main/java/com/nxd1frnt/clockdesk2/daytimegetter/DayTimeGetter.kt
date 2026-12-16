@@ -14,13 +14,41 @@ open class DayTimeGetter(private val context: Context, private val locationManag
     var dawnTime: Date? = null
     var duskTime: Date? = null
     var solarNoonTime: Date? = null
+    var isUsingFallback: Boolean = false
+        protected set
 
     open fun fetch(latitude: Double, longitude: Double, callback: () -> Unit) {
         setDefault()
         callback()
     }
 
+    internal fun shiftExistingTimesToToday(now: Date = Date()): Boolean {
+        val existingSunrise = sunriseTime ?: return false
+        val existingSunset = sunsetTime ?: return false
+        val existingDawn = dawnTime ?: return false
+        val existingDusk = duskTime ?: return false
+        val existingSolarNoon = solarNoonTime ?: return false
+
+        val today = Calendar.getInstance().apply { time = now }
+        fun shiftDate(date: Date): Date {
+            return Calendar.getInstance().apply {
+                time = date
+                set(Calendar.YEAR, today.get(Calendar.YEAR))
+                set(Calendar.MONTH, today.get(Calendar.MONTH))
+                set(Calendar.DAY_OF_MONTH, today.get(Calendar.DAY_OF_MONTH))
+            }.time
+        }
+
+        sunriseTime = shiftDate(existingSunrise)
+        sunsetTime = shiftDate(existingSunset)
+        dawnTime = shiftDate(existingDawn)
+        duskTime = shiftDate(existingDusk)
+        solarNoonTime = shiftDate(existingSolarNoon)
+        return true
+    }
+
     fun setDefault() {
+        isUsingFallback = true
         val today = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)

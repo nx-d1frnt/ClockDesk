@@ -41,6 +41,8 @@ class ClockManager(
         set(Calendar.SECOND, 0)
     }
     private var lastRealTimeDay: Int? = null
+    private var lastFallbackRetryMs: Long = 0L
+    private val fallbackRetryIntervalMs = 30 * 60 * 1000L
 
     private var additionalLoggingEnabled = initialLoggingState
 
@@ -270,11 +272,25 @@ class ClockManager(
     private fun checkAndUpdateSunTimesForRealTime(currentTime: Date) {
         val currentCal = Calendar.getInstance().apply { time = currentTime }
         val currentDay = currentCal.get(Calendar.DAY_OF_YEAR)
-        if (lastRealTimeDay != null && lastRealTimeDay != currentDay) {
-            if (additionalLoggingEnabled) Log.d("ClockManager", "Day changed to ${currentCal.time}, refreshing sun times")
+        val dayChanged = lastRealTimeDay != null && lastRealTimeDay != currentDay
+        val shouldRetryFallback = dayTimeGetter.isUsingFallback &&
+            (currentTime.time - lastFallbackRetryMs >= fallbackRetryIntervalMs)
+
+        if (dayChanged || shouldRetryFallback) {
+            lastFallbackRetryMs = currentTime.time
+            if (additionalLoggingEnabled) Log.d("ClockManager", "Refreshing sun times (dayChanged=$dayChanged, retryFallback=$shouldRetryFallback) at ${currentCal.time}")
             locationManager.loadCoordinates { lat, lon ->
                 dayTimeGetter.fetch(lat, lon) {
-                    Logger.d("ClockManager"){"Sun times updated for new day: sunrise=${dayTimeGetter.sunriseTime}, sunset=${dayTimeGetter.sunsetTime}"}
+                    Logger.d("ClockManager"){"Sun times updated: sunrise=${dayTimeGetter.sunriseTime}, sunset=${dayTimeGetter.sunsetTime}, fallback=${dayTimeGetter.isUsingFallback}"}
+                    if (!isDebugMode && externalSimulatedTime == null) {
+                        val now = getCurrentTime()
+                        fontManager.applyNightShiftTransition(now, dayTimeGetter, true)
+                        try {
+                            onTimeChanged(now)
+                        } catch (e: Exception) {
+                            Logger.w("ClockManager"){"onTimeChanged callback failed: ${e.message}"}
+                        }
+                    }
                 }
             }
         }
