@@ -1,18 +1,15 @@
-package com.nxd1frnt.clockdesk2.connect.repo
+package com.nxd1frnt.clockdesk2.notifications.core
 
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import com.nxd1frnt.clockdesk2.connect.DeskConnectManager
-import com.nxd1frnt.clockdesk2.connect.model.DeskConnectDevice
-import com.nxd1frnt.clockdesk2.connect.model.DeskNotification
-import com.nxd1frnt.clockdesk2.connect.model.NotificationOrigin
+import com.nxd1frnt.clockdesk2.notifications.model.DeskNotification
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** Shared active notifications for banners, the shade, desks, and notification chips. */
-class DeskNotificationRepository private constructor(context: Context) {
+/** Shared active notifications store for banners, the shade, desks, and notification chips. */
+class DeskNotificationRepository private constructor() {
     fun interface OnNotificationsChangedListener {
         fun onNotificationsChanged(notifications: List<DeskNotification>)
     }
@@ -22,45 +19,11 @@ class DeskNotificationRepository private constructor(context: Context) {
         fun onRemoved(item: DeskNotification, acknowledged: Boolean) {}
     }
 
-    private val deskConnectManager = DeskConnectManager.getInstance(context)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val activeNotifications = ConcurrentHashMap<String, DeskNotification>()
     private val presentedBanners = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val listeners = CopyOnWriteArrayList<OnNotificationsChangedListener>()
     private val eventListeners = CopyOnWriteArrayList<EventListener>()
-
-    private fun remoteKey(deviceId: String, notificationId: String) = "REMOTE:$deviceId:$notificationId"
-
-    private val notificationListener = object : DeskConnectManager.NotificationListener {
-        override fun onNotificationReceived(
-            deviceId: String, notificationId: String, appName: String, title: String,
-            text: String, timestamp: Long, iconBytes: ByteArray?, isClearable: Boolean
-        ) {
-            val item = DeskNotification(deviceId, notificationId, appName, title, text, timestamp, iconBytes, isClearable)
-            val old = activeNotifications[item.key]
-            if (old != null && old.copy(timestamp = timestamp) == item) return
-            postNotification(item)
-        }
-
-        override fun onNotificationDismissed(deviceId: String, notificationId: String) {
-            onMain { activeNotifications[remoteKey(deviceId, notificationId)]?.let { remove(it, false) } }
-        }
-    }
-
-    private val deviceListener = object : DeskConnectManager.DeviceListener {
-        override fun onDeviceDiscovered(device: DeskConnectDevice) {}
-        override fun onDeviceConnected(device: DeskConnectDevice) {}
-        override fun onDeviceDisconnected(device: DeskConnectDevice) = clearDeviceNotifications(device.deviceId)
-        override fun onPairingRequested(device: DeskConnectDevice, verificationKey: String) {}
-        override fun onPairingStateChanged(device: DeskConnectDevice, isPaired: Boolean) {
-            if (!isPaired) clearDeviceNotifications(device.deviceId)
-        }
-    }
-
-    init {
-        deskConnectManager.notificationListeners.add(notificationListener)
-        deskConnectManager.deviceListeners.add(deviceListener)
-    }
 
     fun addListener(listener: OnNotificationsChangedListener) {
         listeners.addIfAbsent(listener)
@@ -69,6 +32,8 @@ class DeskNotificationRepository private constructor(context: Context) {
     fun removeListener(listener: OnNotificationsChangedListener) { listeners.remove(listener) }
     fun addEventListener(listener: EventListener) { eventListeners.addIfAbsent(listener) }
     fun removeEventListener(listener: EventListener) { eventListeners.remove(listener) }
+
+    fun getNotification(key: String): DeskNotification? = activeNotifications[key]
 
     fun getNotifications(): List<DeskNotification> = activeNotifications.values
         .sortedWith(compareByDescending<DeskNotification> { it.priority }.thenByDescending { it.timestamp })
@@ -98,6 +63,14 @@ class DeskNotificationRepository private constructor(context: Context) {
     /** Resolving a condition does not run its user acknowledgement action. */
     fun resolveNotification(item: DeskNotification) = onMain { remove(item, false) }
 
+    fun resolveNotification(key: String) = onMain {
+        activeNotifications[key]?.let { remove(it, false) }
+    }
+
+    fun resolveMatching(predicate: (DeskNotification) -> Boolean) = onMain {
+        getNotifications().filter(predicate).forEach { remove(it, false) }
+    }
+
     fun clearAllNotifications() = onMain {
         getNotifications().filter { it.isClearable }.forEach { remove(it, true) }
     }
@@ -105,17 +78,8 @@ class DeskNotificationRepository private constructor(context: Context) {
     private fun remove(item: DeskNotification, acknowledged: Boolean) {
         val removed = activeNotifications.remove(item.key) ?: return
         presentedBanners.remove(item.key)
-        if (acknowledged && removed.origin == NotificationOrigin.REMOTE) {
-            deskConnectManager.dismissNotification(removed.deviceId, removed.notificationId)
-        }
         notifyListeners()
         eventListeners.forEach { it.onRemoved(removed, acknowledged) }
-    }
-
-    private fun clearDeviceNotifications(deviceId: String) = onMain {
-        getNotifications().filter {
-            (it.origin == NotificationOrigin.REMOTE && it.deviceId == deviceId) || it.relatedDeviceId == deviceId
-        }.forEach { remove(it, false) }
     }
 
     private fun notifyListeners() {
@@ -128,9 +92,12 @@ class DeskNotificationRepository private constructor(context: Context) {
     }
 
     companion object {
+        fun remoteKey(deviceId: String, notificationId: String): String = "REMOTE:$deviceId:$notificationId"
+
         @Volatile private var instance: DeskNotificationRepository? = null
-        fun getInstance(context: Context): DeskNotificationRepository = instance ?: synchronized(this) {
-            instance ?: DeskNotificationRepository(context.applicationContext).also { instance = it }
-        }
+        fun getInstance(@Suppress("UNUSED_PARAMETER") context: Context): DeskNotificationRepository =
+            instance ?: synchronized(this) {
+                instance ?: DeskNotificationRepository().also { instance = it }
+            }
     }
 }

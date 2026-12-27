@@ -10,10 +10,10 @@ import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.alarms.DeskAlarm
 import com.nxd1frnt.clockdesk2.alarms.DeskAlarmManager
 import com.nxd1frnt.clockdesk2.connect.DeskConnectManager
-import com.nxd1frnt.clockdesk2.connect.model.AppAlertType
-import com.nxd1frnt.clockdesk2.connect.model.DeskNotification
-import com.nxd1frnt.clockdesk2.connect.repo.DeskNotificationRepository
-import com.nxd1frnt.clockdesk2.connect.ui.DeskNotificationManager
+import com.nxd1frnt.clockdesk2.notifications.model.AppAlertType
+import com.nxd1frnt.clockdesk2.notifications.model.DeskNotification
+import com.nxd1frnt.clockdesk2.notifications.core.DeskNotificationRepository
+import com.nxd1frnt.clockdesk2.notifications.ui.DeskNotificationManager
 import com.nxd1frnt.clockdesk2.notifications.ui.AlarmNotificationActions
 import com.nxd1frnt.clockdesk2.notifications.ui.NotificationAdapter
 import org.junit.After

@@ -16,12 +16,10 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.card.MaterialCardView
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.connect.DeskConnectManager
-import com.nxd1frnt.clockdesk2.connect.model.DeskNotification
-import com.nxd1frnt.clockdesk2.connect.model.AppAlertType
-import com.nxd1frnt.clockdesk2.desks.DeskType
+import com.nxd1frnt.clockdesk2.notifications.model.DeskNotification
 import com.nxd1frnt.clockdesk2.desks.ui.applySegmentedListShape
-import com.nxd1frnt.clockdesk2.ui.MainActivity
-import com.nxd1frnt.clockdesk2.connect.ui.DeskNotificationHelper
+import com.nxd1frnt.clockdesk2.notifications.ui.DeskNotificationHelper
+import com.nxd1frnt.clockdesk2.notifications.NotificationActionRouter
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 
 internal class NotificationAdapter(
@@ -110,8 +108,10 @@ internal class NotificationAdapter(
 
             DeskNotificationHelper.applyIcon(context, appIcon, item.iconBytes, item.notificationId, iconRes = item.iconRes)
 
-            val dev = deskConnectManager.discoveredDevices[item.relatedDeviceId ?: item.deviceId]
-            val deviceName = dev?.getDisplayName()
+            val deviceName = item.sourceLabel ?: run {
+                val lookupId = item.relatedDeviceId ?: item.deviceId
+                if (lookupId.isEmpty()) null else deskConnectManager.discoveredDevices[lookupId]?.getDisplayName()
+            }
 
             val timeStr = if (item.timestamp > 0) {
                 DateUtils.getRelativeTimeSpanString(
@@ -136,7 +136,7 @@ internal class NotificationAdapter(
             bodyText.text = item.text
             bodyText.visibility = if (item.text.isNotEmpty()) View.VISIBLE else View.GONE
 
-            AlarmNotificationActions.bind(itemView.findViewById(R.id.notification_alarm_actions), item)
+            NotificationActionRouter.bindActions(itemView.findViewById(R.id.notification_alarm_actions), item)
             dismissBtn.visibility = if (item.isClearable) View.VISIBLE else View.GONE
             dismissBtn.setOnClickListener {
                 if (!item.isClearable) return@setOnClickListener
@@ -144,15 +144,7 @@ internal class NotificationAdapter(
                 onDismissClick(item)
             }
             itemView.setOnClickListener {
-                when (item.alertType) {
-                    AppAlertType.TIMER_FINISHED -> {
-                        onDismissClick(item)
-                        MainActivity.openDeskType(DeskType.TIMER)
-                    }
-                    AppAlertType.ALARM_RINGING -> MainActivity.openDeskType(DeskType.ALARMS)
-                    AppAlertType.DEVICE_BATTERY_LOW -> MainActivity.openDeskType(DeskType.DEVICES)
-                    null -> Unit
-                }
+                NotificationActionRouter.dispatchTap(item)
             }
         }
     }

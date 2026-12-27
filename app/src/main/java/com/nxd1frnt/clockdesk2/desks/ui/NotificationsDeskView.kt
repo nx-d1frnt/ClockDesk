@@ -12,8 +12,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.connect.DeskConnectManager
-import com.nxd1frnt.clockdesk2.connect.model.DeskNotification
-import com.nxd1frnt.clockdesk2.connect.repo.DeskNotificationRepository
+import com.nxd1frnt.clockdesk2.notifications.model.DeskNotification
+import com.nxd1frnt.clockdesk2.notifications.core.DeskNotificationRepository
 import com.nxd1frnt.clockdesk2.notifications.ui.NotificationAdapter
 import com.nxd1frnt.clockdesk2.utils.UiMonetPalette
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager

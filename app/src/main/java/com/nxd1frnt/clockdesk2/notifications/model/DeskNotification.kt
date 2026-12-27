@@ -1,4 +1,6 @@
-package com.nxd1frnt.clockdesk2.connect.model
+package com.nxd1frnt.clockdesk2.notifications.model
+
+import com.nxd1frnt.clockdesk2.notifications.NotificationAction
 
 enum class NotificationOrigin { REMOTE, APP }
 enum class AppAlertType { TIMER_FINISHED, DEVICE_BATTERY_LOW, ALARM_RINGING }
@@ -18,7 +20,13 @@ data class DeskNotification(
     val priority: Int = 0,
     val iconRes: Int? = null,
     val relatedAlarmId: String? = null,
-    val alarmTriggerMillis: Long? = null
+    val alarmTriggerMillis: Long? = null,
+    val channelId: String = alertType?.name?.lowercase() ?: origin.name.lowercase(),
+    val ongoing: Boolean = false,
+    val durationMs: Long? = null,
+    val replayOnRecreate: Boolean = false,
+    val actions: List<NotificationAction> = emptyList(),
+    val sourceLabel: String? = null
 ) {
     val key: String get() = "${origin.name}:$deviceId:$notificationId"
 
@@ -37,7 +45,10 @@ data class DeskNotification(
         if (isClearable != other.isClearable) return false
         if (origin != other.origin || alertType != other.alertType || relatedDeviceId != other.relatedDeviceId ||
             priority != other.priority || iconRes != other.iconRes ||
-            relatedAlarmId != other.relatedAlarmId || alarmTriggerMillis != other.alarmTriggerMillis) return false
+            relatedAlarmId != other.relatedAlarmId || alarmTriggerMillis != other.alarmTriggerMillis ||
+            channelId != other.channelId || ongoing != other.ongoing || durationMs != other.durationMs ||
+            replayOnRecreate != other.replayOnRecreate || actions != other.actions ||
+            sourceLabel != other.sourceLabel) return false
         if (iconBytes != null) {
             if (other.iconBytes == null) return false
             if (!iconBytes.contentEquals(other.iconBytes)) return false
@@ -62,6 +73,12 @@ data class DeskNotification(
         result = 31 * result + (iconRes ?: 0)
         result = 31 * result + (relatedAlarmId?.hashCode() ?: 0)
         result = 31 * result + (alarmTriggerMillis?.hashCode() ?: 0)
+        result = 31 * result + channelId.hashCode()
+        result = 31 * result + ongoing.hashCode()
+        result = 31 * result + (durationMs?.hashCode() ?: 0)
+        result = 31 * result + replayOnRecreate.hashCode()
+        result = 31 * result + actions.hashCode()
+        result = 31 * result + (sourceLabel?.hashCode() ?: 0)
         return result
     }
 }

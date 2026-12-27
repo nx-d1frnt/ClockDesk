@@ -8,11 +8,12 @@ import android.widget.FrameLayout
 import androidx.preference.PreferenceManager
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.connect.DeskConnectManager
-import com.nxd1frnt.clockdesk2.connect.model.AppAlertType
+import com.nxd1frnt.clockdesk2.notifications.model.AppAlertType
 import com.nxd1frnt.clockdesk2.connect.model.DeskConnectDevice
-import com.nxd1frnt.clockdesk2.connect.model.DeskNotification
-import com.nxd1frnt.clockdesk2.connect.repo.DeskNotificationRepository
-import com.nxd1frnt.clockdesk2.connect.ui.DeskNotificationManager
+import com.nxd1frnt.clockdesk2.notifications.model.DeskNotification
+import com.nxd1frnt.clockdesk2.notifications.core.DeskNotificationRepository
+import com.nxd1frnt.clockdesk2.notifications.producers.RemoteNotificationBridge
+import com.nxd1frnt.clockdesk2.notifications.ui.DeskNotificationManager
 import com.nxd1frnt.clockdesk2.timer.TimerManager
 import com.nxd1frnt.clockdesk2.timer.TimerState
 import org.junit.Assert.*
@@ -33,6 +34,7 @@ import java.time.Duration
 @LooperMode(LooperMode.Mode.PAUSED)
 class AppNotificationManagerTest {
     private lateinit var repository: DeskNotificationRepository
+    private lateinit var remoteBridge: RemoteNotificationBridge
     private lateinit var connect: DeskConnectManager
     private lateinit var alerts: AppNotificationManager
     private val context: Context get() = RuntimeEnvironment.getApplication()
@@ -53,6 +55,7 @@ class AppNotificationManagerTest {
         context.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE).edit()
             .putBoolean(AppNotificationManager.BATTERY_ENABLED, true).commit()
         idle()
+        remoteBridge = RemoteNotificationBridge(context, repository, connect)
         alerts = AppNotificationManager(context)
     }
 
@@ -61,6 +64,7 @@ class AppNotificationManagerTest {
         repository.getNotifications().forEach(repository::resolveNotification)
         connect.discoveredDevices.clear()
         alerts.close()
+        remoteBridge.close()
         idle()
     }
 

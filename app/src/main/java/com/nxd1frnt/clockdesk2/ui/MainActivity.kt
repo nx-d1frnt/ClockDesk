@@ -188,7 +188,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     private lateinit var btnWidgetActionReset: MaterialButton
     private var selectedActionToolbarTarget: View? = null
     private lateinit var widgetMover: WidgetMover
-    private lateinit var deskNotificationManager: com.nxd1frnt.clockdesk2.connect.ui.DeskNotificationManager
+    private lateinit var deskNotificationManager: com.nxd1frnt.clockdesk2.notifications.ui.DeskNotificationManager
     private lateinit var deskCallOverlay: com.nxd1frnt.clockdesk2.connect.ui.DeskCallOverlay
     private var deskConnectDeviceListener: com.nxd1frnt.clockdesk2.connect.DeskConnectManager.DeviceListener? = null
     private lateinit var burnInProtectionManager: BurnInProtectionManager
@@ -1039,7 +1039,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         val deskConnectManager = com.nxd1frnt.clockdesk2.connect.DeskConnectManager.getInstance(this)
         val notificationContainer = findViewById<android.view.ViewGroup>(R.id.desk_notification_container)
         val callContainer = findViewById<android.view.ViewGroup>(R.id.desk_call_container)
-        deskNotificationManager = com.nxd1frnt.clockdesk2.connect.ui.DeskNotificationManager(this, notificationContainer, deskConnectManager)
+        deskNotificationManager = com.nxd1frnt.clockdesk2.notifications.ui.DeskNotificationManager(this, notificationContainer, deskConnectManager)
         deskCallOverlay = com.nxd1frnt.clockdesk2.connect.ui.DeskCallOverlay(this, callContainer, deskConnectManager)
 
         val listener = object : com.nxd1frnt.clockdesk2.connect.DeskConnectManager.DeviceListener {

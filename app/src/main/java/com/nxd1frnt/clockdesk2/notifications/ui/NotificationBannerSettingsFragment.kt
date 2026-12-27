@@ -2,7 +2,7 @@ package com.nxd1frnt.clockdesk2.notifications.ui
 
 import androidx.activity.result.contract.ActivityResultContracts
 import com.nxd1frnt.clockdesk2.R
-import com.nxd1frnt.clockdesk2.connect.ui.DeskNotificationHelper
+import com.nxd1frnt.clockdesk2.notifications.ui.DeskNotificationHelper
 import com.nxd1frnt.clockdesk2.ui.settings.components.BaseM3SettingsFragment
 import com.nxd1frnt.clockdesk2.ui.settings.components.SettingsItem
 

@@ -8,8 +8,8 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
 import com.nxd1frnt.clockdesk2.R
-import com.nxd1frnt.clockdesk2.connect.repo.DeskNotificationRepository
-import com.nxd1frnt.clockdesk2.connect.ui.DeskNotificationHelper
+import com.nxd1frnt.clockdesk2.notifications.core.DeskNotificationRepository
+import com.nxd1frnt.clockdesk2.notifications.ui.DeskNotificationHelper
 import com.nxd1frnt.clockdesk2.smartchips.ISmartChip
 import com.nxd1frnt.clockdesk2.smartchips.setTextWithFade
 

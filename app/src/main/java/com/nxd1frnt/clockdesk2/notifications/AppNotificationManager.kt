@@ -4,13 +4,16 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.connect.DeskConnectManager
-import com.nxd1frnt.clockdesk2.connect.model.AppAlertType
+import com.nxd1frnt.clockdesk2.notifications.model.AppAlertType
 import com.nxd1frnt.clockdesk2.connect.model.DeskConnectDevice
-import com.nxd1frnt.clockdesk2.connect.model.DeskNotification
-import com.nxd1frnt.clockdesk2.connect.model.NotificationOrigin
-import com.nxd1frnt.clockdesk2.connect.repo.DeskNotificationRepository
+import com.nxd1frnt.clockdesk2.notifications.model.DeskNotification
+import com.nxd1frnt.clockdesk2.notifications.model.NotificationOrigin
+import com.nxd1frnt.clockdesk2.notifications.core.DeskNotificationRepository
+import com.nxd1frnt.clockdesk2.desks.DeskType
+import com.nxd1frnt.clockdesk2.notifications.ui.AlarmNotificationActions
 import com.nxd1frnt.clockdesk2.timer.TimerManager
 import com.nxd1frnt.clockdesk2.timer.TimerState
+import com.nxd1frnt.clockdesk2.ui.MainActivity
 
 /** App-lifetime producers; monitoring does not depend on a visible desk or smart chip. */
 class AppNotificationManager internal constructor(private val context: Context) {
@@ -18,6 +21,56 @@ class AppNotificationManager internal constructor(private val context: Context) 
     private val connect = DeskConnectManager.getInstance(context)
     private val prefs = context.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
     private val batteryPolicy = BatteryAlertPolicy()
+
+    private val timerHandler = object : NotificationActionRouter.Handler {
+        override fun isBannerEnabled(item: DeskNotification): Boolean =
+            prefs.getBoolean(TIMER_BANNER, true)
+
+        override fun onTap(item: DeskNotification) {
+            repository.dismissNotification(item)
+            MainActivity.openDeskType(DeskType.TIMER)
+        }
+    }
+
+    private val alarmHandler = object : NotificationActionRouter.Handler {
+        override fun isBannerEnabled(item: DeskNotification): Boolean = true
+
+        override fun onTap(item: DeskNotification) {
+            MainActivity.openDeskType(DeskType.ALARMS)
+        }
+
+        override fun resolveActions(item: DeskNotification): List<NotificationAction> {
+            val alarm = AlarmNotificationActions.active(item) ?: return emptyList()
+            return listOf(
+                NotificationAction(
+                    id = ACTION_ALARM_SNOOZE,
+                    label = context.getString(R.string.alarm_snooze_duration, alarm.snoozeMinutes),
+                    tag = "alarm_notification_snooze"
+                ),
+                NotificationAction(
+                    id = ACTION_ALARM_DISMISS,
+                    label = context.getString(R.string.alarm_dismiss),
+                    tag = "alarm_notification_dismiss"
+                )
+            )
+        }
+
+        override fun onAction(item: DeskNotification, actionId: String) {
+            when (actionId) {
+                ACTION_ALARM_SNOOZE -> AlarmNotificationActions.snooze(item)
+                ACTION_ALARM_DISMISS -> AlarmNotificationActions.dismiss(item)
+            }
+        }
+    }
+
+    private val batteryHandler = object : NotificationActionRouter.Handler {
+        override fun isBannerEnabled(item: DeskNotification): Boolean =
+            prefs.getBoolean(BATTERY_BANNER, true)
+
+        override fun onTap(item: DeskNotification) {
+            MainActivity.openDeskType(DeskType.DEVICES)
+        }
+    }
 
     private val timerListener = object : TimerManager.TimerListener {
         override fun onTimerTick(remainingMillis: Long, totalDurationMillis: Long) {}
@@ -30,7 +83,10 @@ class AppNotificationManager internal constructor(private val context: Context) 
                     text = context.getString(R.string.timer_dismiss_to_stop),
                     timestamp = System.currentTimeMillis(), iconBytes = null, isClearable = true,
                     origin = NotificationOrigin.APP, alertType = AppAlertType.TIMER_FINISHED,
-                    priority = 100, iconRes = R.drawable.ic_timer
+                    priority = 100, iconRes = R.drawable.ic_timer,
+                    channelId = CHANNEL_TIMER_FINISHED,
+                    durationMs = 60_000L,
+                    replayOnRecreate = true
                 ))
             } else {
                 resolve(AppAlertType.TIMER_FINISHED)
@@ -51,7 +107,11 @@ class AppNotificationManager internal constructor(private val context: Context) 
                 timestamp = trigger, iconBytes = null, isClearable = false,
                 origin = NotificationOrigin.APP, alertType = AppAlertType.ALARM_RINGING,
                 priority = 200, iconRes = R.drawable.ic_alarm,
-                relatedAlarmId = alarm.id, alarmTriggerMillis = trigger
+                relatedAlarmId = alarm.id, alarmTriggerMillis = trigger,
+                channelId = CHANNEL_ALARM_RINGING,
+                ongoing = true,
+                durationMs = 0L,
+                replayOnRecreate = true
             ))
         }
     }
@@ -101,6 +161,9 @@ class AppNotificationManager internal constructor(private val context: Context) 
     }
 
     init {
+        NotificationActionRouter.register(CHANNEL_TIMER_FINISHED, timerHandler)
+        NotificationActionRouter.register(CHANNEL_ALARM_RINGING, alarmHandler)
+        NotificationActionRouter.register(CHANNEL_DEVICE_BATTERY_LOW, batteryHandler)
         repository.addEventListener(events)
         TimerManager.addListener(timerListener)
         com.nxd1frnt.clockdesk2.alarms.DeskAlarmManager.addListener(alarmListener)
@@ -110,6 +173,9 @@ class AppNotificationManager internal constructor(private val context: Context) 
     }
 
     internal fun close() {
+        NotificationActionRouter.unregister(CHANNEL_TIMER_FINISHED, timerHandler)
+        NotificationActionRouter.unregister(CHANNEL_ALARM_RINGING, alarmHandler)
+        NotificationActionRouter.unregister(CHANNEL_DEVICE_BATTERY_LOW, batteryHandler)
         repository.removeEventListener(events)
         TimerManager.removeListener(timerListener)
         com.nxd1frnt.clockdesk2.alarms.DeskAlarmManager.removeListener(alarmListener)
@@ -140,7 +206,9 @@ class AppNotificationManager internal constructor(private val context: Context) 
             text = context.getString(R.string.app_alert_battery_remaining, charge),
             timestamp = existing?.timestamp ?: System.currentTimeMillis(), iconBytes = null, isClearable = true,
             origin = NotificationOrigin.APP, alertType = AppAlertType.DEVICE_BATTERY_LOW,
-            relatedDeviceId = deviceId, priority = 10, iconRes = R.drawable.ic_battery_alert
+            relatedDeviceId = deviceId, priority = 10, iconRes = R.drawable.ic_battery_alert,
+            channelId = CHANNEL_DEVICE_BATTERY_LOW,
+            sourceLabel = device.getDisplayName()
         ), alert = decision.newEpisode)
     }
 
@@ -157,6 +225,11 @@ class AppNotificationManager internal constructor(private val context: Context) 
         const val BATTERY_ENABLED = "app_alert_battery_enabled"
         const val BATTERY_BANNER = "app_alert_battery_banner"
         const val BATTERY_THRESHOLD = "app_alert_battery_threshold"
+        const val CHANNEL_TIMER_FINISHED = "timer_finished"
+        const val CHANNEL_ALARM_RINGING = "alarm_ringing"
+        const val CHANNEL_DEVICE_BATTERY_LOW = "device_battery_low"
+        const val ACTION_ALARM_SNOOZE = "alarm_snooze"
+        const val ACTION_ALARM_DISMISS = "alarm_dismiss"
         @Volatile private var instance: AppNotificationManager? = null
         fun getInstance(context: Context): AppNotificationManager = instance ?: synchronized(this) {
             instance ?: AppNotificationManager(context.applicationContext).also { instance = it }

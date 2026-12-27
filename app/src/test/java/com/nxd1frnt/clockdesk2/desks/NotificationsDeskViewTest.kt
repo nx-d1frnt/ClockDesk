@@ -9,8 +9,8 @@ import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.nxd1frnt.clockdesk2.R
-import com.nxd1frnt.clockdesk2.connect.model.DeskNotification
-import com.nxd1frnt.clockdesk2.connect.repo.DeskNotificationRepository
+import com.nxd1frnt.clockdesk2.notifications.model.DeskNotification
+import com.nxd1frnt.clockdesk2.notifications.core.DeskNotificationRepository
 import com.nxd1frnt.clockdesk2.desks.ui.NotificationsDeskView
 import org.junit.Assert.*
 import org.junit.Test

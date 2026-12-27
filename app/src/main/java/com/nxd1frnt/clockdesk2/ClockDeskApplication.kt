@@ -23,6 +23,7 @@ class ClockDeskApplication : Application() {
         // Only set the uncaught exception handler in the main process, not the crash reporting process itself.
         if (!processName.endsWith(":crash")) {
             com.nxd1frnt.clockdesk2.alarms.DeskAlarmManager.init(this)
+            com.nxd1frnt.clockdesk2.notifications.producers.RemoteNotificationBridge.getInstance(this)
             com.nxd1frnt.clockdesk2.notifications.AppNotificationManager.getInstance(this)
             if (!Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
                 val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()

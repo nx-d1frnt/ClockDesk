@@ -77,7 +77,7 @@ class DeskCallOverlay(
                     "missedcall" -> {
                         hideCallOverlay()
                         if (prefs.getBoolean("desk_call_missed_notification", true)) {
-                            val missedNotification = com.nxd1frnt.clockdesk2.connect.model.DeskNotification(
+                            val missedNotification = com.nxd1frnt.clockdesk2.notifications.model.DeskNotification(
                                 deviceId = deviceId,
                                 notificationId = "call_missed_${System.currentTimeMillis()}",
                                 appName = context.getString(R.string.pref_cat_phone_calls),
@@ -87,7 +87,7 @@ class DeskCallOverlay(
                                 iconBytes = null,
                                 isClearable = true
                             )
-                            com.nxd1frnt.clockdesk2.connect.repo.DeskNotificationRepository.getInstance(context).postNotification(missedNotification)
+                            com.nxd1frnt.clockdesk2.notifications.core.DeskNotificationRepository.getInstance(context).postNotification(missedNotification)
                         }
                     }
                     "talking", "idle", "canceled" -> {

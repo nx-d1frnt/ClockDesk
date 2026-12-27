@@ -32,7 +32,7 @@ import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import com.nxd1frnt.clockdesk2.R
-import com.nxd1frnt.clockdesk2.connect.ui.DeskNotificationHelper
+import com.nxd1frnt.clockdesk2.notifications.ui.DeskNotificationHelper
 import com.nxd1frnt.clockdesk2.ui.adapters.ColorAdapter
 import com.nxd1frnt.clockdesk2.ui.adapters.contrastingInkColor
 import com.nxd1frnt.clockdesk2.ui.adapters.FontAdapter
