@@ -122,11 +122,55 @@ class DeskConnectServer(
         return baos.toString(StandardCharsets.UTF_8.name())
     }
 
+    private fun exchangeEncryptedIdentity(
+        sslSocket: SSLSocket,
+        expectedDeviceId: String,
+        expectedProtocolVersion: Int
+    ): DeskConnectPacket {
+        val myIdentity = DeskConnectPacket.createFullIdentity(
+            deviceId = security.deviceId,
+            deviceName = customDeviceName,
+            deviceType = "tablet",
+            tcpPort = null
+        )
+        val out = sslSocket.getOutputStream()
+        out.write((myIdentity.toJson() + "\n").toByteArray(StandardCharsets.UTF_8))
+        out.flush()
+
+        val line = readLineBounded(sslSocket.getInputStream())
+        if (line.isBlank()) {
+            throw IllegalStateException("Received empty post-TLS identity line")
+        }
+
+        val encryptedIdentity = DeskConnectPacket.fromJson(line)
+            ?: throw IllegalStateException("Invalid JSON in post-TLS identity packet: $line")
+        if (encryptedIdentity.type != DeskConnectPacket.TYPE_IDENTITY) {
+            throw IllegalStateException("Expected post-TLS identity packet, got ${encryptedIdentity.type}")
+        }
+
+        val actualDeviceId = encryptedIdentity.body.optString("deviceId", "")
+        if (actualDeviceId != expectedDeviceId) {
+            throw IllegalStateException(
+                "Device ID mismatch in post-TLS identity: expected '$expectedDeviceId', got '$actualDeviceId'"
+            )
+        }
+
+        val actualProtocolVersion = encryptedIdentity.body.optInt("protocolVersion", 0)
+        if (actualProtocolVersion != expectedProtocolVersion) {
+            throw IllegalStateException(
+                "Protocol version mismatch in post-TLS identity: expected $expectedProtocolVersion, got $actualProtocolVersion"
+            )
+        }
+
+        return encryptedIdentity
+    }
+
     private fun handleIncomingSocket(plainSocket: Socket) {
+        var sslSocket: SSLSocket? = null
         try {
             plainSocket.soTimeout = 10000
 
-            // 1. Read unencrypted identity packet
+            // 1. Read unencrypted identity / connection packet
             val line = readLineBounded(plainSocket.getInputStream())
             if (line.isBlank()) {
                 throw IllegalStateException("Received empty identity line")
@@ -137,37 +181,53 @@ class DeskConnectServer(
                 throw IllegalStateException("Expected identity packet, got ${packet.type}")
             }
 
+            val targetDeviceId = packet.body.optString("targetDeviceId", "")
+            if (targetDeviceId.isNotEmpty() && targetDeviceId != security.deviceId) {
+                throw IllegalStateException("Connection packet targetDeviceId '$targetDeviceId' does not match '${security.deviceId}'")
+            }
+
             val remoteDeviceId = packet.body.optString("deviceId", "")
             if (remoteDeviceId.isEmpty() || remoteDeviceId == security.deviceId) {
                 plainSocket.close()
                 return
             }
 
-            Logger.d("DeskConnectServer") { "Received pre-TLS identity from '$remoteDeviceId', upgrading to SSL (as SSL Client)..." }
+            val remoteProtocolVersion = packet.body.optInt("protocolVersion", 7)
+            Logger.d("DeskConnectServer") { "Received pre-TLS identity (v$remoteProtocolVersion) from '$remoteDeviceId', upgrading to SSL (as SSL Client)..." }
 
             SocketKeepAliveHelper.configureFastKeepAlive(plainSocket)
 
             // 2. Upgrade to SSL (In KDE Connect rules: TCP Server acts as SSL Client)
             var peerCert: X509Certificate? = null
-            val sslSocket = security.convertToSslSocket(
+            val upgradedSocket = security.convertToSslSocket(
                 socket = plainSocket,
                 clientMode = true,
                 onPeerCertReceived = { cert -> peerCert = cert }
             )
+            sslSocket = upgradedSocket
 
-            sslSocket.startHandshake()
+            upgradedSocket.startHandshake()
 
-            val certs = sslSocket.session.peerCertificates
+            val certs = upgradedSocket.session.peerCertificates
             if (!certs.isNullOrEmpty() && certs[0] is X509Certificate) {
                 peerCert = certs[0] as X509Certificate
             }
 
-            sslSocket.soTimeout = 0 // Infinite timeout for active connection
+            val identityPacket = if (remoteProtocolVersion >= DeskConnectPacket.PROTOCOL_VERSION) {
+                exchangeEncryptedIdentity(upgradedSocket, remoteDeviceId, remoteProtocolVersion)
+            } else {
+                packet
+            }
+
+            upgradedSocket.soTimeout = 0 // Infinite timeout for active connection
             Logger.d("DeskConnectServer") { "SSL Handshake successful (as Client) with $remoteDeviceId" }
 
-            onIncomingConnection(sslSocket, peerCert, remoteDeviceId, packet)
+            onIncomingConnection(upgradedSocket, peerCert, remoteDeviceId, identityPacket)
         } catch (e: Exception) {
             Logger.e("DeskConnectServer") { "Failed incoming connection handshake from ${plainSocket.inetAddress}: ${e.message}" }
+            try {
+                sslSocket?.close()
+            } catch (ignored: Exception) {}
             try {
                 plainSocket.close()
             } catch (ignored: Exception) {}
@@ -176,54 +236,81 @@ class DeskConnectServer(
 
     fun connectToDevice(
         device: DeskConnectDevice,
-        onConnected: (SSLSocket, X509Certificate?) -> Unit,
+        onConnected: (SSLSocket, X509Certificate?, DeskConnectPacket?) -> Unit,
         onError: (Exception) -> Unit
     ) {
         Thread {
+            var plainSocket: Socket? = null
+            var sslSocket: SSLSocket? = null
             try {
                 val targetAddress = device.ipAddress ?: throw IllegalArgumentException("Device IP address is null")
-                val plainSocket = Socket()
-                plainSocket.reuseAddress = true
-                plainSocket.connect(InetSocketAddress(targetAddress, device.tcpPort), 10000)
-                plainSocket.soTimeout = 10000
+                val socket = Socket()
+                plainSocket = socket
+                socket.reuseAddress = true
+                socket.connect(InetSocketAddress(targetAddress, device.tcpPort), 10000)
+                socket.soTimeout = 10000
 
-                // 1. Send unencrypted identity line
-                val myIdentity = DeskConnectPacket.createFullIdentity(
-                    deviceId = security.deviceId,
-                    deviceName = customDeviceName,
-                    deviceType = "tablet",
-                    tcpPort = boundPort
-                )
-                val json = myIdentity.toJson() + "\n"
-                val out = plainSocket.getOutputStream()
+                val useProtocolV8 = device.protocolVersion >= DeskConnectPacket.PROTOCOL_VERSION
+
+                // 1. Send unencrypted pre-TLS connection/identity line
+                val preTlsPacket = if (useProtocolV8) {
+                    DeskConnectPacket.createConnectionPacket(
+                        deviceId = security.deviceId,
+                        deviceName = customDeviceName,
+                        targetDeviceId = device.deviceId,
+                        targetProtocolVersion = device.protocolVersion
+                    )
+                } else {
+                    DeskConnectPacket.createFullIdentity(
+                        deviceId = security.deviceId,
+                        deviceName = customDeviceName,
+                        deviceType = "tablet",
+                        tcpPort = boundPort
+                    )
+                }
+                val json = preTlsPacket.toJson() + "\n"
+                val out = socket.getOutputStream()
                 out.write(json.toByteArray(StandardCharsets.UTF_8))
                 out.flush()
 
-                Logger.d("DeskConnectServer") { "Sent pre-TLS identity to ${device.deviceId}, upgrading to SSL (as SSL Server)..." }
+                Logger.d("DeskConnectServer") { "Sent pre-TLS identity (v${device.protocolVersion}) to ${device.deviceId}, upgrading to SSL (as SSL Server)..." }
 
-                SocketKeepAliveHelper.configureFastKeepAlive(plainSocket)
+                SocketKeepAliveHelper.configureFastKeepAlive(socket)
 
                 // 2. Upgrade to SSL (In KDE Connect rules: TCP Client acts as SSL Server)
                 var peerCert: X509Certificate? = null
-                val sslSocket = security.convertToSslSocket(
-                    socket = plainSocket,
+                val upgradedSocket = security.convertToSslSocket(
+                    socket = socket,
                     clientMode = false,
                     onPeerCertReceived = { cert -> peerCert = cert }
                 )
+                sslSocket = upgradedSocket
 
-                sslSocket.startHandshake()
+                upgradedSocket.startHandshake()
 
-                val certs = sslSocket.session.peerCertificates
+                val certs = upgradedSocket.session.peerCertificates
                 if (!certs.isNullOrEmpty() && certs[0] is X509Certificate) {
                     peerCert = certs[0] as X509Certificate
                 }
 
-                sslSocket.soTimeout = 0
+                val encryptedIdentity = if (useProtocolV8) {
+                    exchangeEncryptedIdentity(upgradedSocket, device.deviceId, device.protocolVersion)
+                } else {
+                    null
+                }
+
+                upgradedSocket.soTimeout = 0
                 Logger.d("DeskConnectServer") { "SSL Handshake successful (as Server) with ${device.deviceId}" }
 
-                onConnected(sslSocket, peerCert)
+                onConnected(upgradedSocket, peerCert, encryptedIdentity)
             } catch (e: Exception) {
                 Logger.e("DeskConnectServer") { "Failed outgoing connection to ${device.deviceId} at ${device.ipAddress}:${device.tcpPort}: ${e.message}" }
+                try {
+                    sslSocket?.close()
+                } catch (ignored: Exception) {}
+                try {
+                    plainSocket?.close()
+                } catch (ignored: Exception) {}
                 onError(e)
             }
         }.start()

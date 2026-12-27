@@ -39,7 +39,7 @@ data class DeskConnectPacket(
         const val TYPE_MPRIS_REQUEST = "kdeconnect.mpris.request"
         const val TYPE_PING = "kdeconnect.ping"
 
-        const val PROTOCOL_VERSION = 7
+        const val PROTOCOL_VERSION = 8
 
         val DEFAULT_INCOMING_CAPABILITIES = listOf(
             TYPE_PAIR,
@@ -78,7 +78,7 @@ data class DeskConnectPacket(
             deviceId: String,
             deviceName: String,
             deviceType: String = "tablet",
-            tcpPort: Int = 1716,
+            tcpPort: Int? = 1716,
             incomingCapabilities: List<String> = DEFAULT_INCOMING_CAPABILITIES,
             outgoingCapabilities: List<String> = DEFAULT_OUTGOING_CAPABILITIES
         ): DeskConnectPacket {
@@ -87,17 +87,37 @@ data class DeskConnectPacket(
                 put("deviceName", deviceName)
                 put("deviceType", deviceType)
                 put("protocolVersion", PROTOCOL_VERSION)
-                put("tcpPort", tcpPort)
+                if (tcpPort != null) {
+                    put("tcpPort", tcpPort)
+                }
                 put("incomingCapabilities", JSONArray(incomingCapabilities))
                 put("outgoingCapabilities", JSONArray(outgoingCapabilities))
             }
             return DeskConnectPacket(id = 0, type = TYPE_IDENTITY, body = body)
         }
 
-        fun createPair(pair: Boolean): DeskConnectPacket {
+        fun createConnectionPacket(
+            deviceId: String,
+            deviceName: String,
+            targetDeviceId: String,
+            targetProtocolVersion: Int = PROTOCOL_VERSION
+        ): DeskConnectPacket {
+            val body = JSONObject().apply {
+                put("deviceId", deviceId)
+                put("deviceName", deviceName)
+                put("protocolVersion", PROTOCOL_VERSION)
+                put("targetDeviceId", targetDeviceId)
+                put("targetProtocolVersion", targetProtocolVersion)
+            }
+            return DeskConnectPacket(id = 0, type = TYPE_IDENTITY, body = body)
+        }
+
+        fun createPair(pair: Boolean, includeTimestamp: Boolean = pair): DeskConnectPacket {
             val body = JSONObject().apply {
                 put("pair", pair)
-                put("timestamp", System.currentTimeMillis() / 1000L)
+                if (includeTimestamp) {
+                    put("timestamp", System.currentTimeMillis() / 1000L)
+                }
             }
             return DeskConnectPacket(id = 0, type = TYPE_PAIR, body = body)
         }

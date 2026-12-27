@@ -169,7 +169,7 @@ class DeskConnectDiscovery(
         }
 
         val remoteName = body.optString("deviceName", "Device ${remoteDeviceId.take(6)}")
-        val deviceType = body.optString("deviceType", "phone")
+        val deviceType = body.optString("deviceType", "")
         val remoteTcpPort = body.optInt("tcpPort", 1716)
         val protocolVersion = body.optInt("protocolVersion", 7)
 

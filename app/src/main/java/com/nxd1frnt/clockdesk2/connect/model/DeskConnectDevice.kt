@@ -10,7 +10,7 @@ data class DeskConnectDevice(
     var deviceType: String = "phone",
     var ipAddress: InetAddress? = null,
     var tcpPort: Int = 1716,
-    var protocolVersion: Int = 7,
+    var protocolVersion: Int = DeskConnectPacket.PROTOCOL_VERSION,
     var incomingCapabilities: Set<String> = emptySet(),
     var outgoingCapabilities: Set<String> = emptySet(),
     var isPaired: Boolean = false,

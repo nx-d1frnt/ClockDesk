@@ -24,6 +24,7 @@ import com.nxd1frnt.clockdesk2.connect.transport.DeskConnectConnection
 import com.nxd1frnt.clockdesk2.connect.transport.DeskConnectServer
 import com.nxd1frnt.clockdesk2.utils.Logger
 import org.json.JSONObject
+import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.cert.Certificate
 import java.security.cert.X509Certificate
@@ -44,15 +45,21 @@ class DeskConnectManager private constructor(private val context: Context) {
             }
         }
 
-        fun calculateVerificationKey(certA: Certificate, certB: Certificate): String {
+        fun calculateVerificationKey(certA: Certificate, certB: Certificate, timestamp: Long? = null): String {
             val bytesA = certA.publicKey.encoded
             val bytesB = certB.publicKey.encoded
-            val concat = if (compareUnsigned(bytesA, bytesB) < 0) {
-                bytesB + bytesA
+            val (first, second) = if (compareUnsigned(bytesA, bytesB) < 0) {
+                bytesB to bytesA
             } else {
-                bytesA + bytesB
+                bytesA to bytesB
             }
-            val hash = MessageDigest.getInstance("SHA-256").digest(concat)
+            val digest = MessageDigest.getInstance("SHA-256")
+            digest.update(first)
+            digest.update(second)
+            if (timestamp != null) {
+                digest.update(timestamp.toString().toByteArray(StandardCharsets.UTF_8))
+            }
+            val hash = digest.digest()
             return hash.joinToString("") { String.format("%02x", it) }.take(8).uppercase()
         }
 
@@ -389,15 +396,24 @@ class DeskConnectManager private constructor(private val context: Context) {
 
         if (existing != null) {
             existing.deviceName = device.deviceName
-            existing.deviceType = device.deviceType
+            if (device.deviceType.isNotBlank()) {
+                existing.deviceType = device.deviceType
+            }
             existing.ipAddress = device.ipAddress
             existing.tcpPort = device.tcpPort
             existing.protocolVersion = device.protocolVersion
-            existing.incomingCapabilities = device.incomingCapabilities
-            existing.outgoingCapabilities = device.outgoingCapabilities
+            if (device.incomingCapabilities.isNotEmpty()) {
+                existing.incomingCapabilities = device.incomingCapabilities
+            }
+            if (device.outgoingCapabilities.isNotEmpty()) {
+                existing.outgoingCapabilities = device.outgoingCapabilities
+            }
             existing.lastSeenTimestamp = System.currentTimeMillis()
             existing.isPaired = isPaired
         } else {
+            if (device.deviceType.isBlank()) {
+                device.deviceType = "phone"
+            }
             device.isPaired = isPaired
             discoveredDevices[device.deviceId] = device
         }
@@ -422,6 +438,36 @@ class DeskConnectManager private constructor(private val context: Context) {
         }
     }
 
+    private fun applyIdentityPacket(device: DeskConnectDevice, packet: DeskConnectPacket) {
+        val body = packet.body
+        val remoteName = body.optString("deviceName", "")
+        if (remoteName.isNotBlank()) {
+            device.deviceName = remoteName
+        }
+        val remoteType = body.optString("deviceType", "")
+        if (remoteType.isNotBlank()) {
+            device.deviceType = remoteType
+        }
+        val remoteVersion = body.optInt("protocolVersion", 0)
+        if (remoteVersion > 0) {
+            device.protocolVersion = remoteVersion
+        }
+        body.optJSONArray("incomingCapabilities")?.let { arr ->
+            val caps = mutableSetOf<String>()
+            for (i in 0 until arr.length()) {
+                caps.add(arr.getString(i))
+            }
+            device.incomingCapabilities = caps
+        }
+        body.optJSONArray("outgoingCapabilities")?.let { arr ->
+            val caps = mutableSetOf<String>()
+            for (i in 0 until arr.length()) {
+                caps.add(arr.getString(i))
+            }
+            device.outgoingCapabilities = caps
+        }
+    }
+
     private fun handleIncomingSslConnection(
         sslSocket: SSLSocket,
         cert: X509Certificate?,
@@ -430,7 +476,7 @@ class DeskConnectManager private constructor(private val context: Context) {
     ) {
         val body = initialPacket.body
         val remoteName = body.optString("deviceName", "Device ${remoteDeviceId.take(6)}")
-        val deviceType = body.optString("deviceType", "phone")
+        val deviceType = body.optString("deviceType", "").ifBlank { "phone" }
 
         val device = discoveredDevices.getOrPut(remoteDeviceId) {
             DeskConnectDevice(
@@ -442,12 +488,17 @@ class DeskConnectManager private constructor(private val context: Context) {
                 certificate = cert
             )
         }
-        device.deviceName = remoteName
-        device.deviceType = deviceType
+        applyIdentityPacket(device, initialPacket)
         device.ipAddress = sslSocket.inetAddress
         device.certificate = cert
         device.isConnected = true
         device.isPaired = security.isDevicePaired(remoteDeviceId)
+        if (device.isPaired) {
+            sharedPrefs.edit()
+                .putString("deskconnect_paired_name_${device.deviceId}", device.deviceName)
+                .putString("deskconnect_paired_type_${device.deviceId}", device.deviceType)
+                .apply()
+        }
 
         val connection = DeskConnectConnection(
             socket = sslSocket,
@@ -491,12 +542,21 @@ class DeskConnectManager private constructor(private val context: Context) {
             return
         }
 
-        s.connectToDevice(device, onConnected = { sslSocket, cert ->
+        s.connectToDevice(device, onConnected = { sslSocket, cert, remoteIdentity ->
             connectingDevices.remove(device.deviceId)
             device.certificate = cert
             device.ipAddress = sslSocket.inetAddress
+            if (remoteIdentity != null) {
+                applyIdentityPacket(device, remoteIdentity)
+            }
             device.isConnected = true
             device.isPaired = security.isDevicePaired(device.deviceId)
+            if (device.isPaired) {
+                sharedPrefs.edit()
+                    .putString("deskconnect_paired_name_${device.deviceId}", device.deviceName)
+                    .putString("deskconnect_paired_type_${device.deviceId}", device.deviceType)
+                    .apply()
+            }
 
             val connection = DeskConnectConnection(
                 socket = sslSocket,
@@ -527,6 +587,7 @@ class DeskConnectManager private constructor(private val context: Context) {
             }
 
             mainHandler.post {
+                deviceListeners.forEach { it.onDeviceDiscovered(device) }
                 notifyDeviceConnected(device)
             }
         }, onError = {
@@ -619,8 +680,13 @@ class DeskConnectManager private constructor(private val context: Context) {
                         }
                         pendingIncomingPairRequests.add(dev.deviceId)
 
+                        val timestamp = if (packet.body.has("timestamp")) {
+                            packet.body.optLong("timestamp", -1L).takeIf { it >= 0L }
+                        } else {
+                            null
+                        }
                         val verificationKey = if (dev.certificate != null) {
-                            calculateVerificationKey(security.certificate, dev.certificate!!)
+                            calculateVerificationKey(security.certificate, dev.certificate!!, timestamp)
                         } else {
                             security.getCertificateFingerprint().take(8).uppercase()
                         }
@@ -992,7 +1058,7 @@ class DeskConnectManager private constructor(private val context: Context) {
             .apply()
 
         val conn = activeConnections[device.deviceId]
-        conn?.sendPacket(DeskConnectPacket.createPair(true))
+        conn?.sendPacket(DeskConnectPacket.createPair(true, includeTimestamp = false))
         conn?.sendPacket(DeskConnectPacket.createMprisPlayerListRequest())
         conn?.let { sendLocalBattery(it) }
 
