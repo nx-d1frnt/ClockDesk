@@ -44,7 +44,8 @@ class WidgetWeatherOverlayView @JvmOverloads constructor(
     var impactDrainer: ((FloatArray) -> Int)? = null
 
     private val drainedImpacts = FloatArray(64)
-    private val colliderScratch = ArrayList<Float>(64)
+    private var colliderScratch = FloatArray(64)
+    private var colliderScratchSize = 0
     private var lastSentColliders = FloatArray(0)
 
     var isInteractionEnabled: Boolean = false
@@ -157,10 +158,20 @@ class WidgetWeatherOverlayView @JvmOverloads constructor(
         }
     }
 
+    private fun appendColliderRect(l: Float, t: Float, r: Float, b: Float) {
+        if (colliderScratchSize + 4 > colliderScratch.size) {
+            colliderScratch = colliderScratch.copyOf(maxOf(colliderScratch.size * 2, colliderScratchSize + 4))
+        }
+        colliderScratch[colliderScratchSize++] = l
+        colliderScratch[colliderScratchSize++] = t
+        colliderScratch[colliderScratchSize++] = r
+        colliderScratch[colliderScratchSize++] = b
+    }
+
     private fun publishColliders(viewportW: Float, viewportH: Float, density: Float) {
         val sink = colliderSink ?: return
         if (viewportW <= 0f || viewportH <= 0f) return
-        colliderScratch.clear()
+        colliderScratchSize = 0
         for (i in surfaces.indices) {
             val s = surfaces[i]
             if (!s.supportsPrecipitation) continue
@@ -189,27 +200,31 @@ class WidgetWeatherOverlayView @JvmOverloads constructor(
                         val avgY = sumY / (bEnd - bStart + 1)
                         val bLeft = s.left + (bStart.toFloat() / contour.size) * totalW
                         val bRight = s.left + ((bEnd + 1).toFloat() / contour.size) * totalW
-                        colliderScratch.add((bLeft / viewportW).coerceIn(0f, 1f))
-                        colliderScratch.add((avgY / viewportH).coerceIn(0f, 1f))
-                        colliderScratch.add((bRight / viewportW).coerceIn(0f, 1f))
-                        colliderScratch.add((s.bottom / viewportH).coerceIn(0f, 1f))
+                        appendColliderRect(
+                            (bLeft / viewportW).coerceIn(0f, 1f),
+                            (avgY / viewportH).coerceIn(0f, 1f),
+                            (bRight / viewportW).coerceIn(0f, 1f),
+                            (s.bottom / viewportH).coerceIn(0f, 1f)
+                        )
                     }
                 }
             } else {
                 val inset = if (s.isClockGlyph) 0f else (s.cornerRadius * 0.45f).coerceAtMost((s.right - s.left) * 0.25f)
-                colliderScratch.add(((s.left + inset) / viewportW).coerceIn(0f, 1f))
-                colliderScratch.add((s.top / viewportH).coerceIn(0f, 1f))
-                colliderScratch.add(((s.right - inset) / viewportW).coerceIn(0f, 1f))
-                colliderScratch.add((s.bottom / viewportH).coerceIn(0f, 1f))
+                appendColliderRect(
+                    ((s.left + inset) / viewportW).coerceIn(0f, 1f),
+                    (s.top / viewportH).coerceIn(0f, 1f),
+                    ((s.right - inset) / viewportW).coerceIn(0f, 1f),
+                    (s.bottom / viewportH).coerceIn(0f, 1f)
+                )
             }
         }
-        if (colliderScratch.isEmpty()) {
+        if (colliderScratchSize == 0) {
             clearColliders()
             return
         }
-        var changed = colliderScratch.size != lastSentColliders.size
+        var changed = colliderScratchSize != lastSentColliders.size
         if (!changed) {
-            for (i in colliderScratch.indices) {
+            for (i in 0 until colliderScratchSize) {
                 if (abs(colliderScratch[i] - lastSentColliders[i]) > 0.002f) {
                     changed = true
                     break
@@ -217,7 +232,7 @@ class WidgetWeatherOverlayView @JvmOverloads constructor(
             }
         }
         if (changed) {
-            val next = FloatArray(colliderScratch.size) { colliderScratch[it] }
+            val next = colliderScratch.copyOf(colliderScratchSize)
             lastSentColliders = next
             sink.invoke(next)
         }

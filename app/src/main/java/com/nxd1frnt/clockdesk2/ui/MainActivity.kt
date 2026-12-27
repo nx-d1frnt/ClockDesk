@@ -3215,10 +3215,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             editModeBlurLayer.visibility = View.VISIBLE
             editModeBlurLayer.alpha = 1.0f
         }
-        val ambientReq = RequestOptions()
-            .transform(FitCenter(), BlurTransformation(this, 20, 3))
-            .override(200, 400)
-            .diskCacheStrategy(DiskCacheStrategy.RESOURCE)
+        val ambientReq = buildEditModeBlurRequestOptions(this, model)
 
         val editTarget = object : CustomTarget<Drawable>() {
             override fun onResourceReady(
@@ -4558,6 +4555,15 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
 
         fun openDeskType(type: com.nxd1frnt.clockdesk2.desks.DeskType): Boolean {
             return instance?.switchToDeskType(type) ?: false
+        }
+
+        internal fun buildEditModeBlurRequestOptions(context: Context, model: Any): RequestOptions {
+            val isBitmap = model is Bitmap
+            return RequestOptions()
+                .transform(FitCenter(), BlurTransformation(context, 20, 3))
+                .override(200, 400)
+                .diskCacheStrategy(if (isBitmap) DiskCacheStrategy.NONE else DiskCacheStrategy.RESOURCE)
+                .skipMemoryCache(isBitmap)
         }
     }
 }

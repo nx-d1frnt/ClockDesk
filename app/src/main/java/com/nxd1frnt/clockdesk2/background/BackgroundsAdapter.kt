@@ -3,6 +3,7 @@ package com.nxd1frnt.clockdesk2.background
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
@@ -18,6 +19,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
+import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.google.android.material.card.MaterialCardView
 import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.background.provider.BackgroundPayload
@@ -131,9 +133,12 @@ class BackgroundsAdapter(
                         if (previewModel != null) {
                             holder.thumb.imageTintList = null
                             holder.thumb.scaleType = ImageView.ScaleType.CENTER_CROP
+                            val isBitmapPreview = previewModel is Bitmap
                             Glide.with(context)
                                 .load(previewModel)
                                 .centerCrop()
+                                .diskCacheStrategy(if (isBitmapPreview) DiskCacheStrategy.NONE else DiskCacheStrategy.AUTOMATIC)
+                                .skipMemoryCache(isBitmapPreview)
                                 .into(holder.thumb)
 
                             val pluginIcon = plugin.getPluginIcon(context)

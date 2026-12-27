@@ -315,4 +315,21 @@ class WidgetWeatherPhysicsEngineTest {
         assertEquals(0.42f, resolveWeatherSnowScale(true), 0.001f)
         assertEquals(0.78f, resolveWeatherSnowScale(false), 0.001f)
     }
+
+    @Test
+    fun rainAndClearLeaveSnowStatesEmpty() {
+        val engine = WidgetWeatherPhysicsEngine(Random(9))
+        val card = cardSurface("card")
+        val rain = WeatherInteractionSnapshot(type = WeatherType.RAIN, intensity = 1.0f)
+        val clear = WeatherInteractionSnapshot(type = WeatherType.CLEAR, intensity = 0.8f, dayFactor = 1.0f)
+
+        repeat(60) {
+            engine.step(0.016f, 2.0f, 1080f, 1920f, rain, listOf(card))
+            assertTrue(engine.snowStates.isEmpty())
+        }
+        repeat(60) {
+            engine.step(0.016f, 2.0f, 1080f, 1920f, clear, listOf(card))
+            assertTrue(engine.snowStates.isEmpty())
+        }
+    }
 }

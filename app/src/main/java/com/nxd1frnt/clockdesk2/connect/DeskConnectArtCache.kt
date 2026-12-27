@@ -62,13 +62,7 @@ class DeskConnectArtCache private constructor(private val context: Context) {
     private fun decodeSampledBitmap(bytes: ByteArray, maxDim: Int): Bitmap? {
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
-        var inSampleSize = 1
-        val maxSide = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
-        if (maxSide > maxDim) {
-            while ((maxSide / (inSampleSize * 2)) >= maxDim) {
-                inSampleSize *= 2
-            }
-        }
+        val inSampleSize = calculateInSampleSize(boundsOpts.outWidth, boundsOpts.outHeight, maxDim)
         val decodeOpts = BitmapFactory.Options().apply { this.inSampleSize = inSampleSize }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
     }
@@ -127,6 +121,17 @@ class DeskConnectArtCache private constructor(private val context: Context) {
 
     companion object {
         private const val MAX_ART_DIMENSION = 512
+
+        internal fun calculateInSampleSize(width: Int, height: Int, maxDim: Int): Int {
+            var inSampleSize = 1
+            val maxSide = maxOf(width, height)
+            if (maxSide > maxDim && maxDim > 0) {
+                while ((maxSide / inSampleSize) > maxDim) {
+                    inSampleSize *= 2
+                }
+            }
+            return inSampleSize
+        }
 
         @Volatile
         private var instance: DeskConnectArtCache? = null

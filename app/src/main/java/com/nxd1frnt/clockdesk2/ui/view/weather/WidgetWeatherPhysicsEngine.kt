@@ -168,45 +168,54 @@ class WidgetWeatherPhysicsEngine(
         val shakeThresholdPx = 3f * safeDensity
 
         // 1. Snow accumulation, melting, and movement-based shedding
-        for (i in surfaces.indices) {
-            val s = surfaces[i]
-            if (!s.supportsPrecipitation || s.snowScale <= 0f) continue
+        val isSnowing = snapshot.type == WeatherType.SNOW && snapshot.intensity > 0.01f
+        if (isSnowing || snowStates.isNotEmpty()) {
+            for (i in surfaces.indices) {
+                val s = surfaces[i]
+                if (!s.supportsPrecipitation || s.snowScale <= 0f) continue
 
-            val state = snowStates.getOrPut(s.id) {
-                SurfaceSnowState(id = s.id, seed = s.id.hashCode())
-            }
-
-            if (!state.lastLeft.isNaN()) {
-                val dx = s.left - state.lastLeft
-                val dy = s.top - state.lastTop
-                val dist = hypot(dx, dy)
-                if (dist > shakeThresholdPx && state.depth > 0.05f) {
-                    val shedFraction = (dist / (24f * safeDensity)).coerceIn(0.15f, 0.85f)
-                    val count = (3 + (shedFraction * 8f).toInt()).coerceIn(3, 10)
-                    spawnShedSnow(s, dx, count, safeDensity)
-                    state.depth = (state.depth * (1f - shedFraction)).coerceAtLeast(0f)
+                val state = if (isSnowing) {
+                    snowStates.getOrPut(s.id) {
+                        SurfaceSnowState(id = s.id, seed = s.id.hashCode())
+                    }
+                } else {
+                    snowStates[s.id] ?: continue
                 }
-            }
 
-            state.lastLeft = s.left
-            state.lastTop = s.top
-            state.lastSeenFrame = frameCounter
+                if (!state.lastLeft.isNaN()) {
+                    val dx = s.left - state.lastLeft
+                    val dy = s.top - state.lastTop
+                    val dist = hypot(dx, dy)
+                    if (dist > shakeThresholdPx && state.depth > 0.05f) {
+                        val shedFraction = (dist / (24f * safeDensity)).coerceIn(0.15f, 0.85f)
+                        val count = (3 + (shedFraction * 8f).toInt()).coerceIn(3, 10)
+                        spawnShedSnow(s, dx, count, safeDensity)
+                        state.depth = (state.depth * (1f - shedFraction)).coerceAtLeast(0f)
+                    }
+                }
 
-            if (snapshot.type == WeatherType.SNOW && snapshot.intensity > 0.01f) {
-                val growRate = 0.025f + 0.035f * snapshot.intensity.coerceIn(0f, 1.5f)
-                state.depth = (state.depth + dt * growRate).coerceIn(0f, 1f)
-            } else if (state.depth > 0f) {
-                val meltRate = if (snapshot.type == WeatherType.CLEAR && snapshot.dayFactor > 0.3f) 0.12f else 0.07f
-                state.depth = (state.depth - dt * meltRate).coerceAtLeast(0f)
+                state.lastLeft = s.left
+                state.lastTop = s.top
+                state.lastSeenFrame = frameCounter
+
+                if (isSnowing) {
+                    val growRate = 0.025f + 0.035f * snapshot.intensity.coerceIn(0f, 1.5f)
+                    state.depth = (state.depth + dt * growRate).coerceIn(0f, 1f)
+                } else if (state.depth > 0f) {
+                    val meltRate = if (snapshot.type == WeatherType.CLEAR && snapshot.dayFactor > 0.3f) 0.12f else 0.07f
+                    state.depth = (state.depth - dt * meltRate).coerceAtLeast(0f)
+                }
             }
         }
 
         // Prune stale or completely melted snow states
-        val iter = snowStates.entries.iterator()
-        while (iter.hasNext()) {
-            val entry = iter.next().value
-            if (entry.lastSeenFrame != frameCounter || (entry.depth <= 0f && snapshot.type != WeatherType.SNOW)) {
-                iter.remove()
+        if (snowStates.isNotEmpty()) {
+            val iter = snowStates.entries.iterator()
+            while (iter.hasNext()) {
+                val entry = iter.next().value
+                if (entry.lastSeenFrame != frameCounter || (entry.depth <= 0f && snapshot.type != WeatherType.SNOW)) {
+                    iter.remove()
+                }
             }
         }
 
