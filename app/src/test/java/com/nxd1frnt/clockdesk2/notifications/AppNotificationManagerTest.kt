@@ -34,7 +34,6 @@ import java.time.Duration
 @LooperMode(LooperMode.Mode.PAUSED)
 class AppNotificationManagerTest {
     private lateinit var repository: DeskNotificationRepository
-    private lateinit var remoteBridge: RemoteNotificationBridge
     private lateinit var connect: DeskConnectManager
     private lateinit var alerts: AppNotificationManager
     private val context: Context get() = RuntimeEnvironment.getApplication()
@@ -55,7 +54,7 @@ class AppNotificationManagerTest {
         context.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE).edit()
             .putBoolean(AppNotificationManager.BATTERY_ENABLED, true).commit()
         idle()
-        remoteBridge = RemoteNotificationBridge(context, repository, connect)
+        RemoteNotificationBridge.getInstance(context)
         alerts = AppNotificationManager(context)
     }
 
@@ -64,7 +63,6 @@ class AppNotificationManagerTest {
         repository.getNotifications().forEach(repository::resolveNotification)
         connect.discoveredDevices.clear()
         alerts.close()
-        remoteBridge.close()
         idle()
     }
 
