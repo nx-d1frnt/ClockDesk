@@ -1333,8 +1333,19 @@ class M3SettingsAdapter(
                 com.nxd1frnt.clockdesk2.utils.PowerSaveTriggerReason.NONE -> null
             }
 
-            if (!reasonText.isNullOrBlank()) {
-                reasonView.text = reasonText
+            val criticalSleep = com.nxd1frnt.clockdesk2.utils.PowerSavePolicy.shouldAllowCriticalBatterySleep(
+                prefs,
+                batteryPct,
+                isCharging || isFull
+            )
+            val criticalThreshold = prefs.getInt("power_saver_critical_threshold", 5).coerceIn(2, 15)
+            val fullReasonText = listOfNotNull(
+                reasonText,
+                if (criticalSleep) context.getString(R.string.battery_status_reason_critical_sleep, criticalThreshold) else null
+            ).joinToString("\n")
+
+            if (fullReasonText.isNotBlank()) {
+                reasonView.text = fullReasonText
                 reasonView.visibility = View.VISIBLE
             } else {
                 reasonView.visibility = View.GONE

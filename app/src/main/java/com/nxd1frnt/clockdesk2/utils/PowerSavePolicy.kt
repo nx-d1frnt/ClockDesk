@@ -53,6 +53,21 @@ data class PowerSavePolicy(
             else -> PowerSaveTriggerReason.NONE
         }
 
+        fun shouldAllowCriticalBatterySleep(
+            prefs: SharedPreferences,
+            batteryPct: Int,
+            isCharging: Boolean
+        ): Boolean {
+            if (!prefs.getBoolean("power_saver_critical_sleep", true) || isCharging) return false
+            val threshold = prefs.getInt("power_saver_critical_threshold", 5).coerceIn(2, 15)
+            return batteryPct in 0..threshold
+        }
+
+        fun shouldKeepScreenOn(
+            criticalSleepActive: Boolean,
+            alarmOrSunriseActive: Boolean
+        ): Boolean = !criticalSleepActive || alarmOrSunriseActive
+
         fun stripSeconds(pattern: String): String =
             pattern.replace(Regex("[:.]?\\s*[sS]+"), "")
                 .replace(Regex("\\s{2,}"), " ")

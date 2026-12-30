@@ -110,6 +110,26 @@ class PowerSavePolicyTest {
         assertEquals("HH:mm", PowerSavePolicy.stripSeconds("ss"))
     }
 
+    @Test fun criticalBatterySleepRespectsToggleThresholdAndCharging() {
+        prefs.edit().clear().commit()
+        assertTrue(PowerSavePolicy.shouldAllowCriticalBatterySleep(prefs, batteryPct = 5, isCharging = false))
+        assertTrue(PowerSavePolicy.shouldAllowCriticalBatterySleep(prefs, batteryPct = 0, isCharging = false))
+        assertFalse(PowerSavePolicy.shouldAllowCriticalBatterySleep(prefs, batteryPct = 6, isCharging = false))
+        assertFalse(PowerSavePolicy.shouldAllowCriticalBatterySleep(prefs, batteryPct = 3, isCharging = true))
+        assertFalse(PowerSavePolicy.shouldAllowCriticalBatterySleep(prefs, batteryPct = -1, isCharging = false))
+
+        prefs.edit().putInt("power_saver_critical_threshold", 25).commit()
+        assertTrue(PowerSavePolicy.shouldAllowCriticalBatterySleep(prefs, batteryPct = 15, isCharging = false))
+        assertFalse(PowerSavePolicy.shouldAllowCriticalBatterySleep(prefs, batteryPct = 16, isCharging = false))
+
+        prefs.edit().putBoolean("power_saver_critical_sleep", false).commit()
+        assertFalse(PowerSavePolicy.shouldAllowCriticalBatterySleep(prefs, batteryPct = 2, isCharging = false))
+
+        assertFalse(PowerSavePolicy.shouldKeepScreenOn(criticalSleepActive = true, alarmOrSunriseActive = false))
+        assertTrue(PowerSavePolicy.shouldKeepScreenOn(criticalSleepActive = true, alarmOrSunriseActive = true))
+        assertTrue(PowerSavePolicy.shouldKeepScreenOn(criticalSleepActive = false, alarmOrSunriseActive = false))
+    }
+
     @Test fun lastFmPollingBacksOffInPowerSaveMode() {
         assertEquals(
             90_000L,

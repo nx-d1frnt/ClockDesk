@@ -12,17 +12,42 @@ import androidx.fragment.app.Fragment
 import com.google.android.material.appbar.CollapsingToolbarLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.nxd1frnt.clockdesk2.R
+import com.nxd1frnt.clockdesk2.alarms.DeskAlarmManager
+import com.nxd1frnt.clockdesk2.utils.PowerSaveObserver
+import com.nxd1frnt.clockdesk2.utils.PowerSavePolicy
+import com.nxd1frnt.clockdesk2.utils.PowerStateManager
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 
 /**
  * Base activity for built-in smart chip sub-settings screens using [R.layout.activity_sub_settings].
  */
-abstract class BaseSubSettingsActivity : AppCompatActivity() {
+abstract class BaseSubSettingsActivity : AppCompatActivity(), PowerSaveObserver {
 
     @get:StringRes
     protected abstract val titleResId: Int
 
     protected abstract fun createFragment(): Fragment
+
+    override fun onStart() {
+        super.onStart()
+        PowerStateManager.getInstance(this).registerObserver(this)
+    }
+
+    override fun onStop() {
+        PowerStateManager.getInstance(this).unregisterObserver(this)
+        super.onStop()
+    }
+
+    override fun onPowerSaveModeChanged(isEnabled: Boolean) {}
+
+    override fun onCriticalBatterySleepChanged(shouldAllowSleep: Boolean) {
+        val alarmOrSunrise = DeskAlarmManager.ringingAlarm != null || DeskAlarmManager.isSunriseActive
+        if (PowerSavePolicy.shouldKeepScreenOn(shouldAllowSleep, alarmOrSunrise)) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         UiMonetThemeManager.applyToActivity(this)

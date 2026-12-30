@@ -213,6 +213,11 @@
     <string name="power_saver_sync_system_summary">Automatically enable power save mode when Android system battery saver is active</string>
     <string name="power_saver_on_battery_title">Activate when unplugged</string>
     <string name="power_saver_on_battery_summary">Automatically enable battery saver whenever the device is running on battery</string>
+    <string name="power_saver_critical_sleep_title">Allow screen sleep at critical battery</string>
+    <string name="power_saver_critical_sleep_summary">Release keep-screen-on and end screensaver when battery is critically low</string>
+    <string name="power_saver_critical_threshold_title">Critical battery threshold</string>
+    <string name="power_saver_critical_threshold_summary">Battery level (%) at which screen sleep is allowed while discharging</string>
+    <string name="critical_battery_sleep_toast">Critical battery: allowing screen to sleep</string>
     <string name="power_saver_rules_title">Battery Saver Actions</string>
     <string name="power_saver_manual_summary">Force battery saver mode on manually to reduce resource usage</string>
     <string name="power_saver_disable_animations_title">Disable animations</string>
@@ -250,6 +255,7 @@
     <string name="battery_status_reason_system">Active via system battery saver sync</string>
     <string name="battery_status_reason_on_battery">Active while running on battery</string>
     <string name="battery_status_reason_auto">Active because battery is at or below %1$d%%</string>
+    <string name="battery_status_reason_critical_sleep">Critical battery (≤%1$d%%) — screen sleep allowed</string>
     <string name="graphics_visual_effects_category">Visual Effects</string>
     <string name="graphics_optimization_category">Resolution &amp; Optimization</string>
     <string name="performance_diagnostics_category">Diagnostics &amp; Developer Tools</string>

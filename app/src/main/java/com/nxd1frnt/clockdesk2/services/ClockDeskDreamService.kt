@@ -383,6 +383,13 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver, DesktopWidgetHo
         super.onDetachedFromWindow()
     }
 
+    override fun onCriticalBatterySleepChanged(shouldAllowSleep: Boolean) {
+        val alarmOrSunrise = DeskAlarmManager.ringingAlarm != null || DeskAlarmManager.isSunriseActive
+        if (shouldAllowSleep && isDreaming && !alarmOrSunrise) {
+            finish()
+        }
+    }
+
     override fun onPowerSaveModeChanged(isEnabled: Boolean) {
         isPowerSavingMode = isEnabled
         val policy = PowerSavePolicy.read(prefs, isEnabled)

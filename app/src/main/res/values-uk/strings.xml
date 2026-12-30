@@ -194,6 +194,13 @@
     <string name="power_saver_manual_title">Ручний режим економії</string>
     <string name="power_saver_sync_system_title">Синхронізація з економією батареї Android</string>
     <string name="power_saver_sync_system_summary">Автоматично вмикати режим економії, коли активовано системний режим економії заряду</string>
+    <string name="power_saver_on_battery_title">Вмикати без зарядки</string>
+    <string name="power_saver_on_battery_summary">Автоматично вмикати режим економії, коли пристрій працює від батареї</string>
+    <string name="power_saver_critical_sleep_title">Дозволити вимкнення екрана при критичному заряді</string>
+    <string name="power_saver_critical_sleep_summary">Не тримати екран увімкненим і завершити заставку при критично низькому заряді</string>
+    <string name="power_saver_critical_threshold_title">Поріг критичного заряду</string>
+    <string name="power_saver_critical_threshold_summary">Рівень заряду (%), при якому дозволяється вимикати екран під час розряджання</string>
+    <string name="critical_battery_sleep_toast">Критичний заряд: дозволено вимкнення екрана</string>
     <string name="power_saver_rules_title">Дії при економії заряду</string>
     <string name="power_saver_manual_summary">Примусово увімкнути режим економії батареї для зниження споживання ресурсів</string>
     <string name="power_saver_disable_animations_title">Вимкнути анімацію</string>
@@ -229,7 +236,9 @@
     <string name="battery_status_full">Повністю заряджено</string>
     <string name="battery_status_reason_manual">Увімкнено вручну</string>
     <string name="battery_status_reason_system">Увімкнено системним режимом економії</string>
+    <string name="battery_status_reason_on_battery">Увімкнено під час роботи від батареї</string>
     <string name="battery_status_reason_auto">Увімкнено за порогом заряду (%1$d%% або нижче)</string>
+    <string name="battery_status_reason_critical_sleep">Критичний заряд (≤%1$d%%) — вимкнення екрана дозволено</string>
     <string name="graphics_visual_effects_category">Візуальні ефекти</string>
     <string name="graphics_optimization_category">Роздільна здатність та оптимізація</string>
     <string name="performance_diagnostics_category">Діагностика та інструменти</string>
@@ -1316,4 +1325,11 @@
     <string name="screensaver_burn_in_swap_60m">Щогодини</string>
 
     <string name="screensaver_alarm_format">Будильник %1$s</string>
+
+    <!-- Widget customization UX -->
+    <string name="clock_category_digital">Цифрові</string>
+    <string name="clock_category_expressive">Виразні</string>
+    <string name="clock_category_analog">Аналогові</string>
+    <string name="font_locked_inflate_hint">Використовує вбудований варіативний шрифт Inflate</string>
+    <string name="color_seeds_palette_hint">Задає тональну палітру контейнера віджета</string>
 </resources>

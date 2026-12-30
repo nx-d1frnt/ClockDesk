@@ -374,6 +374,25 @@ class BatterySettingsFragment : BaseM3SettingsFragment() {
                 valueFormatter = { "${it.toInt()}%" },
                 isEnabled = { prefs.getBoolean("automatic_battery_saver_mode", false) }
             )
+
+            switch(
+                key = "power_saver_critical_sleep",
+                title = getString(R.string.power_saver_critical_sleep_title),
+                summary = getString(R.string.power_saver_critical_sleep_summary),
+                defaultValue = true
+            )
+
+            slider(
+                key = "power_saver_critical_threshold",
+                title = getString(R.string.power_saver_critical_threshold_title),
+                summary = getString(R.string.power_saver_critical_threshold_summary),
+                min = 2f,
+                max = 15f,
+                step = 1f,
+                defaultValue = 5f,
+                valueFormatter = { "${it.toInt()}%" },
+                isEnabled = { prefs.getBoolean("power_saver_critical_sleep", true) }
+            )
         }
 
         category(getString(R.string.power_saver_display_category)) {

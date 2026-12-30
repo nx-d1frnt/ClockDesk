@@ -37,6 +37,22 @@
             android:defaultValue="15"
             app:showSeekBarValue="true"
             app:dependency="automatic_battery_saver_mode" />
+
+        <androidx.preference.SwitchPreferenceCompat
+            app:key="power_saver_critical_sleep"
+            app:title="@string/power_saver_critical_sleep_title"
+            app:summary="@string/power_saver_critical_sleep_summary"
+            android:defaultValue="true" />
+
+        <androidx.preference.SeekBarPreference
+            app:key="power_saver_critical_threshold"
+            app:title="@string/power_saver_critical_threshold_title"
+            app:summary="@string/power_saver_critical_threshold_summary"
+            android:min="2"
+            android:max="15"
+            android:defaultValue="5"
+            app:showSeekBarValue="true"
+            app:dependency="power_saver_critical_sleep" />
     </androidx.preference.PreferenceCategory>
 
     <androidx.preference.PreferenceCategory

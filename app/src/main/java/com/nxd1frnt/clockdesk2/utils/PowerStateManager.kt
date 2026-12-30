@@ -20,6 +20,7 @@ class PowerStateManager(private val context: Context) {
     }
 
     private var isPowerSavingMode = false
+    private var isCriticalBatterySleep = false
 
     private val observers = mutableListOf<WeakReference<PowerSaveObserver>>()
     private val prefs: SharedPreferences = context.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
@@ -36,7 +37,8 @@ class PowerStateManager(private val context: Context) {
     private val preferenceChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "power_saver_manual" || key == "automatic_battery_saver_mode" ||
             key == "battery_saver_trigger" || key == "power_saver_sync_system" ||
-            key == "power_saver_on_battery"
+            key == "power_saver_on_battery" || key == "power_saver_critical_sleep" ||
+            key == "power_saver_critical_threshold"
         ) {
             checkPowerSaveStatus()
         } else if (key == "power_saver_disable_animations" || key == "power_saver_disable_weather" ||
@@ -66,6 +68,7 @@ class PowerStateManager(private val context: Context) {
         if (observers.any { it.get() === observer }) return
         observers.add(WeakReference(observer))
         observer.onPowerSaveModeChanged(isPowerSavingMode)
+        observer.onCriticalBatterySleepChanged(isCriticalBatterySleep)
     }
 
     fun unregisterObserver(observer: PowerSaveObserver) {
@@ -102,8 +105,18 @@ class PowerStateManager(private val context: Context) {
             isSystemPowerSave
         ) != PowerSaveTriggerReason.NONE
 
+        val shouldAllowCriticalSleep = PowerSavePolicy.shouldAllowCriticalBatterySleep(
+            prefs,
+            batteryPct,
+            isCharging
+        )
+
         if (isPowerSavingMode != shouldBeEnabled) {
             setPowerSaveMode(shouldBeEnabled)
+        }
+        if (isCriticalBatterySleep != shouldAllowCriticalSleep) {
+            isCriticalBatterySleep = shouldAllowCriticalSleep
+            notifyCriticalSleepObservers(shouldAllowCriticalSleep)
         }
     }
 
@@ -128,7 +141,21 @@ class PowerStateManager(private val context: Context) {
         }
     }
 
+    private fun notifyCriticalSleepObservers(shouldAllowSleep: Boolean) {
+        val iterator = observers.iterator()
+        while (iterator.hasNext()) {
+            val observer = iterator.next().get()
+            if (observer != null) {
+                observer.onCriticalBatterySleepChanged(shouldAllowSleep)
+            } else {
+                iterator.remove()
+            }
+        }
+    }
+
     fun isPowerSaveEnabled() = isPowerSavingMode
+
+    fun isCriticalBatterySleepActive() = isCriticalBatterySleep
 
     fun destroy() {
         try {

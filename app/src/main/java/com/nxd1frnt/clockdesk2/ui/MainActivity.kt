@@ -244,6 +244,8 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
     private var isDemoMode = false
     private var isNightShiftEnabled = false
     private var isPowerSavingMode = false
+    private var isCriticalBatterySleep = false
+    private var criticalSleepToastShown = false
     private var isAutoPowerSavingActive = false
     private var isBottomSheetInitializing = false
     private var hasCustomImageBackground = false
@@ -579,6 +581,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                         View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                 )
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        updateKeepScreenOnFlag()
     }
 
     private fun initViews() {
@@ -3777,6 +3780,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         }
         setupWindowFlags()
         onPowerSaveModeChanged(powerStateManager.isPowerSaveEnabled())
+        onCriticalBatterySleepChanged(powerStateManager.isCriticalBatterySleepActive())
         locationManager.loadCoordinates { lat, lon ->
             dayTimeGetter.fetch(lat, lon) {
                 if (isDynamicGradientActive()) gradientManager.updateGradient()
@@ -4297,6 +4301,31 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         dynamicBackgroundView.setRenderScale(effectiveScale)
     }
 
+    private fun updateKeepScreenOnFlag() {
+        val alarmOrSunrise = com.nxd1frnt.clockdesk2.alarms.DeskAlarmManager.ringingAlarm != null ||
+            com.nxd1frnt.clockdesk2.alarms.DeskAlarmManager.isSunriseActive
+        if (PowerSavePolicy.shouldKeepScreenOn(isCriticalBatterySleep, alarmOrSunrise)) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    override fun onCriticalBatterySleepChanged(shouldAllowSleep: Boolean) {
+        isCriticalBatterySleep = shouldAllowSleep
+        updateKeepScreenOnFlag()
+        if (shouldAllowSleep) {
+            val alarmOrSunrise = com.nxd1frnt.clockdesk2.alarms.DeskAlarmManager.ringingAlarm != null ||
+                com.nxd1frnt.clockdesk2.alarms.DeskAlarmManager.isSunriseActive
+            if (!criticalSleepToastShown && isResumed && !alarmOrSunrise) {
+                criticalSleepToastShown = true
+                Toast.makeText(this, R.string.critical_battery_sleep_toast, Toast.LENGTH_LONG).show()
+            }
+        } else {
+            criticalSleepToastShown = false
+        }
+    }
+
     override fun onPowerSaveModeChanged(isEnabled: Boolean) {
         isPowerSavingMode = isEnabled
         val prefs = getSharedPreferences("ClockDeskPrefs", MODE_PRIVATE)
@@ -4418,6 +4447,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 restoreNormalBrightness()
             }
         }
+        updateKeepScreenOnFlag()
     }
 
     private fun applyAlarmRingingState(alarm: com.nxd1frnt.clockdesk2.alarms.DeskAlarm?) {
@@ -4430,6 +4460,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             val flags = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             if (ringing) window.addFlags(flags) else window.clearFlags(flags)
         }
+        updateKeepScreenOnFlag()
     }
 
     private fun toggleSoundscapeDim() {

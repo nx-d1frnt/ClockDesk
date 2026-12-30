@@ -26,9 +26,13 @@ import com.nxd1frnt.clockdesk2.R
 import com.nxd1frnt.clockdesk2.music.ui.LastFmSettingsFragment
 import com.nxd1frnt.clockdesk2.music.ui.MusicSourcesFragment
 import com.nxd1frnt.clockdesk2.smartchips.ui.SmartChipsPluginsFragment
+import com.nxd1frnt.clockdesk2.alarms.DeskAlarmManager
+import com.nxd1frnt.clockdesk2.utils.PowerSaveObserver
+import com.nxd1frnt.clockdesk2.utils.PowerSavePolicy
+import com.nxd1frnt.clockdesk2.utils.PowerStateManager
 import com.nxd1frnt.clockdesk2.utils.UiMonetThemeManager
 
-class SettingsActivity : AppCompatActivity() {
+class SettingsActivity : AppCompatActivity(), PowerSaveObserver {
     private lateinit var toolbar: MaterialToolbar
     private lateinit var collapsingToolbar: CollapsingToolbarLayout
 
@@ -36,6 +40,27 @@ class SettingsActivity : AppCompatActivity() {
     private var categoryRecyclerView: RecyclerView? = null
     private var tabletAdapter: TabletCategoryAdapter? = null
     private var selectedCategoryId: String = "general"
+
+    override fun onStart() {
+        super.onStart()
+        PowerStateManager.getInstance(this).registerObserver(this)
+    }
+
+    override fun onStop() {
+        PowerStateManager.getInstance(this).unregisterObserver(this)
+        super.onStop()
+    }
+
+    override fun onPowerSaveModeChanged(isEnabled: Boolean) {}
+
+    override fun onCriticalBatterySleepChanged(shouldAllowSleep: Boolean) {
+        val alarmOrSunrise = DeskAlarmManager.ringingAlarm != null || DeskAlarmManager.isSunriseActive
+        if (PowerSavePolicy.shouldKeepScreenOn(shouldAllowSleep, alarmOrSunrise)) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Apply dynamic colors for Material You / Background Monet
