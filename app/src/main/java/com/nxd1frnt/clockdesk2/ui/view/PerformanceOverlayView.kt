@@ -40,7 +40,7 @@ class PerformanceOverlayView @JvmOverloads constructor(
         // Add layout elements
         fpsValText = createMetricRow("FPS", "0")
         renderValText = createMetricRow("Render", "0.0 ms")
-        gpuValText = createMetricRow("Est. GPU", "0%")
+        gpuValText = createMetricRow("Frame Load", "0%")
         cpuValText = createMetricRow("App CPU", "0%")
     }
 

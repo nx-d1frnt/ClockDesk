@@ -126,6 +126,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
     }
 
     val performanceTracker = PerformanceTracker()
+    @Volatile private var displayRefreshRateHz: Float = 60f
 
     private val renderer: BackgroundRenderer
     private var transitionAnimator: ValueAnimator? = null
@@ -699,6 +700,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        display?.refreshRate?.takeIf { it > 0f && it.isFinite() }?.let { displayRefreshRateHz = it }
         applyRenderScale()
     }
 
@@ -1952,6 +1954,8 @@ class DynamicBackgroundView @JvmOverloads constructor(
             if (performanceTracker.isEnabled) {
                 //GLES20.glFinish()
                 val endTime = System.nanoTime()
+                val refreshRate = displayRefreshRateHz
+                performanceTracker.targetFps = if (effectiveLimit > 0) minOf(refreshRate, effectiveLimit.toFloat()) else refreshRate
                 performanceTracker.trackFrame(endTime - startTime)
             }
         }

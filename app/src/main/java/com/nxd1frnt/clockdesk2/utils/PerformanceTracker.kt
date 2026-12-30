@@ -31,6 +31,9 @@ class PerformanceTracker {
     private val currentMetrics = AtomicReference(Metrics(0, 0f, 0f, 0f))
 
     @Volatile
+    var targetFps: Float = 60f
+
+    @Volatile
     var isEnabled: Boolean = false
         set(value) {
             field = value
@@ -105,10 +108,9 @@ class PerformanceTracker {
             if (avgCount > 0) {
                 avgRenderTimeMs = (totalNano.toFloat() / avgCount) / 1_000_000f
                 
-                // Estimate GPU load: Render time relative to frame budget.
-                // Assuming 60fps (16.6ms) budget as baseline, or dynamic depending on actual refresh rate.
-                // We clamp to 100% maximum estimated load.
-                val frameBudgetMs = 16.67f
+                // Estimate frame budget load from GL-thread frame time vs. active target FPS (not hardware GPU time).
+                val safeTargetFps = if (targetFps > 0f && targetFps.isFinite()) targetFps else 60f
+                val frameBudgetMs = 1000f / safeTargetFps
                 gpuLoad = ((avgRenderTimeMs / frameBudgetMs) * 100f).coerceIn(0f, 100f)
             }
             
