@@ -53,11 +53,27 @@ class KdeConnectMusicPlugin(private val context: Context) : IMusicPlugin {
 
     private val activePlayers = ConcurrentHashMap<String, PlayerInfo>()
     private val knownPlayerLists = ConcurrentHashMap<String, Set<String>>()
+    private val lastStatusRequestElapsedMs = ConcurrentHashMap<String, Long>()
 
     // Sticky player selection tracking (mirrors KDE Connect's MprisMediaSession)
     private var selectedDeviceId: String? = null
     private var selectedPlayerName: String? = null
     private var currentlyDispatchedKey: String? = null
+    private var lastDispatchedState: PluginState? = null
+
+    private companion object {
+        const val STATUS_REQUEST_COOLDOWN_MS = 5_000L
+    }
+
+    private fun maybeRequestMissingMetadata(deviceId: String, player: String, key: String, nowElapsed: Long) {
+        val lastReq = lastStatusRequestElapsedMs[key]
+        if (lastReq != null && nowElapsed - lastReq < STATUS_REQUEST_COOLDOWN_MS) return
+        lastStatusRequestElapsedMs[key] = nowElapsed
+        Logger.d("KdeConnectMusicPlugin") { "Player $key is playing with missing metadata, requesting status..." }
+        deskConnectManager.activeConnections[deviceId]?.sendPacket(
+            DeskConnectPacket.createMprisPlayerStatusRequest(player)
+        )
+    }
 
     override val canControl: Boolean
         get() = selectedDeviceId != null && selectedPlayerName != null
@@ -120,6 +136,7 @@ class KdeConnectMusicPlugin(private val context: Context) : IMusicPlugin {
             activePlayers.keys.forEach { key ->
                 if (key.startsWith("${device.deviceId}:")) {
                     activePlayers.remove(key)
+                    lastStatusRequestElapsedMs.remove(key)
                 }
             }
             knownPlayerLists.remove(device.deviceId)
@@ -137,6 +154,7 @@ class KdeConnectMusicPlugin(private val context: Context) : IMusicPlugin {
                 activePlayers.keys.forEach { key ->
                     if (key.startsWith("${device.deviceId}:")) {
                         activePlayers.remove(key)
+                        lastStatusRequestElapsedMs.remove(key)
                     }
                 }
                 knownPlayerLists.remove(device.deviceId)
@@ -160,6 +178,7 @@ class KdeConnectMusicPlugin(private val context: Context) : IMusicPlugin {
                     val playerName = key.substringAfter("$deviceId:")
                     if (playerList.isNotEmpty() && !playerList.contains(playerName)) {
                         activePlayers.remove(key)
+                        lastStatusRequestElapsedMs.remove(key)
                         if (selectedDeviceId == deviceId && selectedPlayerName == playerName) {
                             selectedDeviceId = null
                             selectedPlayerName = null
@@ -307,10 +326,9 @@ class KdeConnectMusicPlugin(private val context: Context) : IMusicPlugin {
                 }
 
                 if (existing.isPlaying && existing.title.isEmpty() && existing.artist.isEmpty()) {
-                    Logger.d("KdeConnectMusicPlugin") { "Player $key is playing with missing metadata, requesting status..." }
-                    deskConnectManager.activeConnections[deviceId]?.sendPacket(
-                        DeskConnectPacket.createMprisPlayerStatusRequest(player)
-                    )
+                    maybeRequestMissingMetadata(deviceId, player, key, nowElapsed)
+                } else if (existing.title.isNotEmpty() || existing.artist.isNotEmpty()) {
+                    lastStatusRequestElapsedMs.remove(key)
                 }
             } else {
                 val initialBitmap = decodedBitmap ?: artCache.get(artworkUrl)
@@ -336,10 +354,7 @@ class KdeConnectMusicPlugin(private val context: Context) : IMusicPlugin {
                 }
 
                 if (newPlayer.isPlaying && newPlayer.title.isEmpty() && newPlayer.artist.isEmpty()) {
-                    Logger.d("KdeConnectMusicPlugin") { "New player $key is playing with missing metadata, requesting status..." }
-                    deskConnectManager.activeConnections[deviceId]?.sendPacket(
-                        DeskConnectPacket.createMprisPlayerStatusRequest(player)
-                    )
+                    maybeRequestMissingMetadata(deviceId, player, key, nowElapsed)
                 }
             }
 
@@ -420,16 +435,6 @@ class KdeConnectMusicPlugin(private val context: Context) : IMusicPlugin {
             selectedPlayerName = candidate.playerName
             currentlyDispatchedKey = key
 
-            val playerTitle = candidate.title
-            val playerArtist = candidate.artist
-
-            Logger.i("KdeConnectMusicPlugin") {
-                "evaluateCurrentPlayback: Selected active player '$key' ('$playerArtist - $playerTitle'), " +
-                "isPlaying=${candidate.isPlaying}, " +
-                "hasBitmap=${candidate.artworkBitmap != null} (${candidate.artworkBitmap?.width}x${candidate.artworkBitmap?.height}), " +
-                "artworkUrl='${candidate.artworkUrl}', rawAlbumArtUrl='${candidate.rawAlbumArtUrl}'"
-            }
-
             dispatchTrack(candidate)
         } else {
             if (currentlyDispatchedKey != null) {
@@ -438,20 +443,16 @@ class KdeConnectMusicPlugin(private val context: Context) : IMusicPlugin {
             selectedDeviceId = null
             selectedPlayerName = null
             currentlyDispatchedKey = null
-            callback?.invoke(PluginState.Idle)
+            if (lastDispatchedState != PluginState.Idle) {
+                lastDispatchedState = PluginState.Idle
+                callback?.invoke(PluginState.Idle)
+            }
         }
     }
 
     private fun dispatchTrack(info: PlayerInfo) {
         val dev = deskConnectManager.discoveredDevices[info.deviceId]
         val iconRes = dev?.getDeviceTypeIconRes() ?: com.nxd1frnt.clockdesk2.R.drawable.ic_devices
-        Logger.i("KdeConnectMusicPlugin") {
-            "dispatchTrack: '${info.artist} - ${info.title}', " +
-            "isPlaying=${info.isPlaying}, " +
-            "hasBitmap=${info.artworkBitmap != null} (${info.artworkBitmap?.width}x${info.artworkBitmap?.height}), " +
-            "artworkUrl='${info.artworkUrl}', " +
-            "deviceIconRes=$iconRes"
-        }
         val track = MusicTrack(
             title = info.title,
             artist = info.artist,
@@ -464,11 +465,17 @@ class KdeConnectMusicPlugin(private val context: Context) : IMusicPlugin {
             positionMs = info.positionMs,
             positionUpdatedAtMs = info.positionUpdatedAtMs
         )
-        if (info.isPlaying) {
-            callback?.invoke(PluginState.Playing(track))
-        } else {
-            callback?.invoke(PluginState.Paused(track))
+        val newState = if (info.isPlaying) PluginState.Playing(track) else PluginState.Paused(track)
+        if (newState == lastDispatchedState) return
+        lastDispatchedState = newState
+        Logger.i("KdeConnectMusicPlugin") {
+            "dispatchTrack: '${info.artist} - ${info.title}', " +
+            "isPlaying=${info.isPlaying}, " +
+            "hasBitmap=${info.artworkBitmap != null} (${info.artworkBitmap?.width}x${info.artworkBitmap?.height}), " +
+            "artworkUrl='${info.artworkUrl}', " +
+            "deviceIconRes=$iconRes"
         }
+        callback?.invoke(newState)
     }
 
     override fun init() {
@@ -491,9 +498,11 @@ class KdeConnectMusicPlugin(private val context: Context) : IMusicPlugin {
         artCache.unregisterListener(artListener)
         activePlayers.clear()
         knownPlayerLists.clear()
+        lastStatusRequestElapsedMs.clear()
         selectedDeviceId = null
         selectedPlayerName = null
         currentlyDispatchedKey = null
+        lastDispatchedState = null
         callback?.invoke(PluginState.Idle)
     }
 
