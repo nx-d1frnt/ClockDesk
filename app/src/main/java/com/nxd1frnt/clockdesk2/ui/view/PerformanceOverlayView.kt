@@ -3,11 +3,13 @@ package com.nxd1frnt.clockdesk2.ui.view
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.os.BatteryManager
 import android.util.AttributeSet
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.nxd1frnt.clockdesk2.utils.PerformanceTracker
+import java.util.Locale
 
 class PerformanceOverlayView @JvmOverloads constructor(
     context: Context,
@@ -19,6 +21,10 @@ class PerformanceOverlayView @JvmOverloads constructor(
     private val renderValText: TextView
     private val gpuValText: TextView
     private val cpuValText: TextView
+    private val currentValText: TextView
+    private val batteryManager: BatteryManager? by lazy {
+        context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+    }
 
     init {
         orientation = VERTICAL
@@ -42,6 +48,7 @@ class PerformanceOverlayView @JvmOverloads constructor(
         renderValText = createMetricRow("Render", "0.0 ms")
         gpuValText = createMetricRow("Frame Load", "0%")
         cpuValText = createMetricRow("App CPU", "0%")
+        currentValText = createMetricRow("Current", "N/A")
     }
 
     private fun createMetricRow(label: String, initialVal: String): TextView {
@@ -80,22 +87,35 @@ class PerformanceOverlayView @JvmOverloads constructor(
      */
     fun updateMetrics(metrics: PerformanceTracker.Metrics) {
         post {
+            if (visibility != VISIBLE) return@post
+
             // Update FPS
             fpsValText.text = "${metrics.fps}"
             fpsValText.setTextColor(getFpsColor(metrics.fps))
 
             // Update Render Time
-            renderValText.text = String.format("%.2f ms", metrics.renderTimeMs)
+            renderValText.text = String.format(Locale.US, "%.2f ms", metrics.renderTimeMs)
             renderValText.setTextColor(getRenderTimeColor(metrics.renderTimeMs))
 
             // Update GPU Load
-            gpuValText.text = String.format("%.0f%%", metrics.gpuLoadPercent)
+            gpuValText.text = String.format(Locale.US, "%.0f%%", metrics.gpuLoadPercent)
             gpuValText.setTextColor(getPercentColor(metrics.gpuLoadPercent))
 
             // Update CPU Load
-            cpuValText.text = String.format("%.1f%%", metrics.cpuLoadPercent)
+            cpuValText.text = String.format(Locale.US, "%.1f%%", metrics.cpuLoadPercent)
             cpuValText.setTextColor(getPercentColor(metrics.cpuLoadPercent))
+
+            // Only queried while visible; keep neutral color because OEM sign conventions vary.
+            val currentUa = batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+                ?: Int.MIN_VALUE
+            currentValText.text = formatCurrentMa(currentUa)
         }
+    }
+
+    internal companion object {
+        fun formatCurrentMa(currentUa: Int): String =
+            if (currentUa == Int.MIN_VALUE) "N/A"
+            else String.format(Locale.US, "%+.0f mA", currentUa / 1000f)
     }
 
     private fun getFpsColor(fps: Int): Int {
