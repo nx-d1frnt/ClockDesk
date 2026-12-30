@@ -1286,15 +1286,17 @@ class M3SettingsAdapter(
             val isFull = status == android.os.BatteryManager.BATTERY_STATUS_FULL
 
             val isManual = prefs.getBoolean("power_saver_manual", false)
-            val isAutoEnabled = prefs.getBoolean("automatic_battery_saver_mode", false)
             val threshold = prefs.getInt("battery_saver_trigger", 15)
-            val isSyncSystem = prefs.getBoolean("power_saver_sync_system", true)
 
             val powerManager = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
-            val isSystemPowerSave = isSyncSystem && powerManager?.isPowerSaveMode == true
-            val isAutoActive = isAutoEnabled && batteryPct <= threshold && !isCharging
-
-            val isPowerSaverActive = isManual || isAutoActive || isSystemPowerSave
+            val isSystemPowerSave = powerManager?.isPowerSaveMode == true
+            val triggerReason = com.nxd1frnt.clockdesk2.utils.PowerSavePolicy.evaluateTrigger(
+                prefs,
+                batteryPct,
+                isCharging || isFull,
+                isSystemPowerSave
+            )
+            val isPowerSaverActive = triggerReason != com.nxd1frnt.clockdesk2.utils.PowerSaveTriggerReason.NONE
 
             if (isPowerSaverActive) {
                 titleView.text = context.getString(R.string.battery_status_active)
@@ -1319,11 +1321,16 @@ class M3SettingsAdapter(
                 else -> context.getString(R.string.battery_status_discharging, batteryPct)
             }
 
-            val reasonText = when {
-                isManual -> context.getString(R.string.battery_status_reason_manual)
-                isSystemPowerSave -> context.getString(R.string.battery_status_reason_system)
-                isAutoActive -> context.getString(R.string.battery_status_reason_auto, threshold)
-                else -> null
+            val reasonText = when (triggerReason) {
+                com.nxd1frnt.clockdesk2.utils.PowerSaveTriggerReason.MANUAL ->
+                    context.getString(R.string.battery_status_reason_manual)
+                com.nxd1frnt.clockdesk2.utils.PowerSaveTriggerReason.SYSTEM ->
+                    context.getString(R.string.battery_status_reason_system)
+                com.nxd1frnt.clockdesk2.utils.PowerSaveTriggerReason.ON_BATTERY ->
+                    context.getString(R.string.battery_status_reason_on_battery)
+                com.nxd1frnt.clockdesk2.utils.PowerSaveTriggerReason.LOW_BATTERY ->
+                    context.getString(R.string.battery_status_reason_auto, threshold)
+                com.nxd1frnt.clockdesk2.utils.PowerSaveTriggerReason.NONE -> null
             }
 
             if (!reasonText.isNullOrBlank()) {

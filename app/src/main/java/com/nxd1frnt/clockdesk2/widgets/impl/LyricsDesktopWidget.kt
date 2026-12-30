@@ -1397,9 +1397,13 @@ class LyricsDesktopWidget(
             return
         }
         val intervalMs = if (isPowerSaving) POWER_SAVE_TICK_MS else SYNC_TICK_MS
+        val animate = !com.nxd1frnt.clockdesk2.utils.PowerSavePolicy.read(
+            host.getPreferences(),
+            isPowerSaving
+        ).pauseAnimations
         val runnable = object : Runnable {
             override fun run() {
-                updateActiveLineFromPosition(animate = true)
+                updateActiveLineFromPosition(animate = animate)
                 if (playbackTracker.isPlaying && hostResumed) {
                     mainHandler.postDelayed(this, intervalMs)
                 }

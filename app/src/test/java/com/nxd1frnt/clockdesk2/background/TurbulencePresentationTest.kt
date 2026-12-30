@@ -71,4 +71,35 @@ class TurbulencePresentationTest {
         color.setColor(tint, 1000L, animate = false)
         assertEquals(tint, color.colorAt(1000L))
     }
+
+    @Test fun effectsFadeOutAndBackInSmoothlyWhenPaused() {
+        val fade = com.nxd1frnt.clockdesk2.ui.view.EffectsPauseFade(durationMs = 400L)
+        assertEquals(1f, fade.update(paused = true, nowMs = 1000L, hasEffects = true), 0f)
+        assertTrue(fade.isAnimating(paused = true, hasEffects = true))
+
+        val midOut = fade.update(paused = true, nowMs = 1200L, hasEffects = true)
+        assertEquals(0.5f, midOut, 0.0001f)
+        assertTrue(fade.isAnimating(paused = true, hasEffects = true))
+
+        assertEquals(0f, fade.update(paused = true, nowMs = 1400L, hasEffects = true), 0f)
+        assertFalse(fade.isAnimating(paused = true, hasEffects = true))
+
+        // Reverse smoothly from 0f back to 1f even after sitting idle while paused
+        assertEquals(0f, fade.update(paused = false, nowMs = 11_400L, hasEffects = true), 0f)
+        val midIn = fade.update(paused = false, nowMs = 11_600L, hasEffects = true)
+        assertEquals(0.5f, midIn, 0.0001f)
+        assertTrue(fade.isAnimating(paused = false, hasEffects = true))
+        assertEquals(1f, fade.update(paused = false, nowMs = 11_800L, hasEffects = true), 0f)
+        assertFalse(fade.isAnimating(paused = false, hasEffects = true))
+    }
+
+    @Test fun effectsPauseFadeSnapsWithoutAnimatingWhenNoEffectsAndResetsCleanly() {
+        val fade = com.nxd1frnt.clockdesk2.ui.view.EffectsPauseFade(durationMs = 400L)
+        assertEquals(0f, fade.update(paused = true, nowMs = 1000L, hasEffects = false), 0f)
+        assertFalse(fade.isAnimating(paused = true, hasEffects = false))
+
+        fade.reset(paused = true)
+        assertEquals(0f, fade.update(paused = true, nowMs = 2000L, hasEffects = true), 0f)
+        assertFalse(fade.isAnimating(paused = true, hasEffects = true))
+    }
 }

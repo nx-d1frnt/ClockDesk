@@ -115,15 +115,13 @@ class BatteryAlertPlugin(private val context: Context) : ISmartChip {
         val showCharging = sharedPreferences.getBoolean("battery_alert_show_charging", true)
         val showLow = sharedPreferences.getBoolean("battery_alert_show_low", true)
 
-        val manualSaverOn = sharedPreferences.getBoolean("power_saver_manual", false)
-        val autoSaverEnabled = sharedPreferences.getBoolean("automatic_battery_saver_mode", false)
-        val saverThreshold = sharedPreferences.getInt("battery_saver_trigger", 15)
-        val autoSaverOn = autoSaverEnabled && batteryPct in 1..saverThreshold && !isCharging && !isFull
-        val syncSystemSaver = sharedPreferences.getBoolean("power_saver_sync_system", true)
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val systemSaverOn = syncSystemSaver && powerManager?.isPowerSaveMode == true
-
-        val isBatterySaverActive = manualSaverOn || autoSaverOn || systemSaverOn
+        val isBatterySaverActive = com.nxd1frnt.clockdesk2.utils.PowerSavePolicy.evaluateTrigger(
+            sharedPreferences,
+            batteryPct,
+            isCharging || isFull,
+            powerManager?.isPowerSaveMode == true
+        ) != com.nxd1frnt.clockdesk2.utils.PowerSaveTriggerReason.NONE
 
         if (isBatterySaverActive && !wasSaverActive) {
             wasSaverActive = true

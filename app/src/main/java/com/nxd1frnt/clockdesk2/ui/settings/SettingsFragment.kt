@@ -350,6 +350,13 @@ class BatterySettingsFragment : BaseM3SettingsFragment() {
             )
 
             switch(
+                key = "power_saver_on_battery",
+                title = getString(R.string.power_saver_on_battery_title),
+                summary = getString(R.string.power_saver_on_battery_summary),
+                defaultValue = false
+            )
+
+            switch(
                 key = "automatic_battery_saver_mode",
                 title = getString(R.string.automatic_battery_saver_mode_title),
                 summary = getString(R.string.automatic_battery_saver_mode_summary),

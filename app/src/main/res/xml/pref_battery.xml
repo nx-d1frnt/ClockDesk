@@ -18,6 +18,12 @@
             android:defaultValue="true" />
 
         <androidx.preference.SwitchPreferenceCompat
+            app:key="power_saver_on_battery"
+            app:title="@string/power_saver_on_battery_title"
+            app:summary="@string/power_saver_on_battery_summary"
+            app:defaultValue="false" />
+
+        <androidx.preference.SwitchPreferenceCompat
             app:key="automatic_battery_saver_mode"
             app:title="@string/automatic_battery_saver_mode_title"
             app:summary="@string/automatic_battery_saver_mode_summary" />

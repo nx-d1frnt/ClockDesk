@@ -31,12 +31,20 @@ class TimeDesktopWidget(
         val fontManager = host.fontManager ?: return
         val clockStyle = fontManager.getClockStyle()
         val timePattern = fontManager.getTimeFormatPattern().ifBlank { "HH:mm" }
+        val isPowerSaving = com.nxd1frnt.clockdesk2.utils.PowerStateManager
+            .getInstance(host.hostContext)
+            .isPowerSaveEnabled()
+        val policy = com.nxd1frnt.clockdesk2.utils.PowerSavePolicy.read(
+            host.getPreferences(),
+            isPowerSaving
+        )
 
         if (view is ClockTextView) {
             view.digitAnimation = com.nxd1frnt.clockdesk2.utils.ClockDigitAnimation.fromId(
                 fontManager.appearancePreferences.getString("clock_digit_animation_style", null)
             )
-            view.digitAnimationsEnabled = fontManager.appearancePreferences.getBoolean("clock_digit_animations", false)
+            view.digitAnimationsEnabled = !policy.pauseAnimations &&
+                fontManager.appearancePreferences.getBoolean("clock_digit_animations", false)
             view.isAnalogMode = clockStyle.isAnalog
             view.isNumberOverlapMode = clockStyle.isNumberOverlap
             view.isInflateMode = clockStyle.isInflate
@@ -58,7 +66,9 @@ class TimeDesktopWidget(
             view.text = "$safeHour\n$safeMin"
         } else {
             val showSeconds = host.getPreferences().getBoolean("clock_show_seconds", false)
-            val effectivePattern = if (showSeconds && !timePattern.contains("s")) {
+            val effectivePattern = if (policy.limitClock) {
+                com.nxd1frnt.clockdesk2.utils.PowerSavePolicy.stripSeconds(timePattern)
+            } else if (showSeconds && !timePattern.contains("s")) {
                 if (timePattern.contains("a")) {
                     timePattern.replace("a", ":ss a")
                 } else {

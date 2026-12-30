@@ -1896,8 +1896,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 "advanced_graphics" -> runOnUiThread {
                     isAdvancedGraphicsEnabled = prefs.getBoolean("advanced_graphics", false)
                     if (::dynamicBackgroundView.isInitialized) {
-                        val targetScale = if (isAdvancedGraphicsEnabled) graphicsRenderScale / 100f else 0.5f
-                        dynamicBackgroundView.setRenderScale(targetScale)
+                        applyDynamicBackgroundRenderScale(prefs)
                         val targetWeatherScale = if (isAdvancedGraphicsEnabled) graphicsWeatherScale / 100f else 0.4f
                         dynamicBackgroundView.weatherResolutionScale = targetWeatherScale
                     }
@@ -1943,8 +1942,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 "graphics_render_scale" -> runOnUiThread {
                     graphicsRenderScale = prefs.getInt("graphics_render_scale", 100)
                     if (::dynamicBackgroundView.isInitialized) {
-                        val targetScale = if (isAdvancedGraphicsEnabled) graphicsRenderScale / 100f else 0.5f
-                        dynamicBackgroundView.setRenderScale(targetScale)
+                        applyDynamicBackgroundRenderScale(prefs)
                     }
                 }
                 "graphics_weather_scale" -> runOnUiThread {
@@ -3308,13 +3306,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         val dimFactor = (effectiveDim / 50f) * maxDarkness
 
         val prefs = getSharedPreferences("ClockDeskPrefs", MODE_PRIVATE)
-        val dimBackground = prefs.getBoolean("power_saver_dim_background", true)
-        val finalDimFactor = if (isPowerSavingMode && dimBackground) {
-            val dimLevel = prefs.getInt("power_saver_dim_level", 85) / 100f
-            dimLevel
-        } else {
-            dimFactor
-        }
+        val finalDimFactor = PowerSavePolicy.read(prefs, isPowerSavingMode).dimBackgroundFactor ?: dimFactor
         val brightness = 1.0f - finalDimFactor
 
         val isWeatherEnabled = backgroundManager.isWeatherEffectsEnabled()
@@ -3826,8 +3818,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         graphicsWeatherScale = prefs.getInt("graphics_weather_scale", 40)
         if (::dynamicBackgroundView.isInitialized) {
             dynamicBackgroundView.reloadTransitionPreferences()
-            val targetScale = if (isAdvancedGraphicsEnabled) graphicsRenderScale / 100f else 0.5f
-            dynamicBackgroundView.setRenderScale(targetScale)
+            applyDynamicBackgroundRenderScale(prefs)
             val targetWeatherScale = if (isAdvancedGraphicsEnabled) graphicsWeatherScale / 100f else 0.4f
             dynamicBackgroundView.weatherResolutionScale = targetWeatherScale
         }
@@ -4298,6 +4289,14 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         }
     }
 
+    private fun applyDynamicBackgroundRenderScale(prefs: SharedPreferences) {
+        if (!::dynamicBackgroundView.isInitialized) return
+        val baseScale = if (isAdvancedGraphicsEnabled) graphicsRenderScale / 100f else 0.5f
+        val effectiveScale = PowerSavePolicy.read(prefs, isPowerSavingMode).maxRenderScale
+            ?.let { minOf(baseScale, it) } ?: baseScale
+        dynamicBackgroundView.setRenderScale(effectiveScale)
+    }
+
     override fun onPowerSaveModeChanged(isEnabled: Boolean) {
         isPowerSavingMode = isEnabled
         val prefs = getSharedPreferences("ClockDeskPrefs", MODE_PRIVATE)
@@ -4305,6 +4304,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
         if (::dynamicBackgroundView.isInitialized) {
             dynamicBackgroundView.areAnimationsPaused = policy.pauseAnimations
             dynamicBackgroundView.maxFps = policy.maxFps
+            applyDynamicBackgroundRenderScale(prefs)
         }
         updateSensorRegistration()
         if (isResumed) {
@@ -4335,6 +4335,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
             com.nxd1frnt.clockdesk2.desks.DeskType.WIDGETS
         val active = devEnabled &&
             weatherEnabled &&
+            !policy.pauseAnimations &&
             isWidgetDesk &&
             ::dynamicBackgroundView.isInitialized &&
             dynamicBackgroundView.visibility == View.VISIBLE

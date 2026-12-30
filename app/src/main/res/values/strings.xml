@@ -211,6 +211,8 @@
     <string name="power_saver_manual_title">Manual Battery Saver</string>
     <string name="power_saver_sync_system_title">Sync with System Battery Saver</string>
     <string name="power_saver_sync_system_summary">Automatically enable power save mode when Android system battery saver is active</string>
+    <string name="power_saver_on_battery_title">Activate when unplugged</string>
+    <string name="power_saver_on_battery_summary">Automatically enable battery saver whenever the device is running on battery</string>
     <string name="power_saver_rules_title">Battery Saver Actions</string>
     <string name="power_saver_manual_summary">Force battery saver mode on manually to reduce resource usage</string>
     <string name="power_saver_disable_animations_title">Disable animations</string>
@@ -246,6 +248,7 @@
     <string name="battery_status_full">Fully charged</string>
     <string name="battery_status_reason_manual">Active due to manual override</string>
     <string name="battery_status_reason_system">Active via system battery saver sync</string>
+    <string name="battery_status_reason_on_battery">Active while running on battery</string>
     <string name="battery_status_reason_auto">Active because battery is at or below %1$d%%</string>
     <string name="graphics_visual_effects_category">Visual Effects</string>
     <string name="graphics_optimization_category">Resolution &amp; Optimization</string>

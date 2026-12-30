@@ -389,12 +389,19 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver, DesktopWidgetHo
         if (::dynamicBackgroundView.isInitialized) {
             dynamicBackgroundView.areAnimationsPaused = policy.pauseAnimations
             dynamicBackgroundView.maxFps = policy.maxFps
+            val isAdv = prefs.getBoolean("advanced_graphics", false)
+            val baseScale = if (isAdv) prefs.getInt("graphics_render_scale", 100) / 100f else 0.5f
+            val effectiveScale = policy.maxRenderScale?.let { minOf(baseScale, it) } ?: baseScale
+            dynamicBackgroundView.setRenderScale(effectiveScale)
             updateBackgroundFilters()
         }
         updateSensorRegistration()
         if (isDreaming) {
             if (policy.enableSmartPixels) smartPixelManager.start() else smartPixelManager.stop()
             applyVisualMode()
+            updateClockAndDate(Date())
+            handler.removeCallbacks(clockTickRunnable)
+            handler.postDelayed(clockTickRunnable, computeNextClockDelayMs())
         }
     }
 
@@ -831,14 +838,13 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver, DesktopWidgetHo
         val showSeconds = prefs.getBoolean("clock_show_seconds", false)
         val timePattern = dreamFontManager.getTimeFormatPattern()
         val policy = PowerSavePolicy.read(prefs, isPowerSavingMode)
-        val limitClock = prefs.getBoolean("power_saver_limit_clock", true)
-        val perSecond = !(isPowerSavingMode && limitClock) &&
+        val perSecond = !policy.limitClock &&
             (showSeconds || timePattern.contains('s') || timePattern.contains('S'))
 
         if (perSecond && !isNightModeActive()) {
             return (1_000L - (now % 1_000L)).coerceAtLeast(50L)
         }
-        if (!(isPowerSavingMode && limitClock) && dreamFontManager.getClockStyle().isAnalog) {
+        if (!policy.limitClock && dreamFontManager.getClockStyle().isAnalog) {
             return (15_000L - (now % 15_000L)).coerceAtLeast(1_000L)
         }
         return (60_000L - (now % 60_000L)).coerceAtLeast(1_000L)
@@ -1128,13 +1134,12 @@ class ClockDeskDreamService : DreamService(), PowerSaveObserver, DesktopWidgetHo
         }.coerceIn(0, 50)
 
         val dimFactor = (effectiveDim / 50f) * 0.8f
-        val dimBackground = prefs.getBoolean("power_saver_dim_background", true)
-        val finalDimFactor = if (isPowerSavingMode && dimBackground) {
-            prefs.getInt("power_saver_dim_level", 85) / 100f
+        val policyDimFactor = PowerSavePolicy.read(prefs, isPowerSavingMode).dimBackgroundFactor
+        val brightness = if (policyDimFactor != null) {
+            (1.0f - policyDimFactor).coerceIn(0.0f, 1.0f)
         } else {
-            dimFactor
+            (1.0f - dimFactor).coerceIn(0.15f, 1.0f)
         }
-        val brightness = (1.0f - finalDimFactor).coerceIn(0.15f, 1.0f)
 
         val combinedMatrix = ColorMatrix()
         if (config.weatherEffects && backgroundManager.isWeatherEffectsEnabled()) {

@@ -26,15 +26,18 @@ class PowerStateManager(private val context: Context) {
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val action = intent.action
-            if (action == Intent.ACTION_BATTERY_CHANGED || action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) {
-                checkPowerSaveStatus()
+            when (intent.action) {
+                Intent.ACTION_BATTERY_CHANGED -> checkBatteryState(intent)
+                PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> checkPowerSaveStatus()
             }
         }
     }
 
     private val preferenceChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "power_saver_manual" || key == "automatic_battery_saver_mode" || key == "battery_saver_trigger" || key == "power_saver_sync_system") {
+        if (key == "power_saver_manual" || key == "automatic_battery_saver_mode" ||
+            key == "battery_saver_trigger" || key == "power_saver_sync_system" ||
+            key == "power_saver_on_battery"
+        ) {
             checkPowerSaveStatus()
         } else if (key == "power_saver_disable_animations" || key == "power_saver_disable_weather" ||
             key == "power_saver_lock_brightness" || key == "power_saver_limit_clock" ||
@@ -87,17 +90,17 @@ class PowerStateManager(private val context: Context) {
 
         val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-        val batteryPct = if (scale > 0) (level.toFloat() / scale.toFloat() * 100).toInt() else 100
-
-        val threshold = prefs.getInt("battery_saver_trigger", 15)
-        val isManualOverride = prefs.getBoolean("power_saver_manual", false)
-        val isAutoEnabled = prefs.getBoolean("automatic_battery_saver_mode", false)
-        val isSyncSystemEnabled = prefs.getBoolean("power_saver_sync_system", true)
+        val batteryPct = if (scale > 0) (level.toFloat() / scale.toFloat() * 100).toInt() else -1
 
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val isSystemPowerSave = isSyncSystemEnabled && powerManager?.isPowerSaveMode == true
+        val isSystemPowerSave = powerManager?.isPowerSaveMode == true
 
-        val shouldBeEnabled = isManualOverride || (isAutoEnabled && batteryPct <= threshold && !isCharging) || isSystemPowerSave
+        val shouldBeEnabled = PowerSavePolicy.evaluateTrigger(
+            prefs,
+            batteryPct,
+            isCharging,
+            isSystemPowerSave
+        ) != PowerSaveTriggerReason.NONE
 
         if (isPowerSavingMode != shouldBeEnabled) {
             setPowerSaveMode(shouldBeEnabled)

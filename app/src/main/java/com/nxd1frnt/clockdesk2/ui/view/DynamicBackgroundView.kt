@@ -1049,6 +1049,8 @@ class DynamicBackgroundView @JvmOverloads constructor(
 
         @Volatile private var turbulencePhase = TurbulencePhase.IDLE
         private val turbulenceVisibility = TurbulenceVisibility()
+        private val effectsPauseFade = EffectsPauseFade()
+        private var lastEffectsAlpha = 1f
         private val turbulenceColor = TurbulenceColorTransition()
         private var turbColorR = 1f
         private var turbColorG = 1f
@@ -1138,6 +1140,8 @@ class DynamicBackgroundView @JvmOverloads constructor(
             compositeLoadingProgram = 0
             compositeBlur.onContextCreated()
             compositeLoadingTimeline.cancel()
+            effectsPauseFade.reset(areAnimationsPaused)
+            lastEffectsAlpha = if (areAnimationsPaused) 0f else 1f
             turbulenceProgram = 0
             turbFboId = 0
             turbFboTexId = 0
@@ -1760,17 +1764,26 @@ class DynamicBackgroundView @JvmOverloads constructor(
             }
 
             val hasWeather = currentState.type != WeatherType.NONE || isTransitioning
+            val hasAnyEffects = hasWeather || turbulencePhase != TurbulencePhase.IDLE
+            val effectsAlpha = effectsPauseFade.update(
+                paused = areAnimationsPaused,
+                nowMs = android.os.SystemClock.uptimeMillis(),
+                hasEffects = hasAnyEffects
+            )
+            val isFadingEffects = effectsPauseFade.isAnimating(areAnimationsPaused, hasAnyEffects)
+            lastEffectsAlpha = effectsAlpha
+            val hasVisibleWeather = hasWeather && effectsAlpha > 0.001f
             val weatherDt = if (areAnimationsPaused) 0f else clampWeatherDt(dt)
             if (hasWeather) {
                 weatherTimeSec = advanceWrappedTime(weatherTimeSec, weatherDt)
                 fogScrollX = advanceFogScroll(fogScrollX, weatherDt, currentState.windFactor)
             }
 
-            val isFogOnlyWeather = hasWeather &&
+            val isFogOnlyWeather = hasVisibleWeather &&
                 (currentState.type == WeatherType.NONE || currentState.type == WeatherType.FOG || currentState.type == WeatherType.CLOUDY) &&
                 (!isTransitioning || previousState.type == WeatherType.NONE || previousState.type == WeatherType.FOG || previousState.type == WeatherType.CLOUDY)
-            val finalRenderScale = if (hasWeather && !isFogOnlyWeather) minOf(currentRenderScale, weatherResolutionScale) else currentRenderScale
-            val useFbo = finalRenderScale < 0.99f || (hasWeather && !isFogOnlyWeather)
+            val finalRenderScale = if (hasVisibleWeather && !isFogOnlyWeather) minOf(currentRenderScale, weatherResolutionScale) else currentRenderScale
+            val useFbo = finalRenderScale < 0.99f || (hasVisibleWeather && !isFogOnlyWeather)
 
             val targetFboWidth = (viewWidth * finalRenderScale).toInt().coerceAtLeast(64)
             val targetFboHeight = (viewHeight * finalRenderScale).toInt().coerceAtLeast(64)
@@ -1842,11 +1855,14 @@ class DynamicBackgroundView @JvmOverloads constructor(
                     GLES20.glDisableVertexAttribArray(screenPositionHandle)
                     GLES20.glDisableVertexAttribArray(screenTexCoordHandle)
                 }
-                renderFogOverlayPass(viewWidth, viewHeight, weatherDt)
+                renderFogOverlayPass(viewWidth, viewHeight, weatherDt, effectsAlpha)
             } else {
                 if (fogFboId != 0) deleteFogFBO()
+                if (hasWeather && effectsAlpha <= 0.001f) {
+                    publishWeatherInteractionSnapshot()
+                }
                 if (useFbo) {
-                    if (hasWeather) {
+                    if (hasVisibleWeather) {
                         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, weatherFboId)
                         // Viewport is still targetFboWidth / targetFboHeight
                         renderWeather(fboTexId, targetFboWidth, targetFboHeight, weatherDt)
@@ -1854,6 +1870,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
                         // Determine transition alpha for the FBO screen composition pass
                         val isTransitioningToOrFromNone = isTransitioning &&
                                 (previousState.type == WeatherType.NONE || currentState.type == WeatherType.NONE)
+                        val blendOverBackground = isTransitioningToOrFromNone || effectsAlpha < 0.999f
 
                         var screenAlpha = 1.0f
                         if (isTransitioningToOrFromNone) {
@@ -1863,12 +1880,13 @@ class DynamicBackgroundView @JvmOverloads constructor(
                             val easeProgress = progress * progress * (3f - 2f * progress)
                             screenAlpha = if (currentState.type != WeatherType.NONE) easeProgress else (1.0f - easeProgress)
                         }
+                        screenAlpha *= effectsAlpha
 
-                        // If transitioning to/from NONE, draw the clean full-res background directly to the screen first
+                        // If transitioning to/from NONE or fading effects, draw the clean full-res background directly to the screen first
                         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
                         GLES20.glViewport(0, 0, viewWidth, viewHeight)
 
-                        if (isTransitioningToOrFromNone) {
+                        if (blendOverBackground) {
                             drawBackgroundQuad()
                         } else {
                             GLES20.glClearColor(0.0f, 0.0f, 0.0f, 1.0f)
@@ -1891,7 +1909,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
                         GLES20.glUniform1i(screenTextureHandle, 0)
                         GLES20.glUniform1f(screenAlphaHandle, screenAlpha)
 
-                        if (isTransitioningToOrFromNone) {
+                        if (blendOverBackground) {
                             // Enable blending and set correct blend mode for premultiplied FBO upscale pass
                             GLES20.glEnable(GLES20.GL_BLEND)
                             GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
@@ -1936,14 +1954,17 @@ class DynamicBackgroundView @JvmOverloads constructor(
 
             // Keep existing turbulence visible until the composite has faded in.
             // Handoff reaches zero before the circle opens, leaving revealed pixels clean.
-            if (turbCurrentOpacity > 0.001f && turbulenceHandoff > 0f) {
-                drawTurbulence(viewWidth, viewHeight, turbulenceHandoff)
+            val effectiveTurbulenceAlpha = turbulenceHandoff * effectsAlpha
+            if (turbCurrentOpacity > 0.001f && effectiveTurbulenceAlpha > 0.001f) {
+                drawTurbulence(viewWidth, viewHeight, effectiveTurbulenceAlpha)
             }
 
             // Update renderMode based on active simulation, transition, or interpolation
             val isBgTransitioning = transitionProgress > 0f && transitionProgress < 1f && textureNext != 0
             val hasActiveAnimation = needsContinuousRender || isTransitioning || isBgTransitioning || currentState.type != WeatherType.NONE || turbulencePhase != TurbulencePhase.IDLE
-            if (areAnimationsPaused) {
+            if (isFadingEffects) {
+                renderMode = RENDERMODE_CONTINUOUSLY
+            } else if (areAnimationsPaused) {
                 renderMode = RENDERMODE_WHEN_DIRTY
             } else if (hasActiveAnimation) {
                 renderMode = RENDERMODE_CONTINUOUSLY
@@ -1978,12 +1999,12 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 alphaScale = if (activeState.type == WeatherType.NONE) 0f else 1f
             }
 
-            val next = if (activeState.type == WeatherType.NONE || alphaScale <= 0.001f) {
+            val next = if (activeState.type == WeatherType.NONE || alphaScale * lastEffectsAlpha <= 0.001f) {
                 WeatherInteractionSnapshot()
             } else {
                 WeatherInteractionSnapshot(
                     type = activeState.type,
-                    intensity = activeState.intensity * alphaScale,
+                    intensity = activeState.intensity * alphaScale * lastEffectsAlpha,
                     windFactor = activeState.windFactor,
                     dayFactor = activeState.dayFactor,
                     sunProgress = activeState.sunProgress,
@@ -2232,7 +2253,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
             GLES20.glDisableVertexAttribArray(fogAPos)
         }
 
-        private fun renderFogOverlayPass(w: Int, h: Int, dt: Float) {
+        private fun renderFogOverlayPass(w: Int, h: Int, dt: Float, effectsAlpha: Float = 1.0f) {
             if (fogProgram == 0 || w <= 0 || h <= 0) return
 
             lightningAlpha = decayLightningAlpha(lightningAlpha, dt)
@@ -2294,13 +2315,13 @@ class DynamicBackgroundView @JvmOverloads constructor(
                     }
                     val easeProgress = progress * progress * (3f - 2f * progress)
                     if (previousState.type == WeatherType.FOG || previousState.type == WeatherType.CLOUDY) {
-                        drawFogLayer(previousState.intensity, 1.0f - easeProgress, previousState.type == WeatherType.CLOUDY, -1, w, h, previousState.dayFactor, overlayOnly = true)
+                        drawFogLayer(previousState.intensity, (1.0f - easeProgress) * effectsAlpha, previousState.type == WeatherType.CLOUDY, -1, w, h, previousState.dayFactor, overlayOnly = true)
                     }
                     if (currentState.type == WeatherType.FOG || currentState.type == WeatherType.CLOUDY) {
-                        drawFogLayer(currentState.intensity, easeProgress, currentState.type == WeatherType.CLOUDY, -1, w, h, currentState.dayFactor, overlayOnly = true)
+                        drawFogLayer(currentState.intensity, easeProgress * effectsAlpha, currentState.type == WeatherType.CLOUDY, -1, w, h, currentState.dayFactor, overlayOnly = true)
                     }
                 } else if (currentState.type == WeatherType.FOG || currentState.type == WeatherType.CLOUDY) {
-                    drawFogLayer(currentState.intensity, 1.0f, currentState.type == WeatherType.CLOUDY, -1, w, h, currentState.dayFactor, overlayOnly = true)
+                    drawFogLayer(currentState.intensity, effectsAlpha, currentState.type == WeatherType.CLOUDY, -1, w, h, currentState.dayFactor, overlayOnly = true)
                 }
                 return
             }
@@ -2360,7 +2381,7 @@ class DynamicBackgroundView @JvmOverloads constructor(
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fogFboTexId)
             GLES20.glUniform1i(screenTextureHandle, 0)
-            GLES20.glUniform1f(screenAlphaHandle, 1.0f)
+            GLES20.glUniform1f(screenAlphaHandle, effectsAlpha)
 
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
             GLES20.glDisableVertexAttribArray(screenPositionHandle)
@@ -4719,5 +4740,55 @@ class DynamicBackgroundView @JvmOverloads constructor(
                 gl_FragColor = finalColor * u_GlobalAlpha;
             }
         """
+    }
+}
+
+internal class EffectsPauseFade(private val durationMs: Long = 450L) {
+    private var alpha: Float = 1f
+    private var lastTarget: Float = 1f
+    private var lastUpdateMs: Long = -1L
+
+    fun update(paused: Boolean, nowMs: Long, hasEffects: Boolean): Float {
+        val target = if (paused) 0f else 1f
+        if (!hasEffects) {
+            alpha = target
+            lastTarget = target
+            lastUpdateMs = nowMs
+            return alpha
+        }
+        if (lastUpdateMs < 0L || target != lastTarget) {
+            lastTarget = target
+            lastUpdateMs = nowMs
+        } else {
+            val elapsed = (nowMs - lastUpdateMs).coerceAtLeast(0L)
+            lastUpdateMs = nowMs
+            if (durationMs <= 0L) {
+                alpha = target
+            } else {
+                val step = elapsed / durationMs.toFloat()
+                if (target < alpha) {
+                    alpha = (alpha - step).coerceAtLeast(target)
+                } else if (target > alpha) {
+                    alpha = (alpha + step).coerceAtMost(target)
+                }
+            }
+        }
+        return when {
+            alpha <= 0f -> 0f
+            alpha >= 1f -> 1f
+            else -> alpha * alpha * (3f - 2f * alpha)
+        }
+    }
+
+    fun isAnimating(paused: Boolean, hasEffects: Boolean): Boolean {
+        val target = if (paused) 0f else 1f
+        return hasEffects && kotlin.math.abs(alpha - target) > 0.001f
+    }
+
+    fun reset(paused: Boolean) {
+        val target = if (paused) 0f else 1f
+        alpha = target
+        lastTarget = target
+        lastUpdateMs = -1L
     }
 }

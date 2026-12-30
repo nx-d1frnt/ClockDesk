@@ -60,8 +60,7 @@ class ClockManager(
 
     private fun shouldUpdateEverySecond(): Boolean {
         if (isDebugMode) return true
-        val limitClock = prefs.getBoolean("power_saver_limit_clock", true)
-        if (isLowPower && limitClock) return false
+        if (PowerSavePolicy.read(prefs, isLowPower).limitClock) return false
         val timePattern = fontManager.getTimeFormatPattern()
         return timePattern.contains('s') || timePattern.contains('S')
     }
@@ -72,8 +71,7 @@ class ClockManager(
             val delay = 1000L - (now % 1000L)
             return if (delay <= 0L) 1000L else delay
         }
-        val limitClock = prefs.getBoolean("power_saver_limit_clock", true)
-        if (!(isLowPower && limitClock) && fontManager.getClockStyle().isAnalog) {
+        if (!PowerSavePolicy.read(prefs, isLowPower).limitClock && fontManager.getClockStyle().isAnalog) {
             val delay = 15000L - (now % 15000L)
             return if (delay <= 0L) 15000L else delay
         }
@@ -119,12 +117,14 @@ class ClockManager(
         val currentTime = getCurrentTime()
         val clockStyle = fontManager.getClockStyle()
         val timePattern = fontManager.getTimeFormatPattern().ifBlank { "HH:mm" }
+        val policy = PowerSavePolicy.read(prefs, isLowPower)
 
         if (timeText is com.nxd1frnt.clockdesk2.ui.view.ClockTextView) {
             timeText.digitAnimation = com.nxd1frnt.clockdesk2.utils.ClockDigitAnimation.fromId(
                 fontManager.appearancePreferences.getString("clock_digit_animation_style", null)
             )
-            timeText.digitAnimationsEnabled = fontManager.appearancePreferences.getBoolean("clock_digit_animations", false)
+            timeText.digitAnimationsEnabled = !policy.pauseAnimations &&
+                fontManager.appearancePreferences.getBoolean("clock_digit_animations", false)
             timeText.isAnalogMode = clockStyle.isAnalog
             timeText.isNumberOverlapMode = clockStyle.isNumberOverlap
             timeText.isInflateMode = clockStyle.isInflate
@@ -143,7 +143,8 @@ class ClockManager(
             val safeMin = minStr.toCharArray().joinToString("\u2060")
             timeText.text = "$safeHour\n$safeMin"
         } else {
-            timeText.text = getFormatter(timePattern).format(currentTime)
+            val effectivePattern = if (policy.limitClock) PowerSavePolicy.stripSeconds(timePattern) else timePattern
+            timeText.text = getFormatter(effectivePattern).format(currentTime)
         }
     }
 

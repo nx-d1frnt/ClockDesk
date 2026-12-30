@@ -16,9 +16,11 @@ import com.nxd1frnt.clockdesk2.music.PluginState
 import com.nxd1frnt.clockdesk2.music.ui.LastFmSettingsFragment
 import com.nxd1frnt.clockdesk2.network.NetworkManager
 import com.nxd1frnt.clockdesk2.utils.Logger
+import com.nxd1frnt.clockdesk2.utils.PowerSaveObserver
+import com.nxd1frnt.clockdesk2.utils.PowerStateManager
 import org.json.JSONException
 
-class LastFmPlugin(private val context: Context) : IMusicPlugin {
+class LastFmPlugin(private val context: Context) : IMusicPlugin, PowerSaveObserver {
     override val id = "lastfm"
     override val displayName = context.getString(R.string.lastfm_plugin_name)
     override val description = context.getString(R.string.lastfm_plugin_description)
@@ -50,6 +52,8 @@ class LastFmPlugin(private val context: Context) : IMusicPlugin {
     private lateinit var prefs: SharedPreferences
     private val instanceId = System.identityHashCode(this)
     private var isHostPaused = false
+    private var isPowerSaving = false
+    private var powerStateManager: PowerStateManager? = null
     private val itunesArtCache = object : android.util.LruCache<String, String>(64) {}
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -75,13 +79,13 @@ class LastFmPlugin(private val context: Context) : IMusicPlugin {
             if (!isEnabled || isHostPaused) return
             fetch()
 
-            val nextInterval = if (dynamicRefreshEnabled && isPlaying) {
-                activeRefreshInterval
-            } else {
-                userRefreshInterval
-            }
-
-            val finalDelay = nextInterval.coerceAtLeast(5000L)
+            val finalDelay = computeNextDelayMs(
+                isPowerSaving = isPowerSaving,
+                dynamicRefreshEnabled = dynamicRefreshEnabled,
+                isPlaying = isPlaying,
+                activeRefreshInterval = activeRefreshInterval,
+                userRefreshInterval = userRefreshInterval
+            )
 
             handler.postDelayed(this, finalDelay)
         }
@@ -92,7 +96,19 @@ class LastFmPlugin(private val context: Context) : IMusicPlugin {
         prefs = context.getSharedPreferences("ClockDeskPrefs", Context.MODE_PRIVATE)
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         loadPrefs()
+        powerStateManager = PowerStateManager.getInstance(context).also {
+            isPowerSaving = it.isPowerSaveEnabled()
+            it.registerObserver(this)
+        }
         restartLoop(debounce = false)
+    }
+
+    override fun onPowerSaveModeChanged(isEnabled: Boolean) {
+        if (isPowerSaving == isEnabled) return
+        isPowerSaving = isEnabled
+        if (!isEnabled && this.isEnabled && !isHostPaused) {
+            restartLoop(debounce = false)
+        }
     }
 
         private fun isGenericLastFmImage(url: String): Boolean {
@@ -338,11 +354,32 @@ class LastFmPlugin(private val context: Context) : IMusicPlugin {
 
     override fun destroy() {
         Logger.d("LastFmPlugin"){"[$instanceId] DESTROY called"}
+        powerStateManager?.unregisterObserver(this)
+        powerStateManager = null
         if (::prefs.isInitialized) {
             prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         }
         handler.removeCallbacks(updateRunnable)
         requestQueue.cancelAll(this)
         callback = null
+    }
+
+    companion object {
+        internal fun computeNextDelayMs(
+            isPowerSaving: Boolean,
+            dynamicRefreshEnabled: Boolean,
+            isPlaying: Boolean,
+            activeRefreshInterval: Long,
+            userRefreshInterval: Long
+        ): Long = if (isPowerSaving) {
+            maxOf(userRefreshInterval * 3L, 60_000L)
+        } else {
+            val nextInterval = if (dynamicRefreshEnabled && isPlaying) {
+                activeRefreshInterval
+            } else {
+                userRefreshInterval
+            }
+            nextInterval.coerceAtLeast(5000L)
+        }
     }
 }
