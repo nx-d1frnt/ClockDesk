@@ -360,10 +360,9 @@ class DateTextView @JvmOverloads constructor(
         cardPath.addRoundRect(cardRect, cornerRadius, cornerRadius, Path.Direction.CW)
 
         val palette = expressivePaletteOverride ?: UiMonetThemeManager.getPalette(context)
-        val viewAlpha = alpha
 
         // Container background: Surface container tonal elevated surface
-        val bodyBgColor = ColorUtils.setAlphaComponent(palette.surfaceContainerHigh, (viewAlpha * 235).toInt().coerceIn(0, 255))
+        val bodyBgColor = ColorUtils.setAlphaComponent(palette.surfaceContainerHigh, 235)
 
         canvas.save()
         canvas.clipPath(cardPath)
@@ -373,7 +372,7 @@ class DateTextView @JvmOverloads constructor(
         canvas.drawRect(cardRect, cardBackgroundPaint)
 
         // 2. Draw subtle border stroke (M3 Expressive outline variant)
-        cardBorderPaint.color = ColorUtils.setAlphaComponent(palette.outlineVariant, (viewAlpha * 140).toInt().coerceIn(0, 255))
+        cardBorderPaint.color = ColorUtils.setAlphaComponent(palette.outlineVariant, 140)
         cardBorderPaint.strokeWidth = 2.5f
         canvas.drawRoundRect(cardRect, cornerRadius, cornerRadius, cardBorderPaint)
 
@@ -388,7 +387,7 @@ class DateTextView @JvmOverloads constructor(
         val pillRadius = pillHeight / 2f
 
         headerPillRect.set(pillLeft, pillTop, pillRight, pillBottom)
-        headerPaint.color = ColorUtils.setAlphaComponent(palette.primaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        headerPaint.color = ColorUtils.setAlphaComponent(palette.primaryContainer, 255)
         canvas.drawRoundRect(headerPillRect, pillRadius, pillRadius, headerPaint)
 
         // 4. Month text inside the floating capsule pill
@@ -400,7 +399,7 @@ class DateTextView @JvmOverloads constructor(
             headerTextPaint.letterSpacing = 0.10f
         }
 
-        headerTextPaint.color = ColorUtils.setAlphaComponent(palette.onPrimaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        headerTextPaint.color = ColorUtils.setAlphaComponent(palette.onPrimaryContainer, 255)
 
         applyFontVariation(headerTextPaint)
 
@@ -422,7 +421,7 @@ class DateTextView @JvmOverloads constructor(
             dayTextPaint.letterSpacing = -0.02f
         }
 
-        dayTextPaint.color = ColorUtils.setAlphaComponent(palette.onSurface, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        dayTextPaint.color = ColorUtils.setAlphaComponent(palette.onSurface, 255)
 
         applyFontVariation(dayTextPaint)
 
@@ -441,14 +440,13 @@ class DateTextView @JvmOverloads constructor(
         if (w <= 0 || h <= 0) return
 
         val palette = expressivePaletteOverride ?: UiMonetThemeManager.getPalette(context)
-        val viewAlpha = alpha
         val tf = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD
 
         val rawText = text?.toString()?.takeIf { it.isNotBlank() } ?: cachedChipFallback
         dayTextPaint.typeface = tf
         dayTextPaint.textAlign = Paint.Align.CENTER
         dayTextPaint.isFakeBoldText = true
-        dayTextPaint.color = ColorUtils.setAlphaComponent(palette.onSecondaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        dayTextPaint.color = ColorUtils.setAlphaComponent(palette.onSecondaryContainer, 255)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             dayTextPaint.letterSpacing = 0.04f
         }
@@ -493,7 +491,7 @@ class DateTextView @JvmOverloads constructor(
         cardPath.addRoundRect(cardRect, pillRadius, pillRadius, Path.Direction.CW)
 
         // Container background: M3 secondaryContainer tonal surface
-        val containerBgColor = ColorUtils.setAlphaComponent(palette.secondaryContainer, (viewAlpha * 230).toInt().coerceIn(0, 255))
+        val containerBgColor = ColorUtils.setAlphaComponent(palette.secondaryContainer, 230)
 
         canvas.save()
         canvas.clipPath(cardPath)
@@ -503,7 +501,7 @@ class DateTextView @JvmOverloads constructor(
         canvas.drawRoundRect(cardRect, pillRadius, pillRadius, cardBackgroundPaint)
 
         // 2. Draw subtle pill outline border
-        cardBorderPaint.color = ColorUtils.setAlphaComponent(palette.outlineVariant, (viewAlpha * 140).toInt().coerceIn(0, 255))
+        cardBorderPaint.color = ColorUtils.setAlphaComponent(palette.outlineVariant, 140)
         cardBorderPaint.strokeWidth = 2.5f
         canvas.drawRoundRect(cardRect, pillRadius, pillRadius, cardBorderPaint)
 
@@ -520,7 +518,6 @@ class DateTextView @JvmOverloads constructor(
         if (w <= 0 || h <= 0) return
 
         val accentColor = currentTextColor
-        val viewAlpha = alpha
         val tf = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD
 
         val daySize = textSize * 1.35f
@@ -573,7 +570,7 @@ class DateTextView @JvmOverloads constructor(
         canvas.drawText(weekdayStr, sideX, topSideY, heroSideTextPaint)
 
         // Month with slightly softened opacity for editorial hierarchy
-        heroSideTextPaint.color = ColorUtils.setAlphaComponent(accentColor, (viewAlpha * 180).toInt().coerceIn(0, 255))
+        heroSideTextPaint.color = ColorUtils.setAlphaComponent(accentColor, (Color.alpha(accentColor) * 180 / 255).coerceIn(0, 255))
         canvas.drawText(monthStr, sideX, bottomSideY, heroSideTextPaint)
     }
 
@@ -583,7 +580,6 @@ class DateTextView @JvmOverloads constructor(
         if (w <= 0f || h <= 0f) return
 
         val palette = expressivePaletteOverride ?: UiMonetThemeManager.getPalette(context)
-        val viewAlpha = alpha
         val tf = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD
         val pad = 4f
         val emblemSize = minOf(h - pad * 2f, textSize * 2.15f).coerceAtLeast(24f)
@@ -591,14 +587,14 @@ class DateTextView @JvmOverloads constructor(
         val cy = h * 0.5f
 
         ExpressiveShapePaths.buildScallopPath(cardPath, cx, cy, emblemSize * 0.5f, lobes = 10, depthFraction = 0.10f)
-        cardBackgroundPaint.color = ColorUtils.setAlphaComponent(palette.primaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        cardBackgroundPaint.color = ColorUtils.setAlphaComponent(palette.primaryContainer, 255)
         canvas.drawPath(cardPath, cardBackgroundPaint)
 
         dayTextPaint.typeface = tf
         dayTextPaint.textSize = emblemSize * 0.48f
         dayTextPaint.textAlign = Paint.Align.CENTER
         dayTextPaint.isFakeBoldText = true
-        dayTextPaint.color = ColorUtils.setAlphaComponent(palette.onPrimaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        dayTextPaint.color = ColorUtils.setAlphaComponent(palette.onPrimaryContainer, 255)
         applyFontVariation(dayTextPaint)
         val dayFm = dayTextPaint.fontMetrics
         canvas.drawText(cachedDayPadded, cx, cy - (dayFm.descent + dayFm.ascent) * 0.5f, dayTextPaint)
@@ -618,7 +614,7 @@ class DateTextView @JvmOverloads constructor(
 
             heroSideTextPaint.color = currentTextColor
             canvas.drawText(cachedWeekdayFull, sideX, topY, heroSideTextPaint)
-            heroSideTextPaint.color = ColorUtils.setAlphaComponent(currentTextColor, (viewAlpha * 185).toInt().coerceIn(0, 255))
+            heroSideTextPaint.color = ColorUtils.setAlphaComponent(currentTextColor, (Color.alpha(currentTextColor) * 185 / 255).coerceIn(0, 255))
             canvas.drawText(cachedMonthFull, sideX, botY, heroSideTextPaint)
         }
     }
@@ -629,7 +625,6 @@ class DateTextView @JvmOverloads constructor(
         if (w <= 0f || h <= 0f) return
 
         val palette = expressivePaletteOverride ?: UiMonetThemeManager.getPalette(context)
-        val viewAlpha = alpha
         val tf = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD
 
         dayTextPaint.typeface = tf
@@ -672,11 +667,11 @@ class DateTextView @JvmOverloads constructor(
         cardRect.set(startX, topY, startX + leftW, topY + pillH)
         cardPath.reset()
         cardPath.addRoundRect(cardRect, ExpressiveShapePaths.buildConnectedPillRadii(true, outerR, innerR), Path.Direction.CW)
-        cardBackgroundPaint.color = ColorUtils.setAlphaComponent(palette.tertiaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        cardBackgroundPaint.color = ColorUtils.setAlphaComponent(palette.tertiaryContainer, 255)
         canvas.drawPath(cardPath, cardBackgroundPaint)
 
         val textY = cardRect.centerY() - (fm.descent + fm.ascent) * 0.5f
-        dayTextPaint.color = ColorUtils.setAlphaComponent(palette.onTertiaryContainer, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        dayTextPaint.color = ColorUtils.setAlphaComponent(palette.onTertiaryContainer, 255)
         canvas.drawText(leftLabel, cardRect.centerX(), textY, dayTextPaint)
 
         // Right pill: month + day in surfaceContainerHigh
@@ -684,10 +679,10 @@ class DateTextView @JvmOverloads constructor(
         headerRect.set(rightStart, topY, (rightStart + rightW).coerceAtMost(w - 4f), topY + pillH)
         cardPath.reset()
         cardPath.addRoundRect(headerRect, ExpressiveShapePaths.buildConnectedPillRadii(false, outerR, innerR), Path.Direction.CW)
-        cardBackgroundPaint.color = ColorUtils.setAlphaComponent(palette.surfaceContainerHigh, (viewAlpha * 245).toInt().coerceIn(0, 255))
+        cardBackgroundPaint.color = ColorUtils.setAlphaComponent(palette.surfaceContainerHigh, 245)
         canvas.drawPath(cardPath, cardBackgroundPaint)
 
-        dayTextPaint.color = ColorUtils.setAlphaComponent(palette.onSurface, (viewAlpha * 255).toInt().coerceIn(0, 255))
+        dayTextPaint.color = ColorUtils.setAlphaComponent(palette.onSurface, 255)
         canvas.drawText(rightLabel, headerRect.centerX(), textY, dayTextPaint)
     }
 

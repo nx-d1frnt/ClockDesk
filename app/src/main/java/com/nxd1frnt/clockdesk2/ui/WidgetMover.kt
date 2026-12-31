@@ -2151,7 +2151,7 @@ class WidgetMover(
         Logger.d("WidgetMover"){"Edit mode: $enabled"}
 
         if (enabled) {
-            burnInProtectionManager?.resetPositions()
+            burnInProtectionManager?.setPaused(true)
             restoreOrderAndPositions()
             views.forEach { view ->
                 view.animate().cancel()
@@ -2195,6 +2195,7 @@ class WidgetMover(
                 }
             }
             originalViewStates.clear()
+            burnInProtectionManager?.setPaused(false)
         }
     }
 

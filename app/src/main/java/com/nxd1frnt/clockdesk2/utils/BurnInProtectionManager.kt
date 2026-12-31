@@ -59,6 +59,7 @@ class BurnInProtectionManager(
     private val handler = Handler(Looper.getMainLooper())
     private val random = Random()
     private var isRunning = false
+    private var isPaused = false
 
     var currentShiftX: Float = 0f
         private set
@@ -75,7 +76,24 @@ class BurnInProtectionManager(
     fun start() {
         if (!isRunning) {
             isRunning = true
-            handler.post(shiftRunnable)
+            if (!isPaused) {
+                // Delay the first shift so widgets start at their saved rest positions.
+                handler.postDelayed(shiftRunnable, intervalMs)
+            }
+        }
+    }
+
+    fun setPaused(paused: Boolean) {
+        if (isPaused == paused) {
+            if (paused) resetPositions()
+            return
+        }
+        isPaused = paused
+        handler.removeCallbacks(shiftRunnable)
+        if (paused) {
+            resetPositions()
+        } else if (isRunning) {
+            handler.postDelayed(shiftRunnable, intervalMs)
         }
     }
 

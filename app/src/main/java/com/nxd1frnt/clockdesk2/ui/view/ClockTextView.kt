@@ -581,7 +581,8 @@ class ClockTextView @JvmOverloads constructor(
         val cy = h * 0.5f
         val radius = minOf(cx, cy) * 0.94f
         val palette = expressivePaletteOverride ?: UiMonetThemeManager.getPalette(context)
-        val viewAlpha = (Color.alpha(currentTextColor) / 255f * alpha).coerceIn(0f, 1f)
+        // View.alpha is applied by the RenderNode; baking it into onDraw paints makes DisplayLists invisible when recorded at alpha=0.
+        val viewAlpha = (Color.alpha(currentTextColor) / 255f).coerceIn(0f, 1f)
 
         // 1. 12-lobe scalloped M3 Expressive dial backdrop
         ExpressiveShapePaths.buildScallopPath(expressivePath, cx, cy, radius * 0.95f, lobes = 12, depthFraction = 0.08f)
@@ -639,7 +640,8 @@ class ClockTextView @JvmOverloads constructor(
 
         val (hStr, mStr) = extractHourMinuteStrings()
         val palette = expressivePaletteOverride ?: UiMonetThemeManager.getPalette(context)
-        val viewAlpha = (Color.alpha(currentTextColor) / 255f * alpha).coerceIn(0f, 1f)
+        // View.alpha is applied by the RenderNode; baking it into onDraw paints makes DisplayLists invisible when recorded at alpha=0.
+        val viewAlpha = (Color.alpha(currentTextColor) / 255f).coerceIn(0f, 1f)
         val pad = 4f
         val gap = (w * 0.035f).coerceAtLeast(4f)
         val boxW = ((w - pad * 2f - gap) * 0.5f).coerceAtLeast(16f)
@@ -685,7 +687,8 @@ class ClockTextView @JvmOverloads constructor(
 
         val (hStr, mStr) = extractHourMinuteStrings()
         val palette = expressivePaletteOverride ?: UiMonetThemeManager.getPalette(context)
-        val viewAlpha = (Color.alpha(currentTextColor) / 255f * alpha).coerceIn(0f, 1f)
+        // View.alpha is applied by the RenderNode; baking it into onDraw paints makes DisplayLists invisible when recorded at alpha=0.
+        val viewAlpha = (Color.alpha(currentTextColor) / 255f).coerceIn(0f, 1f)
         val tf = paint.typeface ?: typeface ?: Typeface.DEFAULT_BOLD
 
         opticalPaint.typeface = tf

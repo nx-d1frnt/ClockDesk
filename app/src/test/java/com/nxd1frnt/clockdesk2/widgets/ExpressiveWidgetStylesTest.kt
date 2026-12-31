@@ -118,6 +118,14 @@ class ExpressiveWidgetStylesTest {
             assertTrue(dateView.measuredWidth > 0 && dateView.measuredHeight > 0)
             dateView.draw(Canvas())
         }
+
+        // Recording onDraw while view.alpha == 0f (e.g. start of entrance animation) must not bake alpha=0 into paints.
+        dateView.dateStyle = DateStyle.CONNECTED_SPLIT_PILL
+        dateView.alpha = 0f
+        dateView.draw(Canvas())
+        val bgPaint = DateTextView::class.java.getDeclaredField("cardBackgroundPaint").apply { isAccessible = true }
+            .get(dateView) as android.graphics.Paint
+        assertTrue("Split pill paint should stay opaque when drawn at view.alpha=0", Color.alpha(bgPaint.color) > 0)
     }
 
     @Test

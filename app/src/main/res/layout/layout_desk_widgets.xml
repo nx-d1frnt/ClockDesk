@@ -28,7 +28,7 @@
             android:layout_height="wrap_content"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:padding="4dp" />
+            android:padding="8dp" />
     </ScrollView>
 
     <FrameLayout
@@ -37,6 +37,7 @@
         android:layout_height="wrap_content"
         android:layout_marginLeft="8dp"
         android:layout_marginBottom="16dp"
+        android:padding="8dp"
         android:clipChildren="false"
         android:clipToPadding="false"
         app:layout_constraintBottom_toTopOf="@+id/date_text"
@@ -305,6 +306,7 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
         android:layout_marginLeft="8dp"
+        android:padding="8dp"
         android:fontFamily="@font/kanit_regular"
         android:text="@string/customize_date"
         android:textColor="#DEFFFFFF"
@@ -330,6 +332,7 @@
         android:layout_marginStart="8dp"
         android:layout_marginLeft="8dp"
         android:layout_marginBottom="16dp"
+        android:padding="8dp"
         android:fontFamily="@font/kanit_regular"
         android:gravity="center_horizontal"
         android:includeFontPadding="false"
