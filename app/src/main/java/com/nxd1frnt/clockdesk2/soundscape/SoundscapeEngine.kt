@@ -21,7 +21,7 @@ object SoundscapeEngine {
     private const val PREFS_NAME = "SoundscapePrefs"
     private const val KEY_PRESET = "soundscape_preset"
     private const val KEY_VOLUME = "soundscape_volume"
-    private const val CHUNK_SAMPLES = 1024
+    private const val CHUNK_SAMPLES = 1024 * SoundscapeSynthesizer.CHANNELS
 
     fun interface Listener {
         fun onStateChanged(state: SoundscapeState)
@@ -224,7 +224,7 @@ object SoundscapeEngine {
     private fun createDefaultAudioSink(sampleRate: Int): SoundscapeAudioSink {
         val minBuf = AudioTrack.getMinBufferSize(
             sampleRate,
-            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.CHANNEL_OUT_STEREO,
             AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(CHUNK_SAMPLES * 2)
         val bufferBytes = (minBuf * 2).coerceAtLeast(CHUNK_SAMPLES * 4)
@@ -241,7 +241,7 @@ object SoundscapeEngine {
                     AudioFormat.Builder()
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .setSampleRate(sampleRate)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
                         .build()
                 )
                 .setBufferSizeInBytes(bufferBytes)
@@ -251,7 +251,7 @@ object SoundscapeEngine {
             AudioTrack(
                 android.media.AudioManager.STREAM_MUSIC,
                 sampleRate,
-                AudioFormat.CHANNEL_OUT_MONO,
+                AudioFormat.CHANNEL_OUT_STEREO,
                 AudioFormat.ENCODING_PCM_16BIT,
                 bufferBytes,
                 AudioTrack.MODE_STREAM
