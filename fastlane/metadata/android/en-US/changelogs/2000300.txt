@@ -1,0 +1,5 @@
+- Added multi-page Desks (Alarms, Timer, Agenda, Soundscapes, Apps, Media, Weather, Notifications, Web Kiosk).
+- Added live synced lyrics widget and expanded expressive clock/date/media styles.
+- Overhauled Screensaver (DreamService) with adaptive layouts, burn-in protection, and OLED night modes.
+- Upgraded DeviceConnect to protocol v8 with post-TLS encrypted identity handshake.
+- Added centralized Power Save policies and critical battery screen sleep.
