@@ -1332,4 +1332,15 @@
     <string name="clock_category_analog">Аналогові</string>
     <string name="font_locked_inflate_hint">Використовує вбудований варіативний шрифт Inflate</string>
     <string name="color_seeds_palette_hint">Задає тональну палітру контейнера віджета</string>
+
+    <string name="weather_dialog_cycle">Цикл</string>
+    <string name="timer_preset_1m">1хв</string>
+    <string name="timer_preset_3m">3хв</string>
+    <string name="timer_preset_5m">5хв</string>
+    <string name="timer_preset_10m">10хв</string>
+    <string name="timer_preset_15m">15хв</string>
+    <string name="timer_preset_30m">30хв</string>
+    <string name="timer_preset_1h">1г</string>
+    <string name="preview_sample_date">Неділя, 4 жовт.</string>
+    <string name="drag_to_reorder">Перетягніть для зміни порядку</string>
 </resources>

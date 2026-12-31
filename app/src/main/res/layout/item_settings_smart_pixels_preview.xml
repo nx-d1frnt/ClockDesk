@@ -116,7 +116,7 @@
                             android:id="@+id/preview_clock_date"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Sunday, Oct 4"
+                            android:text="@string/preview_sample_date"
                             android:textSize="24sp"
                             android:textColor="#C0FFFFFF" />
 

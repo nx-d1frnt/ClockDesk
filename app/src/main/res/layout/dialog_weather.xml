@@ -425,7 +425,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Cycle"
+                            android:text="@string/weather_dialog_cycle"
                             android:textSize="12sp"
                             android:layout_marginStart="4dp"
                             android:textColor="?attr/colorOutline" />

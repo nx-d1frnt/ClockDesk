@@ -107,7 +107,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="5 min"
+                        tools:text="5 min"
                         android:textColor="?attr/colorOnSurfaceVariant"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -155,7 +155,7 @@
                         android:minHeight="48dp"
                         android:layout_weight="1"
                         android:layout_marginEnd="6dp"
-                        android:text="1m"
+                        android:text="@string/timer_preset_1m"
                         android:paddingHorizontal="0dp"
                         android:textSize="12sp" />
 
@@ -167,7 +167,7 @@
                         android:minHeight="48dp"
                         android:layout_weight="1"
                         android:layout_marginEnd="6dp"
-                        android:text="3m"
+                        android:text="@string/timer_preset_3m"
                         android:paddingHorizontal="0dp"
                         android:textSize="12sp" />
 
@@ -179,7 +179,7 @@
                         android:minHeight="48dp"
                         android:layout_weight="1"
                         android:layout_marginEnd="6dp"
-                        android:text="5m"
+                        android:text="@string/timer_preset_5m"
                         android:paddingHorizontal="0dp"
                         android:textSize="12sp" />
 
@@ -190,7 +190,7 @@
                         android:layout_height="wrap_content"
                         android:minHeight="48dp"
                         android:layout_weight="1"
-                        android:text="10m"
+                        android:text="@string/timer_preset_10m"
                         android:paddingHorizontal="0dp"
                         android:textSize="12sp" />
                 </LinearLayout>
@@ -211,7 +211,7 @@
                         android:minHeight="48dp"
                         android:layout_weight="1"
                         android:layout_marginEnd="6dp"
-                        android:text="15m"
+                        android:text="@string/timer_preset_15m"
                         android:paddingHorizontal="0dp"
                         android:textSize="12sp" />
 
@@ -223,7 +223,7 @@
                         android:minHeight="48dp"
                         android:layout_weight="1"
                         android:layout_marginEnd="6dp"
-                        android:text="30m"
+                        android:text="@string/timer_preset_30m"
                         android:paddingHorizontal="0dp"
                         android:textSize="12sp" />
 
@@ -234,7 +234,7 @@
                         android:layout_height="wrap_content"
                         android:minHeight="48dp"
                         android:layout_weight="1"
-                        android:text="1h"
+                        android:text="@string/timer_preset_1h"
                         android:paddingHorizontal="0dp"
                         android:textSize="12sp" />
                 </LinearLayout>

@@ -1332,4 +1332,15 @@
     <string name="clock_category_analog">Аналоговые</string>
     <string name="font_locked_inflate_hint">Использует встроенный вариативный шрифт Inflate</string>
     <string name="color_seeds_palette_hint">Задаёт тональную палитру контейнера виджета</string>
+
+    <string name="weather_dialog_cycle">Цикл</string>
+    <string name="timer_preset_1m">1м</string>
+    <string name="timer_preset_3m">3м</string>
+    <string name="timer_preset_5m">5м</string>
+    <string name="timer_preset_10m">10м</string>
+    <string name="timer_preset_15m">15м</string>
+    <string name="timer_preset_30m">30м</string>
+    <string name="timer_preset_1h">1ч</string>
+    <string name="preview_sample_date">Воскресенье, 4 окт.</string>
+    <string name="drag_to_reorder">Перетащите для изменения порядка</string>
 </resources>

@@ -117,7 +117,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/googlesansflex"
-                        android:text="Sunday, Oct 11"
+                        android:text="@string/preview_sample_date"
                         android:textColor="#CCFFFFFF"
                         android:textSize="14sp" />
                 </LinearLayout>

@@ -1356,4 +1356,15 @@
     <string name="screensaver_burn_in_swap_60m">Every hour</string>
 
     <string name="screensaver_alarm_format">Alarm %1$s</string>
+
+    <string name="weather_dialog_cycle">Cycle</string>
+    <string name="timer_preset_1m">1m</string>
+    <string name="timer_preset_3m">3m</string>
+    <string name="timer_preset_5m">5m</string>
+    <string name="timer_preset_10m">10m</string>
+    <string name="timer_preset_15m">15m</string>
+    <string name="timer_preset_30m">30m</string>
+    <string name="timer_preset_1h">1h</string>
+    <string name="preview_sample_date">Sunday, Oct 4</string>
+    <string name="drag_to_reorder">Drag to reorder</string>
 </resources>
