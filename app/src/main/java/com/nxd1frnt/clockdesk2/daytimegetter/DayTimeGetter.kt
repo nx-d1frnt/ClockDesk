@@ -1,8 +1,8 @@
 package com.nxd1frnt.clockdesk2.daytimegetter
 
 import android.content.Context
-import android.util.Log
 import com.nxd1frnt.clockdesk2.utils.LocationManager
+import com.nxd1frnt.clockdesk2.utils.Logger
 import com.nxd1frnt.clockdesk2.network.NetworkManager
 import java.util.Calendar
 import java.util.Date
@@ -80,7 +80,7 @@ open class DayTimeGetter(private val context: Context, private val locationManag
             set(Calendar.HOUR_OF_DAY, 12)
             set(Calendar.MINUTE, 0)
         }.time
-        Log.d("SunTimes", "Set fallback times: sunrise=$sunriseTime, sunset=$sunsetTime")
+        Logger.d("SunTimes") { "Set fallback times: sunrise=$sunriseTime, sunset=$sunsetTime" }
     }
     fun isDay(): Boolean {
         val now = Date()

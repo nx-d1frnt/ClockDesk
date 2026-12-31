@@ -52,6 +52,7 @@ class SmartPixelLoupeView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
 
+    private val outerRect = RectF()
     private val cellRect = RectF()
 
     init {
@@ -79,17 +80,17 @@ class SmartPixelLoupeView @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         updateColors()
+        val halfStroke = borderPaint.strokeWidth / 2f
+        outerRect.set(halfStroke, halfStroke, w - halfStroke, h - halfStroke)
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        updateColors()
         val w = width.toFloat()
         val h = height.toFloat()
         val cornerRadius = 14f * density
 
         // Draw loupe background and border
-        val outerRect = RectF(borderPaint.strokeWidth / 2f, borderPaint.strokeWidth / 2f, w - borderPaint.strokeWidth / 2f, h - borderPaint.strokeWidth / 2f)
         canvas.drawRoundRect(outerRect, cornerRadius, cornerRadius, backgroundPaint)
         canvas.drawRoundRect(outerRect, cornerRadius, cornerRadius, borderPaint)
 

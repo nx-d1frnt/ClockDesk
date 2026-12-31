@@ -4,7 +4,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
-import android.util.Log
+import com.nxd1frnt.clockdesk2.utils.Logger
 import androidx.core.graphics.ColorUtils
 import com.nxd1frnt.clockdesk2.utils.LocationManager
 import com.nxd1frnt.clockdesk2.daytimegetter.DayTimeGetter
@@ -96,10 +96,9 @@ class GradientManager(
         sunTimeApi.dawnTime = normalizeTime(sunTimeApi.dawnTime)
         sunTimeApi.duskTime = normalizeTime(sunTimeApi.duskTime)
         sunTimeApi.solarNoonTime = normalizeTime(sunTimeApi.solarNoonTime)
-        Log.d(
-            "GradientManager",
+        Logger.d("GradientManager") {
             "Normalized sun times for demo mode: sunrise=${sunTimeApi.sunriseTime}, sunset=${sunTimeApi.sunsetTime}"
-        )
+        }
     }
 
     fun toggleDebugMode(enabled: Boolean) {
@@ -122,13 +121,12 @@ class GradientManager(
         val currentCal = Calendar.getInstance().apply { time = currentTime }
         val currentDay = currentCal.get(Calendar.DAY_OF_YEAR)
         if (lastRealTimeDay != null && lastRealTimeDay != currentDay) {
-            Log.d("GradientManager", "Day changed to ${currentCal.time}, refreshing sun times")
+            Logger.d("GradientManager") { "Day changed to ${currentCal.time}, refreshing sun times" }
             locationManager.loadCoordinates { lat, lon ->
                 sunTimeApi.fetch(lat, lon) {
-                    Log.d(
-                        "GradientManager",
+                    Logger.d("GradientManager") {
                         "Sun times updated for new day: sunrise=${sunTimeApi.sunriseTime}, sunset=${sunTimeApi.sunsetTime}"
-                    )
+                    }
                 }
             }
         }
@@ -166,7 +164,7 @@ class GradientManager(
             lastEmittedSeed = seed
             onGradientColorsUpdated?.invoke(topColor, bottomColor, seed)
         }
-        Log.d("GradientUpdate", "Colors: top=$topColor, bottom=$bottomColor at time=$currentTime")
+        Logger.d("GradientUpdate") { "Colors: top=$topColor, bottom=$bottomColor at time=$currentTime" }
     }
 
     fun getCurrentGradient(): GradientDrawable {
@@ -243,14 +241,14 @@ class GradientManager(
 
         return when {
             currentCal.time.before(dawnCal.time) -> {
-                Log.d("Gradient", "Night phase at ${currentCal.time}")
+                Logger.d("Gradient") { "Night phase at ${currentCal.time}" }
                 Pair(0xFF08090D.toInt(), 0xFF161B1F.toInt())
             }
 
             currentCal.time.before(sunriseCal.time) -> {
                 val factor =
                     (currentCal.time.time - dawnCal.time.time).toFloat() / (sunriseCal.time.time - dawnCal.time.time)
-                Log.d("Gradient", "Dawn to sunrise at ${currentCal.time}, factor=$factor")
+                Logger.d("Gradient") { "Dawn to sunrise at ${currentCal.time}, factor=$factor" }
                 Pair(
                     interpolateColor(0xFF08090D.toInt(), 0xFF504787.toInt(), factor),
                     interpolateColor(0xFF161B1F.toInt(), 0xFFFE8A34.toInt(), factor)
@@ -260,7 +258,7 @@ class GradientManager(
             currentCal.time.before(solarNoonCal.time) -> {
                 val factor =
                     (currentCal.time.time - sunriseCal.time.time).toFloat() / (solarNoonCal.time.time - sunriseCal.time.time)
-                Log.d("Gradient", "Sunrise to solar noon at ${currentCal.time}, factor=$factor")
+                Logger.d("Gradient") { "Sunrise to solar noon at ${currentCal.time}, factor=$factor" }
                 Pair(
                     interpolateColor(0xFF504787.toInt(), 0xFF1E90FF.toInt(), factor),
                     interpolateColor(0xFFFE8A34.toInt(), 0xFFB0E0E6.toInt(), factor)
@@ -268,14 +266,14 @@ class GradientManager(
             }
 
             currentCal.time.before(sunsetCal.time) -> {
-                Log.d("Gradient", "Midday phase at ${currentCal.time}")
+                Logger.d("Gradient") { "Midday phase at ${currentCal.time}" }
                 Pair(0xFF1E90FF.toInt(), 0xFFB0E0E6.toInt())
             }
 
             currentCal.time.before(duskCal.time) -> {
                 val factor =
                     (currentCal.time.time - sunsetCal.time.time).toFloat() / (duskCal.time.time - sunsetCal.time.time)
-                Log.d("Gradient", "Sunset to dusk at ${currentCal.time}, factor=$factor")
+                Logger.d("Gradient") { "Sunset to dusk at ${currentCal.time}, factor=$factor" }
                 Pair(
                     interpolateColor(0xFF1E90FF.toInt(), 0xFF393854.toInt(), factor),
                     interpolateColor(0xFFB0E0E6.toInt(), 0xFFF97D3D.toInt(), factor)
@@ -285,7 +283,7 @@ class GradientManager(
             currentCal.time.before(postSunsetCal.time) -> {
                 val factor =
                     (currentCal.time.time - duskCal.time.time).toFloat() / (postSunsetCal.time.time - duskCal.time.time)
-                Log.d("Gradient", "Dusk to post-sunset at ${currentCal.time}, factor=$factor")
+                Logger.d("Gradient") { "Dusk to post-sunset at ${currentCal.time}, factor=$factor" }
                 Pair(
                     interpolateColor(0xFF393854.toInt(), 0xFF52565F.toInt(), factor),
                     interpolateColor(0xFFF97D3D.toInt(), 0xFFF4794D.toInt(), factor)
@@ -295,7 +293,7 @@ class GradientManager(
             currentCal.time.before(fullNightCal.time) -> {
                 val factor =
                     (currentCal.time.time - postSunsetCal.time.time).toFloat() / (fullNightCal.time.time - postSunsetCal.time.time)
-                Log.d("Gradient", "Post-sunset to full night at ${currentCal.time}, factor=$factor")
+                Logger.d("Gradient") { "Post-sunset to full night at ${currentCal.time}, factor=$factor" }
                 Pair(
                     interpolateColor(0xFF52565F.toInt(), 0xFF08090D.toInt(), factor),
                     interpolateColor(0xFFF4794D.toInt(), 0xFF161B1F.toInt(), factor)
@@ -303,7 +301,7 @@ class GradientManager(
             }
 
             else -> {
-                Log.d("Gradient", "Full night phase at ${currentCal.time}")
+                Logger.d("Gradient") { "Full night phase at ${currentCal.time}" }
                 Pair(0xFF08090D.toInt(), 0xFF161B1F.toInt())
             }
         }

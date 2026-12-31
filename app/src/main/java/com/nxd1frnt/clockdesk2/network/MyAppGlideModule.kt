@@ -1,7 +1,7 @@
 package com.nxd1frnt.clockdesk2.network
 
 import android.content.Context
-import android.util.Log
+import com.nxd1frnt.clockdesk2.utils.Logger
 import com.bumptech.glide.GlideBuilder
 import com.bumptech.glide.annotation.GlideModule
 import com.bumptech.glide.module.AppGlideModule
@@ -14,6 +14,6 @@ class MyAppGlideModule : AppGlideModule() {
         val timeoutMs = 15000
         val requestOptions = RequestOptions().timeout(timeoutMs)
         builder.setDefaultRequestOptions(requestOptions)
-        Log.d("MyAppGlideModule", "Glide timeout set to $timeoutMs ms")
+        Logger.d("MyAppGlideModule") { "Glide timeout set to $timeoutMs ms" }
     }
 }
