@@ -1258,6 +1258,7 @@
     <string name="desk_type_soundscape">Звуки для сну</string>
     <string name="desk_type_soundscape_desc">Фонові звуки з таймером сну та затемненням екрана</string>
     <string name="soundscape_dim">Затемнити</string>
+    <string name="soundscape_mix">Мікс</string>
     <string name="soundscape_play">Увімкнути</string>
     <string name="soundscape_pause">Пауза</string>
     <string name="soundscape_volume">Гучність</string>
@@ -1266,10 +1267,13 @@
     <string name="soundscape_timer_15m">15хв</string>
     <string name="soundscape_timer_30m">30хв</string>
     <string name="soundscape_timer_60m">60хв</string>
+    <string name="soundscape_timer_90m">90хв</string>
     <string name="soundscape_preset_rain">Дощ</string>
     <string name="soundscape_preset_brown_noise">Коричневий шум</string>
     <string name="soundscape_preset_ocean">Океан</string>
     <string name="soundscape_preset_fireplace">Камін</string>
+    <string name="soundscape_preset_thunderstorm">Гроза</string>
+    <string name="soundscape_preset_night_wind">Нічний вітер</string>
     <string name="soundscape_playing">Відтворюється</string>
     <string name="soundscape_paused">На паузі</string>
     <string name="soundscape_audio_error">Аудіовихід недоступний</string>

@@ -117,6 +117,8 @@
         </receiver>
         <service android:name=".alarms.DeskAlarmService" android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <service android:name=".soundscape.SoundscapePlaybackService" android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <service
             android:name=".music.ClockDeskMediaService"
             android:label="@string/app_name"

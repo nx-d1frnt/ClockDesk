@@ -1258,6 +1258,7 @@
     <string name="desk_type_soundscape">Звуки для сна</string>
     <string name="desk_type_soundscape_desc">Фоновые звуки с таймером сна и приглушением экрана</string>
     <string name="soundscape_dim">Приглушить</string>
+    <string name="soundscape_mix">Микс</string>
     <string name="soundscape_play">Включить</string>
     <string name="soundscape_pause">Пауза</string>
     <string name="soundscape_volume">Громкость</string>
@@ -1266,10 +1267,13 @@
     <string name="soundscape_timer_15m">15м</string>
     <string name="soundscape_timer_30m">30м</string>
     <string name="soundscape_timer_60m">60м</string>
+    <string name="soundscape_timer_90m">90м</string>
     <string name="soundscape_preset_rain">Дождь</string>
     <string name="soundscape_preset_brown_noise">Коричневый шум</string>
     <string name="soundscape_preset_ocean">Океан</string>
     <string name="soundscape_preset_fireplace">Камин</string>
+    <string name="soundscape_preset_thunderstorm">Гроза</string>
+    <string name="soundscape_preset_night_wind">Ночной ветер</string>
     <string name="soundscape_playing">Воспроизводится</string>
     <string name="soundscape_paused">На паузе</string>
     <string name="soundscape_audio_error">Аудиовыход недоступен</string>

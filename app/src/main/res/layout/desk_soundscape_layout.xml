@@ -26,6 +26,16 @@
             android:textColor="?attr/colorOnSurface" />
 
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_soundscape_mix"
+            style="@style/Widget.Material3Expressive.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:checkable="true"
+            android:minHeight="48dp"
+            android:text="@string/soundscape_mix" />
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_soundscape_dim"
             style="@style/Widget.Material3Expressive.Button.OutlinedButton"
             android:layout_width="wrap_content"
@@ -45,20 +55,20 @@
         android:layout_weight="1"
         android:orientation="horizontal">
 
-        <!-- Left / Top Pane: 2x2 Preset Tiles -->
+        <!-- Left / Top Pane: 3x2 Preset Tiles -->
         <LinearLayout
             android:id="@+id/soundscape_presets_panel"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_marginEnd="16dp"
-            android:layout_weight="0.52"
+            android:layout_weight="0.54"
             android:orientation="vertical">
 
             <!-- Row 1 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_marginBottom="12dp"
+                android:layout_marginBottom="10dp"
                 android:layout_weight="1"
                 android:orientation="horizontal">
 
@@ -66,12 +76,12 @@
                     android:id="@+id/card_preset_rain"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_marginEnd="12dp"
+                    android:layout_marginEnd="10dp"
                     android:layout_weight="1"
                     android:checkable="true"
                     android:clickable="true"
                     android:focusable="true"
-                    android:minHeight="88dp"
+                    android:minHeight="72dp"
                     app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="0dp"
@@ -82,13 +92,13 @@
                         android:layout_height="match_parent"
                         android:gravity="center_vertical"
                         android:orientation="vertical"
-                        android:padding="16dp">
+                        android:padding="14dp">
 
                         <ImageView
                             android:id="@+id/icon_preset_rain"
-                            android:layout_width="28dp"
-                            android:layout_height="28dp"
-                            android:layout_marginBottom="10dp"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_marginBottom="6dp"
                             android:importantForAccessibility="no"
                             android:src="@drawable/ic_rain"
                             app:tint="?attr/colorOnSurface" />
@@ -97,9 +107,11 @@
                             android:id="@+id/title_preset_rain"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:text="@string/soundscape_preset_rain"
                             android:textColor="?attr/colorOnSurface"
-                            android:textSize="16sp"
+                            android:textSize="15sp"
                             android:textStyle="bold" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -112,7 +124,7 @@
                     android:checkable="true"
                     android:clickable="true"
                     android:focusable="true"
-                    android:minHeight="88dp"
+                    android:minHeight="72dp"
                     app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="0dp"
@@ -123,13 +135,13 @@
                         android:layout_height="match_parent"
                         android:gravity="center_vertical"
                         android:orientation="vertical"
-                        android:padding="16dp">
+                        android:padding="14dp">
 
                         <ImageView
                             android:id="@+id/icon_preset_brown"
-                            android:layout_width="28dp"
-                            android:layout_height="28dp"
-                            android:layout_marginBottom="10dp"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_marginBottom="6dp"
                             android:importantForAccessibility="no"
                             android:src="@drawable/ic_weather_windy"
                             app:tint="?attr/colorOnSurface" />
@@ -138,9 +150,11 @@
                             android:id="@+id/title_preset_brown"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:text="@string/soundscape_preset_brown_noise"
                             android:textColor="?attr/colorOnSurface"
-                            android:textSize="16sp"
+                            android:textSize="15sp"
                             android:textStyle="bold" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -150,6 +164,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
+                android:layout_marginBottom="10dp"
                 android:layout_weight="1"
                 android:orientation="horizontal">
 
@@ -157,12 +172,12 @@
                     android:id="@+id/card_preset_ocean"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_marginEnd="12dp"
+                    android:layout_marginEnd="10dp"
                     android:layout_weight="1"
                     android:checkable="true"
                     android:clickable="true"
                     android:focusable="true"
-                    android:minHeight="88dp"
+                    android:minHeight="72dp"
                     app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="0dp"
@@ -173,13 +188,13 @@
                         android:layout_height="match_parent"
                         android:gravity="center_vertical"
                         android:orientation="vertical"
-                        android:padding="16dp">
+                        android:padding="14dp">
 
                         <ImageView
                             android:id="@+id/icon_preset_ocean"
-                            android:layout_width="28dp"
-                            android:layout_height="28dp"
-                            android:layout_marginBottom="10dp"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_marginBottom="6dp"
                             android:importantForAccessibility="no"
                             android:src="@drawable/ic_waves"
                             app:tint="?attr/colorOnSurface" />
@@ -188,9 +203,11 @@
                             android:id="@+id/title_preset_ocean"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:text="@string/soundscape_preset_ocean"
                             android:textColor="?attr/colorOnSurface"
-                            android:textSize="16sp"
+                            android:textSize="15sp"
                             android:textStyle="bold" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -203,7 +220,7 @@
                     android:checkable="true"
                     android:clickable="true"
                     android:focusable="true"
-                    android:minHeight="88dp"
+                    android:minHeight="72dp"
                     app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="0dp"
@@ -214,13 +231,13 @@
                         android:layout_height="match_parent"
                         android:gravity="center_vertical"
                         android:orientation="vertical"
-                        android:padding="16dp">
+                        android:padding="14dp">
 
                         <ImageView
                             android:id="@+id/icon_preset_fire"
-                            android:layout_width="28dp"
-                            android:layout_height="28dp"
-                            android:layout_marginBottom="10dp"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_marginBottom="6dp"
                             android:importantForAccessibility="no"
                             android:src="@drawable/ic_fire"
                             app:tint="?attr/colorOnSurface" />
@@ -229,9 +246,106 @@
                             android:id="@+id/title_preset_fire"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:text="@string/soundscape_preset_fireplace"
                             android:textColor="?attr/colorOnSurface"
-                            android:textSize="16sp"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
+
+            <!-- Row 3 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="horizontal">
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_preset_storm"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginEnd="10dp"
+                    android:layout_weight="1"
+                    android:checkable="true"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:minHeight="72dp"
+                    app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+                    app:cardCornerRadius="20dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center_vertical"
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                        <ImageView
+                            android:id="@+id/icon_preset_storm"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_marginBottom="6dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_thunderstorm"
+                            app:tint="?attr/colorOnSurface" />
+
+                        <TextView
+                            android:id="@+id/title_preset_storm"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="@string/soundscape_preset_thunderstorm"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_preset_wind"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:checkable="true"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:minHeight="72dp"
+                    app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+                    app:cardCornerRadius="20dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center_vertical"
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                        <ImageView
+                            android:id="@+id/icon_preset_wind"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_marginBottom="6dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_clear_night"
+                            app:tint="?attr/colorOnSurface" />
+
+                        <TextView
+                            android:id="@+id/title_preset_wind"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="@string/soundscape_preset_night_wind"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="15sp"
                             android:textStyle="bold" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -243,7 +357,7 @@
             android:id="@+id/card_soundscape_controls"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="0.48"
+            android:layout_weight="0.46"
             app:cardBackgroundColor="?attr/colorSurfaceContainer"
             app:cardCornerRadius="28dp"
             app:cardElevation="0dp"
@@ -337,11 +451,11 @@
                         style="@style/Widget.Material3Expressive.Button.OutlinedButton"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
+                        android:layout_marginEnd="4dp"
                         android:layout_weight="1"
                         android:checkable="true"
                         android:minHeight="48dp"
-                        android:paddingHorizontal="6dp"
+                        android:paddingHorizontal="4dp"
                         android:text="@string/soundscape_timer_off"
                         android:textSize="12sp" />
 
@@ -350,11 +464,11 @@
                         style="@style/Widget.Material3Expressive.Button.OutlinedButton"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
+                        android:layout_marginEnd="4dp"
                         android:layout_weight="1"
                         android:checkable="true"
                         android:minHeight="48dp"
-                        android:paddingHorizontal="6dp"
+                        android:paddingHorizontal="4dp"
                         android:text="@string/soundscape_timer_15m"
                         android:textSize="12sp" />
 
@@ -363,11 +477,11 @@
                         style="@style/Widget.Material3Expressive.Button.OutlinedButton"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
+                        android:layout_marginEnd="4dp"
                         android:layout_weight="1"
                         android:checkable="true"
                         android:minHeight="48dp"
-                        android:paddingHorizontal="6dp"
+                        android:paddingHorizontal="4dp"
                         android:text="@string/soundscape_timer_30m"
                         android:textSize="12sp" />
 
@@ -376,11 +490,24 @@
                         style="@style/Widget.Material3Expressive.Button.OutlinedButton"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginEnd="4dp"
                         android:layout_weight="1"
                         android:checkable="true"
                         android:minHeight="48dp"
-                        android:paddingHorizontal="6dp"
+                        android:paddingHorizontal="4dp"
                         android:text="@string/soundscape_timer_60m"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_sleep_90m"
+                        style="@style/Widget.Material3Expressive.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:checkable="true"
+                        android:minHeight="48dp"
+                        android:paddingHorizontal="4dp"
+                        android:text="@string/soundscape_timer_90m"
                         android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>

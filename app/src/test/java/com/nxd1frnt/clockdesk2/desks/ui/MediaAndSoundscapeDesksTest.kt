@@ -147,6 +147,25 @@ class MediaAndSoundscapeDesksTest {
             assertEquals(SoundscapePreset.OCEAN, SoundscapeEngine.getState().preset)
             assertTrue(oceanCard.isChecked)
 
+            // Mix mode layers multiple presets together
+            val mixBtn = view.findViewById<MaterialButton>(R.id.btn_soundscape_mix)
+            mixBtn.performClick()
+            val stormCard = view.findViewById<MaterialCardView>(R.id.card_preset_storm)
+            stormCard.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(
+                setOf(SoundscapePreset.OCEAN, SoundscapePreset.THUNDERSTORM),
+                SoundscapeEngine.getState().activePresets
+            )
+            assertTrue(oceanCard.isChecked)
+            assertTrue(stormCard.isChecked)
+
+            val timer90 = view.findViewById<MaterialButton>(R.id.btn_sleep_90m)
+            timer90.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(90, SoundscapeEngine.getState().sleepTimerMinutes)
+            assertTrue(timer90.isChecked)
+
             val timer30 = view.findViewById<MaterialButton>(R.id.btn_sleep_30m)
             timer30.performClick()
             shadowOf(Looper.getMainLooper()).idle()

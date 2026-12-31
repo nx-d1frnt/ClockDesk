@@ -1289,6 +1289,7 @@
     <string name="desk_type_soundscape">Soundscape</string>
     <string name="desk_type_soundscape_desc">Ambient sleep sounds with sleep timer and bedside dim</string>
     <string name="soundscape_dim">Dim screen</string>
+    <string name="soundscape_mix">Mix</string>
     <string name="soundscape_play">Play</string>
     <string name="soundscape_pause">Pause</string>
     <string name="soundscape_volume">Volume</string>
@@ -1297,10 +1298,13 @@
     <string name="soundscape_timer_15m">15m</string>
     <string name="soundscape_timer_30m">30m</string>
     <string name="soundscape_timer_60m">60m</string>
+    <string name="soundscape_timer_90m">90m</string>
     <string name="soundscape_preset_rain">Rain</string>
     <string name="soundscape_preset_brown_noise">Brown noise</string>
     <string name="soundscape_preset_ocean">Ocean</string>
     <string name="soundscape_preset_fireplace">Fireplace</string>
+    <string name="soundscape_preset_thunderstorm">Thunderstorm</string>
+    <string name="soundscape_preset_night_wind">Night wind</string>
     <string name="soundscape_playing">Playing</string>
     <string name="soundscape_paused">Paused</string>
     <string name="soundscape_audio_error">Audio output unavailable</string>

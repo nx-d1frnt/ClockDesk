@@ -241,6 +241,7 @@ class SmartChipManager(
         BackgroundProgressPlugin(context),
         AlarmChipPlugin(context),
         com.nxd1frnt.clockdesk2.smartchips.plugins.TimerSmartChipPlugin(context),
+        com.nxd1frnt.clockdesk2.smartchips.plugins.SoundscapeSmartChipPlugin(context),
         WeatherChipPlugin(context),
         WeatherAlertPlugin(context)
     )

@@ -248,6 +248,7 @@ object DeskAlarmManager {
         }
         val context = appContext
         if (context != null) {
+            com.nxd1frnt.clockdesk2.soundscape.SoundscapeEngine.stop()
             soundPlayer = AlarmSoundPlayer(context).also { it.play(alarm) }
             if (alarm.vibrationEnabled) try {
                 vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

@@ -37,6 +37,7 @@ class SoundscapeDeskView @JvmOverloads constructor(
     private val columns: LinearLayout
     private val presetsPanel: LinearLayout
     private val controlsCard: MaterialCardView
+    private val btnMix: MaterialButton
     private val btnDim: MaterialButton
     private val txtActivePreset: TextView
     private val txtStatus: TextView
@@ -49,7 +50,9 @@ class SoundscapeDeskView @JvmOverloads constructor(
 
     private var landscape: Boolean? = null
     private var currentState: SoundscapeState = SoundscapeEngine.getState()
+    private var mixModeEnabled = currentState.activePresets.size > 1
     private var updatingSlider = false
+    private var themeInitialized = false
 
     private val engineListener = SoundscapeEngine.Listener { state ->
         post { applyState(state) }
@@ -62,6 +65,7 @@ class SoundscapeDeskView @JvmOverloads constructor(
         columns = findViewById(R.id.soundscape_columns)
         presetsPanel = findViewById(R.id.soundscape_presets_panel)
         controlsCard = findViewById(R.id.card_soundscape_controls)
+        btnMix = findViewById(R.id.btn_soundscape_mix)
         btnDim = findViewById(R.id.btn_soundscape_dim)
         txtActivePreset = findViewById(R.id.txt_soundscape_active_preset)
         txtStatus = findViewById(R.id.txt_soundscape_status)
@@ -94,6 +98,18 @@ class SoundscapeDeskView @JvmOverloads constructor(
                 findViewById(R.id.card_preset_fire),
                 findViewById(R.id.icon_preset_fire),
                 findViewById(R.id.title_preset_fire)
+            ),
+            PresetTile(
+                SoundscapePreset.THUNDERSTORM,
+                findViewById(R.id.card_preset_storm),
+                findViewById(R.id.icon_preset_storm),
+                findViewById(R.id.title_preset_storm)
+            ),
+            PresetTile(
+                SoundscapePreset.NIGHT_WIND,
+                findViewById(R.id.card_preset_wind),
+                findViewById(R.id.icon_preset_wind),
+                findViewById(R.id.title_preset_wind)
             )
         )
 
@@ -101,13 +117,33 @@ class SoundscapeDeskView @JvmOverloads constructor(
             0 to findViewById(R.id.btn_sleep_off),
             15 to findViewById(R.id.btn_sleep_15m),
             30 to findViewById(R.id.btn_sleep_30m),
-            60 to findViewById(R.id.btn_sleep_60m)
+            60 to findViewById(R.id.btn_sleep_60m),
+            90 to findViewById(R.id.btn_sleep_90m)
         )
 
         presetTiles.forEach { tile ->
             tile.card.setOnClickListener {
-                SoundscapeEngine.selectPreset(tile.preset)
+                if (mixModeEnabled) {
+                    SoundscapeEngine.togglePresetInMix(tile.preset)
+                } else {
+                    SoundscapeEngine.selectPreset(tile.preset)
+                }
             }
+            tile.card.setOnLongClickListener {
+                mixModeEnabled = true
+                SoundscapeEngine.togglePresetInMix(tile.preset)
+                refreshMonetTheme()
+                true
+            }
+        }
+
+        btnMix.setOnClickListener {
+            mixModeEnabled = !mixModeEnabled
+            if (!mixModeEnabled && currentState.activePresets.size > 1) {
+                SoundscapeEngine.selectPreset(currentState.preset)
+            }
+            btnMix.isChecked = mixModeEnabled
+            refreshMonetTheme()
         }
 
         btnPlayPause.setOnClickListener {
@@ -117,6 +153,7 @@ class SoundscapeDeskView @JvmOverloads constructor(
         btnDim.setOnClickListener {
             onToggleNightDim()
             refreshDimButton()
+            refreshMonetTheme()
         }
 
         volumeSlider.addOnChangeListener { _, value, fromUser ->
@@ -160,22 +197,34 @@ class SoundscapeDeskView @JvmOverloads constructor(
             val spacing = (16 * resources.displayMetrics.density).toInt()
             columns.orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             presetsPanel.layoutParams = if (horizontal) {
-                LinearLayout.LayoutParams(0, -1, 0.52f).apply { marginEnd = spacing }
+                LinearLayout.LayoutParams(0, -1, 0.54f).apply { marginEnd = spacing }
             } else {
-                LinearLayout.LayoutParams(-1, 0, 0.44f).apply { bottomMargin = spacing }
+                LinearLayout.LayoutParams(-1, 0, 0.48f).apply { bottomMargin = spacing }
             }
             controlsCard.layoutParams = if (horizontal) {
-                LinearLayout.LayoutParams(0, -1, 0.48f)
+                LinearLayout.LayoutParams(0, -1, 0.46f)
             } else {
-                LinearLayout.LayoutParams(-1, 0, 0.56f)
+                LinearLayout.LayoutParams(-1, 0, 0.52f)
             }
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     private fun applyState(state: SoundscapeState) {
+        val prev = currentState
+        val styleChanged = !themeInitialized ||
+            prev.preset != state.preset ||
+            prev.activePresets != state.activePresets ||
+            prev.isPlaying != state.isPlaying ||
+            prev.sleepTimerMinutes != state.sleepTimerMinutes ||
+            (prev.errorMessage != null) != (state.errorMessage != null)
+
         currentState = state
-        txtActivePreset.setText(state.preset.titleResId)
+        if (state.activePresets.size > 1) {
+            mixModeEnabled = true
+        }
+
+        txtActivePreset.text = formatActivePresetTitle(state)
 
         txtStatus.text = when {
             state.errorMessage != null -> context.getString(R.string.soundscape_audio_error)
@@ -189,11 +238,6 @@ class SoundscapeDeskView @JvmOverloads constructor(
             else -> context.getString(R.string.soundscape_paused)
         }
 
-        btnPlayPause.setText(if (state.isPlaying) R.string.soundscape_pause else R.string.soundscape_play)
-        btnPlayPause.setIconResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow)
-        val density = resources.displayMetrics.density
-        btnPlayPause.cornerRadius = ((if (state.isPlaying) 16 else 28) * density).toInt()
-
         val targetSlider = (state.volume * 100f).toInt().coerceIn(0, 100).toFloat()
         if (volumeSlider.value != targetSlider) {
             updatingSlider = true
@@ -201,15 +245,38 @@ class SoundscapeDeskView @JvmOverloads constructor(
             updatingSlider = false
         }
 
+        if (!styleChanged) {
+            return
+        }
+
+        btnPlayPause.setText(if (state.isPlaying) R.string.soundscape_pause else R.string.soundscape_play)
+        btnPlayPause.setIconResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow)
+        val density = resources.displayMetrics.density
+        btnPlayPause.cornerRadius = ((if (state.isPlaying) 16 else 28) * density).toInt()
+
         presetTiles.forEach { tile ->
-            tile.card.isChecked = tile.preset == state.preset
+            tile.card.isChecked = tile.preset in state.activePresets
         }
         sleepButtons.forEach { (minutes, button) ->
             button.isChecked = state.sleepTimerMinutes == minutes
         }
+        btnMix.isChecked = mixModeEnabled
 
         refreshDimButton()
         refreshMonetTheme()
+    }
+
+    private fun formatActivePresetTitle(state: SoundscapeState): String {
+        val active = state.activePresets.ifEmpty { setOf(state.preset) }
+        if (active.size == 1) {
+            return context.getString(active.first().titleResId)
+        }
+        val ordered = SoundscapePreset.entries.filter { it in active }
+        return if (ordered.size == 2) {
+            "${context.getString(ordered[0].titleResId)} + ${context.getString(ordered[1].titleResId)}"
+        } else {
+            "${context.getString(ordered[0].titleResId)} + ${ordered.size - 1}"
+        }
     }
 
     private fun refreshDimButton() {
@@ -224,6 +291,7 @@ class SoundscapeDeskView @JvmOverloads constructor(
     }
 
     fun refreshMonetTheme(palette: UiMonetPalette = UiMonetThemeManager.getPalette(context)) {
+        themeInitialized = true
         UiMonetThemeManager.applyLiveToViewHierarchy(this, palette)
         DeskForegroundStyle.apply(this)
 
@@ -239,9 +307,9 @@ class SoundscapeDeskView @JvmOverloads constructor(
         volumeSlider.thumbTintList = ColorStateList.valueOf(palette.primary)
 
         presetTiles.forEach { tile ->
-            val selected = tile.preset == currentState.preset
+            val selected = tile.preset in currentState.activePresets
             tile.card.setCardBackgroundColor(if (selected) palette.primaryContainer else palette.surfaceContainerLow)
-            tile.card.radius = (if (selected) 28 else 20) * density
+            tile.card.radius = (if (selected) 26 else 20) * density
             val fg = if (selected) palette.onPrimaryContainer else palette.onSurface
             tile.title.setTextColor(fg)
             tile.icon.imageTintList = ColorStateList.valueOf(fg)
@@ -265,6 +333,12 @@ class SoundscapeDeskView @JvmOverloads constructor(
             button.setTextColor(if (selected) palette.onSecondaryContainer else palette.onSurfaceVariant)
             button.strokeColor = ColorStateList.valueOf(if (selected) palette.secondaryContainer else palette.outlineVariant)
         }
+
+        btnMix.backgroundTintList = ColorStateList.valueOf(
+            if (mixModeEnabled) palette.secondaryContainer else android.graphics.Color.TRANSPARENT
+        )
+        btnMix.setTextColor(if (mixModeEnabled) palette.onSecondaryContainer else palette.onSurface)
+        btnMix.strokeColor = ColorStateList.valueOf(if (mixModeEnabled) palette.secondaryContainer else palette.outlineVariant)
 
         val dimOn = isNightDimActive()
         btnDim.backgroundTintList = ColorStateList.valueOf(

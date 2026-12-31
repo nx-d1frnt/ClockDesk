@@ -81,6 +81,38 @@ class SoundscapeSynthesizerTest {
         assertTrue("Expected smooth crossfade across preset switch, got jump=$jump", jump < 3500)
     }
 
+    @Test
+    fun multiLayerMixProducesBoundedStereoAudioAndPerceptualVolumeCurve() {
+        val mixSynth = SoundscapeSynthesizer()
+        val fullBuf = ShortArray(SoundscapeSynthesizer.SAMPLE_RATE * SoundscapeSynthesizer.CHANNELS)
+        mixSynth.fillMixBuffer(
+            setOf(SoundscapePreset.RAIN, SoundscapePreset.FIREPLACE, SoundscapePreset.THUNDERSTORM),
+            fullBuf,
+            volume = 1.0f
+        )
+
+        val halfSynth = SoundscapeSynthesizer()
+        val halfBuf = ShortArray(SoundscapeSynthesizer.SAMPLE_RATE * SoundscapeSynthesizer.CHANNELS)
+        halfSynth.fillMixBuffer(
+            setOf(SoundscapePreset.RAIN, SoundscapePreset.FIREPLACE, SoundscapePreset.THUNDERSTORM),
+            halfBuf,
+            volume = 0.5f
+        )
+
+        // Skip initial gain ramp (first half second)
+        val start = halfBuf.size / 2
+        var fullSum = 0.0
+        var halfSum = 0.0
+        for (i in start until fullBuf.size) {
+            fullSum += abs(fullBuf[i].toInt())
+            halfSum += abs(halfBuf[i].toInt())
+        }
+        assertTrue("Expected audible mixed output", fullSum > 0.0)
+        val ratio = halfSum / fullSum
+        // Quadratic curve: 0.5^2 = 0.25, so ratio should be well below linear 0.5
+        assertTrue("Expected perceptual volume ratio (~0.25) < 0.35, got $ratio", ratio < 0.35 && ratio > 0.15)
+    }
+
     private data class Profile(
         val rms: Double,
         val hfRatio: Double,
