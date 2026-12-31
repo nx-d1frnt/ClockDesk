@@ -619,7 +619,7 @@ class MainActivity : AppCompatActivity(), PowerSaveObserver, DesktopWidgetHost {
                 desksPagerAdapter.refreshMonetTheme()
             }
         }
-        widgetWeatherOverlay = findViewById<WidgetWeatherOverlayView?>(R.id.widget_weather_overlay)?.apply {
+        widgetWeatherOverlay = primaryWidgetsContainer.findViewById<WidgetWeatherOverlayView?>(R.id.widget_weather_overlay)?.apply {
             weatherSnapshotProvider = { dynamicBackgroundView.weatherInteractionSnapshot }
             colliderSink = { dynamicBackgroundView.weatherColliders = it }
             impactDrainer = { dynamicBackgroundView.drainWeatherImpacts(it) }

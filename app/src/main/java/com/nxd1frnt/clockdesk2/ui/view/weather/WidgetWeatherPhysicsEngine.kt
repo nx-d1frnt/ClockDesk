@@ -3,6 +3,7 @@ package com.nxd1frnt.clockdesk2.ui.view.weather
 import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView.WeatherInteractionSnapshot
 import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView.WeatherType
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -117,6 +118,7 @@ class WidgetWeatherPhysicsEngine(
     val particles = Array(MAX_PARTICLES) { WeatherOverlayParticle() }
     val hangingDrips = Array(MAX_HANGING_DRIPS) { HangingDrip() }
     val lightingResults = ArrayList<SurfaceLighting>(12)
+    private val prevLightingResults = ArrayList<SurfaceLighting>(12)
 
     private val splashBudgets = HashMap<String, Float>()
     private val dripBudgets = HashMap<String, Float>()
@@ -127,6 +129,7 @@ class WidgetWeatherPhysicsEngine(
         splashBudgets.clear()
         dripBudgets.clear()
         lightingResults.clear()
+        prevLightingResults.clear()
         for (p in particles) p.active = false
         for (d in hangingDrips) d.active = false
     }
@@ -316,7 +319,17 @@ class WidgetWeatherPhysicsEngine(
         }
 
         // 4. Directional lighting for all visible surfaces
+        updateLighting(viewportW, viewportH, snapshot, surfaces)
+    }
+
+    fun updateLighting(
+        viewportW: Float,
+        viewportH: Float,
+        snapshot: WeatherInteractionSnapshot,
+        surfaces: List<WidgetWeatherSurface>
+    ) {
         lightingResults.clear()
+        if (viewportW <= 0f || viewportH <= 0f) return
         val hasLightning = snapshot.lightningAlpha > 0.01f
         val hasSun = snapshot.type == WeatherType.CLEAR && snapshot.dayFactor > 0.1f && snapshot.intensity > 0.01f
         if (!hasLightning && !hasSun) return
@@ -364,6 +377,38 @@ class WidgetWeatherPhysicsEngine(
                 lightingResults.add(SurfaceLighting(s, dirX, dirY, lightningStrength, sunStrength))
             }
         }
+    }
+
+    fun updateLightingIfChanged(
+        viewportW: Float,
+        viewportH: Float,
+        snapshot: WeatherInteractionSnapshot,
+        surfaces: List<WidgetWeatherSurface>
+    ): Boolean {
+        prevLightingResults.clear()
+        prevLightingResults.addAll(lightingResults)
+        updateLighting(viewportW, viewportH, snapshot, surfaces)
+        if (prevLightingResults.size != lightingResults.size) return true
+        for (i in lightingResults.indices) {
+            val a = prevLightingResults[i]
+            val b = lightingResults[i]
+            if (a.surface.id != b.surface.id ||
+                a.surface.supportsPrecipitation != b.surface.supportsPrecipitation ||
+                a.surface.isClockGlyph != b.surface.isClockGlyph ||
+                abs(a.surface.left - b.surface.left) > 0.5f ||
+                abs(a.surface.top - b.surface.top) > 0.5f ||
+                abs(a.surface.right - b.surface.right) > 0.5f ||
+                abs(a.surface.bottom - b.surface.bottom) > 0.5f ||
+                abs(a.surface.cornerRadius - b.surface.cornerRadius) > 0.5f ||
+                abs(a.dirX - b.dirX) > 0.002f ||
+                abs(a.dirY - b.dirY) > 0.002f ||
+                abs(a.sunStrength - b.sunStrength) > 0.002f ||
+                abs(a.lightningStrength - b.lightningStrength) > 0.002f
+            ) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun pickContourHitPoint(s: WidgetWeatherSurface, contour: FloatArray): Pair<Float, Float>? {

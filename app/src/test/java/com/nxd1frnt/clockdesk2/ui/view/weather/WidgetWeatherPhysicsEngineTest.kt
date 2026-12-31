@@ -332,4 +332,27 @@ class WidgetWeatherPhysicsEngineTest {
             assertTrue(engine.snowStates.isEmpty())
         }
     }
+
+    @Test
+    fun updateLightingIfChangedDetectsWidgetResizeAndIgnoresUnchangedBounds() {
+        val engine = WidgetWeatherPhysicsEngine(Random(1))
+        val sunny = WeatherInteractionSnapshot(
+            type = WeatherType.CLEAR,
+            intensity = 1.0f,
+            dayFactor = 1.0f,
+            sunProgress = 0.35f
+        )
+        val initial = cardSurface("card", left = 100f, top = 200f)
+        val resized = initial.copy(right = initial.right + 80f, bottom = initial.bottom + 40f)
+
+        assertTrue(engine.updateLightingIfChanged(1080f, 1920f, sunny, listOf(initial)))
+        assertFalse(engine.updateLightingIfChanged(1080f, 1920f, sunny, listOf(initial)))
+        assertTrue(engine.updateLightingIfChanged(1080f, 1920f, sunny, listOf(resized)))
+        assertEquals(resized.right, engine.lightingResults.single().surface.right, 0.001f)
+        assertFalse(engine.updateLightingIfChanged(1080f, 1920f, sunny, listOf(resized)))
+
+        val night = sunny.copy(dayFactor = 0f)
+        assertTrue(engine.updateLightingIfChanged(1080f, 1920f, night, listOf(resized)))
+        assertTrue(engine.lightingResults.isEmpty())
+    }
 }

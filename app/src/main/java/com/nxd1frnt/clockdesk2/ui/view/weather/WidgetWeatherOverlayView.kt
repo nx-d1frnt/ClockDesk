@@ -12,6 +12,7 @@ import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.View
+import android.view.ViewTreeObserver
 import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView.WeatherInteractionSnapshot
 import com.nxd1frnt.clockdesk2.ui.view.DynamicBackgroundView.WeatherType
 import kotlin.math.PI
@@ -54,11 +55,13 @@ class WidgetWeatherOverlayView @JvmOverloads constructor(
             field = value
             if (!value) {
                 stopLoop()
+                detachPreDrawListener()
                 engine.clear()
                 surfaces.clear()
                 clearColliders()
                 invalidate()
             } else {
+                attachPreDrawListener()
                 notifyWeatherStateChanged()
             }
         }
@@ -69,8 +72,10 @@ class WidgetWeatherOverlayView @JvmOverloads constructor(
             field = value
             if (value) {
                 stopLoop()
+                detachPreDrawListener()
                 clearColliders()
             } else {
+                attachPreDrawListener()
                 notifyWeatherStateChanged()
             }
         }
@@ -78,8 +83,27 @@ class WidgetWeatherOverlayView @JvmOverloads constructor(
     var maxFps: Int = 0
 
     private var isLoopRunning = false
+    private var preDrawListenerAttached = false
     private var lastFrameNanos = 0L
     private var lastDrawNanos = 0L
+
+    // Keeps static sunny lighting synced with widget resize/move/style changes without a 60fps loop.
+    private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
+        if (!isLoopRunning && isInteractionEnabled && !isPaused && visibility == VISIBLE) {
+            val snapshot = weatherSnapshotProvider?.invoke() ?: WeatherInteractionSnapshot()
+            if (isStaticSunLightingActive(snapshot) || engine.lightingResults.isNotEmpty()) {
+                val vw = width.toFloat()
+                val vh = height.toFloat()
+                if (vw > 0f && vh > 0f) {
+                    surfaceProvider?.invoke(surfaces)
+                    if (engine.updateLightingIfChanged(vw, vh, snapshot, surfaces)) {
+                        invalidate()
+                    }
+                }
+            }
+        }
+        true
+    }
 
     private val snowPath = Path()
     private val dripPath = Path()
@@ -130,23 +154,44 @@ class WidgetWeatherOverlayView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
 
+    private fun isStaticSunLightingActive(snapshot: WeatherInteractionSnapshot): Boolean =
+        snapshot.type == WeatherType.CLEAR && snapshot.dayFactor > 0.1f && snapshot.intensity > 0.01f
+
+    private fun attachPreDrawListener() {
+        if (preDrawListenerAttached || !isAttachedToWindow || !isInteractionEnabled || isPaused) return
+        val vto = viewTreeObserver
+        if (vto.isAlive) {
+            vto.addOnPreDrawListener(preDrawListener)
+            preDrawListenerAttached = true
+        }
+    }
+
+    private fun detachPreDrawListener() {
+        if (!preDrawListenerAttached) return
+        val vto = viewTreeObserver
+        if (vto.isAlive) {
+            vto.removeOnPreDrawListener(preDrawListener)
+        }
+        preDrawListenerAttached = false
+    }
+
     fun notifyWeatherStateChanged() {
         if (!isInteractionEnabled || isPaused || !isAttachedToWindow) return
         val snapshot = weatherSnapshotProvider?.invoke() ?: WeatherInteractionSnapshot()
-        if (engine.hasActiveEffects(snapshot) ||
-            (snapshot.type == WeatherType.CLEAR && snapshot.dayFactor > 0.1f && snapshot.intensity > 0.01f)
-        ) {
+        if (engine.hasActiveEffects(snapshot) || isStaticSunLightingActive(snapshot)) {
             startLoop()
         }
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        attachPreDrawListener()
         notifyWeatherStateChanged()
     }
 
     override fun onDetachedFromWindow() {
         stopLoop()
+        detachPreDrawListener()
         clearColliders()
         super.onDetachedFromWindow()
     }
