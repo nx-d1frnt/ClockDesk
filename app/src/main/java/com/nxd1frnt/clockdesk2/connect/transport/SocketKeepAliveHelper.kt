@@ -1,5 +1,6 @@
 package com.nxd1frnt.clockdesk2.connect.transport
 
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import com.nxd1frnt.clockdesk2.utils.Logger
@@ -19,31 +20,33 @@ object SocketKeepAliveHelper {
             socket.keepAlive = true
             socket.tcpNoDelay = true
 
-            val fd = extractFileDescriptor(socket)
-            if (fd != null && fd.valid()) {
-                try {
-                    Os.setsockoptInt(fd, SOL_TCP, TCP_KEEPIDLE, 5) // Probe after 5s idle
-                } catch (e: Exception) {
-                    Logger.d("SocketKeepAlive") { "TCP_KEEPIDLE failed: ${e.message}" }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val fd = extractFileDescriptor(socket)
+                if (fd != null && fd.valid()) {
+                    try {
+                        Os.setsockoptInt(fd, SOL_TCP, TCP_KEEPIDLE, 5) // Probe after 5s idle
+                    } catch (e: Exception) {
+                        Logger.d("SocketKeepAlive") { "TCP_KEEPIDLE failed: ${e.message}" }
+                    }
+                    try {
+                        Os.setsockoptInt(fd, SOL_TCP, TCP_KEEPINTVL, 3) // Probe every 3s
+                    } catch (e: Exception) {
+                        Logger.d("SocketKeepAlive") { "TCP_KEEPINTVL failed: ${e.message}" }
+                    }
+                    try {
+                        Os.setsockoptInt(fd, SOL_TCP, TCP_KEEPCNT, 3) // 3 probes = ~14s total
+                    } catch (e: Exception) {
+                        Logger.d("SocketKeepAlive") { "TCP_KEEPCNT failed: ${e.message}" }
+                    }
+                    try {
+                        Os.setsockoptInt(fd, SOL_TCP, TCP_USER_TIMEOUT, 14000) // 14s timeout
+                    } catch (e: Exception) {
+                        Logger.d("SocketKeepAlive") { "TCP_USER_TIMEOUT failed: ${e.message}" }
+                    }
+                    Logger.i("DeskConnect/Connection") { "Fast TCP keepalive configured (idle=5s, intvl=3s, cnt=3, timeout=14s) on ${socket.inetAddress}" }
+                } else {
+                    Logger.w("DeskConnect/Connection") { "Could not obtain valid FileDescriptor for socket to ${socket.inetAddress}" }
                 }
-                try {
-                    Os.setsockoptInt(fd, SOL_TCP, TCP_KEEPINTVL, 3) // Probe every 3s
-                } catch (e: Exception) {
-                    Logger.d("SocketKeepAlive") { "TCP_KEEPINTVL failed: ${e.message}" }
-                }
-                try {
-                    Os.setsockoptInt(fd, SOL_TCP, TCP_KEEPCNT, 3) // 3 probes = ~14s total
-                } catch (e: Exception) {
-                    Logger.d("SocketKeepAlive") { "TCP_KEEPCNT failed: ${e.message}" }
-                }
-                try {
-                    Os.setsockoptInt(fd, SOL_TCP, TCP_USER_TIMEOUT, 14000) // 14s timeout
-                } catch (e: Exception) {
-                    Logger.d("SocketKeepAlive") { "TCP_USER_TIMEOUT failed: ${e.message}" }
-                }
-                Logger.i("DeskConnect/Connection") { "Fast TCP keepalive configured (idle=5s, intvl=3s, cnt=3, timeout=14s) on ${socket.inetAddress}" }
-            } else {
-                Logger.w("DeskConnect/Connection") { "Could not obtain valid FileDescriptor for socket to ${socket.inetAddress}" }
             }
         } catch (e: Exception) {
             Logger.w("DeskConnect/Connection") { "Failed to configure socket keepalive: ${e.message}" }

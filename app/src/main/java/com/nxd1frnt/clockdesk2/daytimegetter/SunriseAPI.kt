@@ -100,7 +100,7 @@ class SunriseAPI(private val context: Context, private val locationManager: Loca
 
     internal fun parseSunTimes(response: JSONObject): Boolean {
         val results = response.getJSONObject("results")
-        val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).apply { isLenient = false }
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US).apply { isLenient = false }
 
         // Get today's date for normalization
         val today = Calendar.getInstance().apply {
@@ -112,7 +112,7 @@ class SunriseAPI(private val context: Context, private val locationManager: Loca
 
         fun normalizeTime(time: String): Date? {
             return try {
-                val parsed = dateFormat.parse(time) ?: return null
+                val parsed = dateFormat.parse(normalizeIsoOffset(time)) ?: return null
                 val cal = Calendar.getInstance().apply { setTime(parsed) }
                 // Normalize to today's local date.
                 cal.set(Calendar.YEAR, today.get(Calendar.YEAR))
@@ -147,5 +147,14 @@ class SunriseAPI(private val context: Context, private val locationManager: Loca
             Logger.d("SunTimes"){"Parsed: sunrise=$sunriseTime, sunset=$sunsetTime, dawn=$dawnTime, dusk=$duskTime"}
             return true
         }
+    }
+
+    private fun normalizeIsoOffset(time: String): String = when {
+        time.endsWith("Z") -> time.dropLast(1) + "+0000"
+        else -> ISO_OFFSET_REGEX.replace(time, "$1$2")
+    }
+
+    private companion object {
+        val ISO_OFFSET_REGEX = Regex("([+-]\\d{2}):(\\d{2})$")
     }
 }

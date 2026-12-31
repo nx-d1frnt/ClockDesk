@@ -141,4 +141,23 @@ class SunriseAPITest {
         assertEquals(6, sunrise.get(Calendar.HOUR_OF_DAY))
         assertEquals(18, sunset.get(Calendar.HOUR_OF_DAY))
     }
+
+    @Test fun nonUtcIsoOffsetsAndZAreParsedToExpectedUtcHours() {
+        val json = JSONObject("""
+            {"results":{
+                "sunrise":"2020-01-02T08:00:00+02:00",
+                "sunset":"2020-01-02T13:00:00-05:00",
+                "solar_noon":"2020-01-02T12:00:00Z",
+                "civil_twilight_begin":"2020-01-02T07:30:00+02:00",
+                "civil_twilight_end":"2020-01-02T13:30:00-05:00"
+            }}
+        """)
+        assertTrue(api.parseSunTimes(json))
+        val sunrise = Calendar.getInstance().apply { time = api.sunriseTime!! }
+        val sunset = Calendar.getInstance().apply { time = api.sunsetTime!! }
+        val noon = Calendar.getInstance().apply { time = api.solarNoonTime!! }
+        assertEquals(6, sunrise.get(Calendar.HOUR_OF_DAY))
+        assertEquals(18, sunset.get(Calendar.HOUR_OF_DAY))
+        assertEquals(12, noon.get(Calendar.HOUR_OF_DAY))
+    }
 }

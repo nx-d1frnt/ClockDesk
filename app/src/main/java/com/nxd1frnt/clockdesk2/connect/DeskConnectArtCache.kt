@@ -8,6 +8,7 @@ import android.os.Looper
 import android.util.LruCache
 import com.bumptech.glide.Glide
 import com.nxd1frnt.clockdesk2.utils.Logger
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
@@ -25,7 +26,7 @@ class DeskConnectArtCache private constructor(private val context: Context) {
     }
 
     private val listeners = CopyOnWriteArrayList<(url: String, bitmap: Bitmap) -> Unit>()
-    private val fetchingUrls = ConcurrentHashMap.newKeySet<String>()
+    private val fetchingUrls = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     fun registerListener(listener: (url: String, bitmap: Bitmap) -> Unit) {
         listeners.add(listener)
