@@ -369,6 +369,8 @@
     <string name="customize_smart_chips">Customize Smart Chips</string>
     <string name="chip_stack_overflow_title">Stack on overflow</string>
     <string name="chip_stack_overflow_desc">Collapse overflowing chips into an expandable stack</string>
+    <string name="chip_stack_max_visible_title">Shown chips</string>
+    <string name="chip_stack_max_visible_auto">Auto</string>
     <string name="chip_stack_badge_format">+%d</string>
     <string name="edit_background">Edit background color</string>
     <string name="ignore_collision">Check collisions</string>

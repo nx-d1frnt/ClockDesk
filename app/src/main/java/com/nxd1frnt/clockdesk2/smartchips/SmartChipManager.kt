@@ -1136,6 +1136,7 @@ class SmartChipManager(
 
     private fun calculateStackAnchor(visibleChips: List<ChipInfo>, usableHeight: Int): Int {
         if (visibleChips.size <= 1) return -1
+        val maxVisible = sharedPreferences.getInt("smart_chips_stack_max_visible", 0)
         val chipMargin = getChipSpacingPx(fontManager.getSmartChipStyle())
         val peekReserve = (16 * context.resources.displayMetrics.density).toInt()
 
@@ -1146,23 +1147,35 @@ class SmartChipManager(
             if (index < visibleChips.size - 1) totalHeight += chipMargin
         }
 
-        if (totalHeight <= usableHeight) {
-            return -1
+        val heightAnchor = if (totalHeight > usableHeight) {
+            var accumulatedHeight = 0
+            var anchorIndex = 0
+            for (i in visibleChips.indices) {
+                val h = getChipHeight(visibleChips[i].view)
+                val nextTotal = accumulatedHeight + h + peekReserve
+                if (nextTotal <= usableHeight || i == 0) {
+                    anchorIndex = i
+                    accumulatedHeight += h + chipMargin
+                } else {
+                    break
+                }
+            }
+            anchorIndex.coerceAtMost(visibleChips.size - 2)
+        } else {
+            -1
         }
 
-        var accumulatedHeight = 0
-        var anchorIndex = 0
-        for (i in visibleChips.indices) {
-            val h = getChipHeight(visibleChips[i].view)
-            val nextTotal = accumulatedHeight + h + peekReserve
-            if (nextTotal <= usableHeight || i == 0) {
-                anchorIndex = i
-                accumulatedHeight += h + chipMargin
-            } else {
-                break
-            }
+        val limitAnchor = if (maxVisible > 0 && visibleChips.size > maxVisible) {
+            (maxVisible - 1).coerceAtMost(visibleChips.size - 2)
+        } else {
+            -1
         }
-        return anchorIndex.coerceAtMost(visibleChips.size - 2)
+
+        return when {
+            heightAnchor == -1 -> limitAnchor
+            limitAnchor == -1 -> heightAnchor
+            else -> minOf(heightAnchor, limitAnchor)
+        }
     }
 
     private fun applyHorizontalFlowLayout(container: ConstraintLayout, visibleChips: List<ChipInfo>) {
@@ -1774,7 +1787,7 @@ class SmartChipManager(
 
     fun isChipRelatedPreference(key: String?): Boolean {
         if (key == null) return false
-        if (key == "smart_chips_stack_overflow" || key == "smart_chip_order" || key == "smartChipStyle") return true
+        if (key == "smart_chips_stack_overflow" || key == "smart_chips_stack_max_visible" || key == "smart_chip_order" || key == "smartChipStyle") return true
         if (internalPlugins.any { it.preferenceKey == key }) return true
         if (externalPlugins.any { it.preferenceKey == key }) return true
         if (key.startsWith("weather_alert_") || key.startsWith("battery_alert_")) return true

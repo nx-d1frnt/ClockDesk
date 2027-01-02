@@ -431,4 +431,38 @@ class SmartChipExpandedTouchTest {
             assertStack()
         } finally { f.close() }
     }
+
+    @Test
+    fun maxVisibleChipsStacksAtConfiguredCount() {
+        val f = Fixture()
+        try {
+            assertTrue(f.manager.isChipRelatedPreference("smart_chips_stack_max_visible"))
+
+            // 3 chips fit in 165 px without height overflow, so maxVisible=1 must still stack.
+            f.prefs.edit().putInt("smart_chips_stack_max_visible", 1).commit()
+            f.addChips(3)
+            assertEquals(f.chips[0].top, f.chips[1].top)
+            assertEquals(0.90f, f.chips[1].scaleX, 0.01f)
+            assertEquals(0.82f, f.chips[2].scaleX, 0.01f)
+            assertTrue(f.chips[0].z > f.chips[1].z)
+
+            // Raising limit to 2 shows chip 0 normally and uses chip 1 as the anchor.
+            f.prefs.edit().putInt("smart_chips_stack_max_visible", 2).commit()
+            f.redraw()
+            assertTrue(f.chips[1].top >= f.chips[0].bottom)
+            assertEquals(1.0f, f.chips[0].scaleX, 0.01f)
+            assertEquals(1.0f, f.chips[1].scaleX, 0.01f)
+            assertEquals(f.chips[1].top, f.chips[2].top)
+            assertEquals(0.90f, f.chips[2].scaleX, 0.01f)
+
+            // Limit >= visible count does not stack when all chips fit in height.
+            f.prefs.edit().putInt("smart_chips_stack_max_visible", 3).commit()
+            f.redraw()
+            f.chips.forEach {
+                assertEquals(View.VISIBLE, it.visibility)
+                assertEquals(1.0f, it.scaleX, 0.01f)
+                assertEquals(0f, it.translationY, 0.01f)
+            }
+        } finally { f.close() }
+    }
 }

@@ -189,7 +189,11 @@ class CustomizationSheetManager(
     private val bsAttachGapSlider by lazy { sideSheetView.findViewById<Slider>(R.id.attach_gap_slider) }
     private val bsShowMediaIconSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.show_media_icon) }
     private val bsChipStackOverflowCard by lazy { sideSheetView.findViewById<View>(R.id.card_chip_stack_overflow) }
+    private val bsChipStackOverflowRow by lazy { sideSheetView.findViewById<View>(R.id.chip_stack_overflow_row) }
     private val bsChipStackOverflowSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.chip_stack_overflow_switch) }
+    private val bsChipStackMaxVisibleContainer by lazy { sideSheetView.findViewById<View>(R.id.chip_stack_max_visible_container) }
+    private val bsChipStackMaxVisibleValue by lazy { sideSheetView.findViewById<TextView>(R.id.chip_stack_max_visible_value) }
+    private val bsChipStackMaxVisibleSlider by lazy { sideSheetView.findViewById<Slider>(R.id.chip_stack_max_visible_slider) }
 
     private val bsTimeFormatGroup by lazy { sideSheetView.findViewById<MaterialButtonToggleGroup>(R.id.time_format_toggle_group) }
     private val bsShowAMPMSwitch by lazy { sideSheetView.findViewById<MaterialSwitch>(R.id.show_am_pm_switch) }
@@ -1179,7 +1183,13 @@ class CustomizationSheetManager(
             updateClockAnimationsVisibility(fontManager.getClockStyle())
 
             bsShowMediaIconSwitch.isChecked = prefs.getBoolean("show_media_icon", true)
-            bsChipStackOverflowSwitch.isChecked = prefs.getBoolean("smart_chips_stack_overflow", false)
+            val isChipStackEnabled = prefs.getBoolean("smart_chips_stack_overflow", false)
+            bsChipStackOverflowSwitch.isChecked = isChipStackEnabled
+            bsChipStackMaxVisibleContainer.visibility = if (isChipStackEnabled) View.VISIBLE else View.GONE
+            val maxVisibleChips = prefs.getInt("smart_chips_stack_max_visible", 0)
+                .coerceIn(bsChipStackMaxVisibleSlider.valueFrom.toInt(), bsChipStackMaxVisibleSlider.valueTo.toInt())
+            bsChipStackMaxVisibleSlider.value = maxVisibleChips.toFloat()
+            bsChipStackMaxVisibleValue.text = formatChipStackMaxVisible(maxVisibleChips)
 
             val savedGravity = widgetMover.getInternalGravity(view)
             bsTextGravityGroup.check(when (savedGravity) {
@@ -1207,6 +1217,14 @@ class CustomizationSheetManager(
             updateContextualStyleControls(view)
         } finally {
             isUpdatingUIFromSettings = false
+        }
+    }
+
+    private fun formatChipStackMaxVisible(count: Int): String {
+        return if (count <= 0) {
+            sideSheetView.context.getString(R.string.chip_stack_max_visible_auto)
+        } else {
+            count.toString()
         }
     }
 
@@ -1411,11 +1429,20 @@ class CustomizationSheetManager(
         }
 
         bsChipStackOverflowSwitch.setOnCheckedChangeListener { _, isChecked ->
+            bsChipStackMaxVisibleContainer.visibility = if (isChecked) View.VISIBLE else View.GONE
             if (isUpdatingUIFromSettings) return@setOnCheckedChangeListener
             fontManager.appearancePreferences.edit().putBoolean("smart_chips_stack_overflow", isChecked).apply()
         }
-        bsChipStackOverflowCard.setOnClickListener {
+        bsChipStackOverflowRow.setOnClickListener {
             bsChipStackOverflowSwitch.toggle()
+        }
+        preventSheetDragForSlider(bsChipStackMaxVisibleSlider)
+        bsChipStackMaxVisibleSlider.setLabelFormatter { value -> formatChipStackMaxVisible(value.toInt()) }
+        bsChipStackMaxVisibleSlider.addOnChangeListener { _, value, fromUser ->
+            val count = value.toInt()
+            bsChipStackMaxVisibleValue.text = formatChipStackMaxVisible(count)
+            if (!fromUser || isUpdatingUIFromSettings) return@addOnChangeListener
+            fontManager.appearancePreferences.edit().putInt("smart_chips_stack_max_visible", count).apply()
         }
 
         bsHorizontalAlignGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
